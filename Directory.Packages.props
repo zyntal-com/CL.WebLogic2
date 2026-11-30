@@ -15,7 +15,7 @@
     <CodeLogicLibsVersion>5.0.121</CodeLogicLibsVersion>
     <!-- CodeLogic.Libs releases pack only the libraries that changed, so the Data packages can be ahead of the rest
          (the first stable release packed all of them at one version). -->
-    <CodeLogicDataVersion>5.0.121</CodeLogicDataVersion>
+    <CodeLogicDataVersion>5.0.123</CodeLogicDataVersion>
   </PropertyGroup>
 
   <!--
