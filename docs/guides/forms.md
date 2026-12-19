@@ -153,6 +153,23 @@ CDN that picks the content type from the name could serve it as a live page. Not
 default on CL.Storage) or handle the stream yourself. Stored names are random; the original name is
 only metadata.
 
+`[WebFile]` limits one field: `MaxBytes` (per file), `MaxFiles`, `MaxTotalBytes` (all files of the field together),
+`Extensions`, `ImagesOnly`, `MaxWidth` and `MaxHeight`. Keep `MaxTotalBytes` below the route's `WithBodyLimit`, or
+the request is refused with 413 before the form can show a field error.
+
+Limits that differ per tenant, plan or remaining quota are decided per request:
+
+```csharp
+public sealed class TenantUploadRules : IWebUploadRules
+{
+    public ValueTask<WebFileRules> ResolveAsync(WebRequestContext request, string formId, WebFieldDefinition field,
+        WebFileRules declared, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(request.Security.TenantId == "free" ? declared with { MaxTotalBytes = 5 * 1024 * 1024 } : declared);
+}
+
+web.UseUploadRules<TenantUploadRules>();
+```
+
 ## Wizards
 
 ```csharp

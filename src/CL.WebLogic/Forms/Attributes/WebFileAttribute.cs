@@ -13,6 +13,9 @@ public sealed class WebFileAttribute : Attribute
     /// <summary>Maximum number of files.</summary>
     public int MaxFiles { get; set; } = 1;
 
+    /// <summary>Maximum bytes of all files of the field together (0 = no limit beyond the request's body limit).</summary>
+    public long MaxTotalBytes { get; set; }
+
     /// <summary>Only images (checked by content).</summary>
     public bool ImagesOnly { get; set; }
 

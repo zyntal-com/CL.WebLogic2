@@ -179,6 +179,7 @@ public static class WebFormDefinitionBuilder
                 Extensions = string.IsNullOrWhiteSpace(file.Extensions) ? [] : [.. file.Extensions.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(NormalizeExtension)],
                 MaxFiles = field.ElementType is null ? 1 : Math.Max(1, file.MaxFiles),
                 ImagesOnly = file.ImagesOnly,
+                MaxTotalBytes = file.MaxTotalBytes > 0 ? file.MaxTotalBytes : null,
                 MaxWidth = file.MaxWidth > 0 ? file.MaxWidth : null,
                 MaxHeight = file.MaxHeight > 0 ? file.MaxHeight : null
             };
