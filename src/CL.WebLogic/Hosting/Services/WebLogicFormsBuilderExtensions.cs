@@ -62,6 +62,14 @@ public static class WebLogicFormsBuilderExtensions
         return builder;
     }
 
+    /// <summary>Decides upload limits per request (see <see cref="IWebUploadRules"/>).</summary>
+    public static WebLogicBuilder UseUploadRules<TRules>(this WebLogicBuilder builder) where TRules : class, IWebUploadRules
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(ServiceDescriptor.Singleton<IWebUploadRules, TRules>());
+        return builder;
+    }
+
     /// <summary>Replaces where uploads are saved.</summary>
     public static WebLogicBuilder UseUploadSink<TSink>(this WebLogicBuilder builder) where TSink : class, IWebUploadSink
     {
