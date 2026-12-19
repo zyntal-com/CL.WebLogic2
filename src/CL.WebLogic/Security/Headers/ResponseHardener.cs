@@ -67,7 +67,8 @@ public sealed class ResponseHardener
 
         foreach (var name in ManagedHeaders)
         {
-            if (headers.ContainsKey(name) && !security.HeaderOverrides.ContainsKey(name))
+            if (headers.TryGetValue(name, out var handlerValue) && !security.HeaderOverrides.ContainsKey(name)
+                && !(name == "X-Content-Type-Options" && handlerValue == "nosniff")) // the value the policy writes anyway
                 _context.Logger.Debug($"Handler-set '{name}' replaced by the security policy [{httpContext.TraceIdentifier}]. Use request.Security.OverrideHeader to change it.");
         }
 
@@ -130,7 +131,7 @@ public sealed class ResponseHardener
     }
 
     private static bool RequiresSignIn(WebRouteMetadata route) =>
-        !route.AllowAnonymous || route.RequiredGroups.Count > 0 || route.RequiredPermissions.Count > 0 || route.Policies.Count > 0;
+        !route.AllowAnonymous || route.HasAccessRequirements;
 
     private static void Set(IHeaderDictionary headers, string name, string value)
     {

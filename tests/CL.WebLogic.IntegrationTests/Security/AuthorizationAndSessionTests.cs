@@ -33,6 +33,20 @@ public sealed class AuthorizationAndSessionTests
         Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.GetAsync("/bad-policy")).StatusCode); // unknown policy fails closed
     }
 
+    [Theory]
+    [InlineData("admin.discord", HttpStatusCode.OK, HttpStatusCode.Forbidden)]
+    [InlineData("integrations.*", HttpStatusCode.OK, HttpStatusCode.Forbidden)]
+    [InlineData("admin.discord,posts.edit", HttpStatusCode.OK, HttpStatusCode.OK)]
+    [InlineData("posts.edit", HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
+    public async Task RequireAnyPermission_NeedsOneOfEachSet(string perms, HttpStatusCode any, HttpStatusCode anyAndPosts)
+    {
+        await using var host = await SecurityTestSite.StartAsync();
+        await host.Client.GetAsync("/signin?user=alice&perms=" + perms);
+
+        Assert.Equal(any, (await host.Client.GetAsync("/perm-any")).StatusCode);
+        Assert.Equal(anyAndPosts, (await host.Client.GetAsync("/perm-any-and")).StatusCode);
+    }
+
     [Fact]
     public async Task Regression_RequirePolicy_InAnAnonymousGroup_StillRequiresThePolicy()
     {

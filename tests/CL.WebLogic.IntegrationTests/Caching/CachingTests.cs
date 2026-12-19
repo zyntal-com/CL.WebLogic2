@@ -26,6 +26,9 @@ public sealed class CachingTests
             {
                 b.MapPage("/cached", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Text("n=" + counter.Next()))).AllowAnonymous().WithOutputCache("default");
                 b.MapPage("/tagged", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Text("n=" + counter.Next()))).AllowAnonymous().WithOutputCache("posts");
+                b.MapApi("/write", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Text("ok")), "POST").AllowAnonymous().AllowCrossSitePost().EvictsCacheTags("posts");
+                b.MapApi("/write-refused", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Status(400)), "POST").AllowAnonymous().AllowCrossSitePost().EvictsCacheTags("posts");
+                b.MapApi("/write-read", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Text("ok"))).AllowAnonymous().EvictsCacheTags("posts");
                 b.MapPage("/with-form", (r, _) =>
                 {
                     r.GetRequiredService<IWebCsrfTokens>().GetToken(r.HttpContext);
@@ -101,6 +104,21 @@ public sealed class CachingTests
         await shopper.GetAsync("/session/set?v=cart");
         Assert.Equal("n=2", await shopper.GetStringAsync("/cached"));
         Assert.Equal("n=1", await host.CreateClient().GetStringAsync("/cached")); // the shared entry is untouched
+    }
+
+    [Fact]
+    public async Task A_successful_write_route_evicts_its_tags()
+    {
+        var counter = new Counter();
+        await using var host = await StartAsync(counter);
+
+        Assert.Equal("n=1", await host.Client.GetStringAsync("/tagged"));
+        await host.Client.PostAsync("/write-refused", null);   // refused: nothing changed
+        await host.Client.GetAsync("/write-read");               // a GET never evicts
+        Assert.Equal("n=1", await host.Client.GetStringAsync("/tagged"));
+
+        Assert.True((await host.Client.PostAsync("/write", null)).IsSuccessStatusCode);
+        Assert.Equal("n=2", await host.Client.GetStringAsync("/tagged"));
     }
 
     [Fact]
