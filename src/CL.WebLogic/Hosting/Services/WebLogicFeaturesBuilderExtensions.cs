@@ -65,6 +65,14 @@ public static class WebLogicFeaturesBuilderExtensions
         return builder;
     }
 
+    /// <summary>Adds a CDN purger, called whenever tags are evicted (<see cref="Caching.Services.IWebCdnPurger"/>).</summary>
+    public static WebLogicBuilder AddCdnPurger<TPurger>(this WebLogicBuilder builder) where TPurger : class, Caching.Services.IWebCdnPurger
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<Caching.Services.IWebCdnPurger, TPurger>());
+        return builder;
+    }
+
     /// <summary>Replaces the fragment cache (e.g. a distributed one).</summary>
     public static WebLogicBuilder UseFragmentCache<TCache>(this WebLogicBuilder builder) where TCache : class, IWebFragmentCache =>
         Replace<IWebFragmentCache, TCache>(builder);

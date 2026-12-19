@@ -1,0 +1,15 @@
+<Project>
+  <!-- Opt in with WebLogicCompileTheme=true and WebLogicThemeDirectory set by the app. -->
+  <PropertyGroup Condition="'$(WebLogicCompileTheme)' == 'true'">
+    <DefineConstants>$(DefineConstants);WEBLOGIC_COMPILED_TEMPLATES</DefineConstants>
+    <WebLogicThemeDirectory Condition="'$(WebLogicThemeDirectory)' == ''">$(MSBuildProjectDirectory)/theme</WebLogicThemeDirectory>
+    <WebLogicTemplateCompilerCommand Condition="'$(WebLogicTemplateCompilerCommand)' == ''">dotnet tool run weblogic-template-compiler --</WebLogicTemplateCompilerCommand>
+  </PropertyGroup>
+  <!-- Run on each build to detect deleted files; the compiler only rewrites changed output. -->
+  <Target Name="CompileWebLogicTemplates" AfterTargets="ResolveProjectReferences" BeforeTargets="CoreCompile" Condition="'$(WebLogicCompileTheme)' == 'true'">
+    <PropertyGroup><_WebLogicGeneratedTemplate>$(IntermediateOutputPath)WebLogicTemplates.g.cs</_WebLogicGeneratedTemplate></PropertyGroup>
+    <Error Condition="!Exists('$(WebLogicThemeDirectory)')" Text="WebLogic theme directory does not exist: $(WebLogicThemeDirectory)" />
+    <Exec Command="$(WebLogicTemplateCompilerCommand) &quot;$(WebLogicThemeDirectory)&quot; &quot;$(_WebLogicGeneratedTemplate)&quot; &quot;$(WebLogicCompiledThemeId)&quot;" />
+    <ItemGroup><Compile Include="$(_WebLogicGeneratedTemplate)" /></ItemGroup>
+  </Target>
+</Project>

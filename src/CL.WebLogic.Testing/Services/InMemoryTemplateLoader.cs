@@ -19,7 +19,7 @@ public sealed class InMemoryTemplateLoader : ITemplateLoader
     {
         var normalized = TemplatePath.Normalize(path);
         _sources[normalized] = source ?? string.Empty;
-        _compiled.TryRemove(normalized, out _);
+        _compiled.Clear(); // templates that {extends} this one change too
         return this;
     }
 
@@ -33,7 +33,10 @@ public sealed class InMemoryTemplateLoader : ITemplateLoader
             throw new TemplateRenderException("Template not found.", normalizedPath);
 
         var compiled = _compiled.GetOrAdd(normalizedPath, path =>
-            _compiler.Compile(path, TemplateSourceHash.Compute(source), TemplateParser.Parse(source, path)));
+        {
+            var resolved = TemplateInheritance.Resolve(path, [_sources])!;
+            return _compiler.Compile(path, resolved.SourceHash, resolved.Document);
+        });
         return ValueTask.FromResult(compiled);
     }
 }

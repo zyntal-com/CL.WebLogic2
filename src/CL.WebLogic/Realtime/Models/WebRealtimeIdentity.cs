@@ -15,6 +15,9 @@ public sealed record WebRealtimeIdentity
     /// <summary>Id of the API key the connection was opened with (null otherwise); the connection closes when the key is revoked.</summary>
     public string? ApiKeyId { get; init; }
 
+    /// <summary>The OAuth grant behind a bearer token (claim <c>WebIdentityClaims.GrantId</c>), so the connection can end when it is revoked.</summary>
+    public string? GrantId { get; init; }
+
     /// <summary>Tenant.</summary>
     public string? TenantId { get; init; }
 

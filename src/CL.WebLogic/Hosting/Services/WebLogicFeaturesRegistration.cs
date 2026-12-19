@@ -61,5 +61,6 @@ internal static class WebLogicFeaturesRegistration
         // Explorer.
         services.TryAddSingleton<ExplorerModelBuilder>();
         services.TryAddSingleton<ExplorerContributor>();
+        services.TryAddSingleton<OpenApi.Services.WebOpenApiDocumentBuilder>();
     }
 }

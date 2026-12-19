@@ -42,6 +42,7 @@ public sealed partial class WebAuthService
             user = user with { EmailConfirmed = true, PasswordHash = null, SecurityStamp = WebUser.NewStamp() };
             await _users.UpdateAsync(user, cancellationToken).ConfigureAwait(false);
             await _sessionStore.DeleteForUserAsync(user.Id, cancellationToken).ConfigureAwait(false);
+            _context.Events.Publish(new Events.SecurityStampChangedEvent(user.Id));
         }
         return await ContinueAsync(security, Evaluate(security, user), ["link"], persistent, cancellationToken).ConfigureAwait(false);
     }

@@ -200,7 +200,7 @@ export interface WebLogicApi {
     append(node: Node, children: unknown[]): Node;
     qs(root: ParentNode, selector: string): Element | null;
     qsa(root: ParentNode, selector: string): Element[];
-    /** Server-rendered HTML only; executable scripts are removed. */
+    /** Server-rendered HTML only (through the `weblogic` Trusted Types policy); scripts, on* handlers and javascript: URLs are removed. */
     parseHtml(html: string): DocumentFragment;
     swap(target: Element, html: string, mode?: 'inner' | 'outer' | 'append' | 'prepend' | 'before' | 'after'): Element[];
     readJson(root: ParentNode, selector: string): unknown;

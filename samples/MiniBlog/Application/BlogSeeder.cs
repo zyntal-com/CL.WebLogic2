@@ -66,7 +66,7 @@ public sealed class BlogSeeder : IHostedService
             Email = _config.AdminEmail,
             Password = password,
             Groups = ["admin"],
-            Permissions = ["weblogic.explorer", "weblogic.internal"],
+            Permissions = ["weblogic.explorer", "weblogic.internal", "cms.edit", "cms.publish"],
             EmailConfirmed = true,
             SendVerificationEmail = false
         }, cancellationToken).ConfigureAwait(false);

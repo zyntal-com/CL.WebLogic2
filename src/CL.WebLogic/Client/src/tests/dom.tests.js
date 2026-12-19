@@ -1,5 +1,5 @@
 import { el, parseHtml, swap, setBusy, isSafeUrlValue } from '../dom.js';
-import { assert, test } from './testkit.js';
+import { assert, test, setHtml } from './testkit.js';
 
 test('el creates text, never markup', () => {
   const node = el('p', { class: ['a', 'b'] }, '<img src=x onerror=alert(1)>');
@@ -25,8 +25,30 @@ test('parseHtml removes executable scripts but keeps JSON data', () => {
   assert.equal(fragment.querySelector('script').type, 'application/json');
 });
 
+test('parseHtml removes event handlers and script URLs', () => {
+  const fragment = parseHtml('<img src="/a.png" onerror="window.__pwned=1"><a href=" javascript:alert(1)" onclick="x()">a</a><form action="vbscript:x"><button formaction="/ok">b</button></form>');
+  assert.equal(fragment.querySelector('img').hasAttribute('onerror'), false);
+  assert.equal(fragment.querySelector('img').getAttribute('src'), '/a.png');
+  assert.equal(fragment.querySelector('a').hasAttribute('href'), false);
+  assert.equal(fragment.querySelector('a').hasAttribute('onclick'), false);
+  assert.equal(fragment.querySelector('form').hasAttribute('action'), false);
+  assert.equal(fragment.querySelector('button').getAttribute('formaction'), '/ok');
+});
+
+test('the page enforces Trusted Types and parseHtml uses the weblogic policy', () => {
+  if (!globalThis.trustedTypes) return; // browsers without Trusted Types
+  let refused = false;
+  try {
+    document.createElement('div').innerHTML = '<b>raw</b>';
+  } catch {
+    refused = true;
+  }
+  assert.ok(refused, 'a raw string reached innerHTML: the CSP should require Trusted Types');
+  assert.equal(parseHtml('<b>ok</b>').querySelector('b').textContent, 'ok');
+});
+
 test('swap inserts and returns the new elements', (fixture) => {
-  fixture.innerHTML = '<div id="t">old</div>';
+  setHtml(fixture, '<div id="t">old</div>');
   const inserted = swap(fixture.querySelector('#t'), '<span>a</span><span>b</span>', 'inner');
   assert.equal(inserted.length, 2);
   assert.equal(fixture.querySelector('#t').textContent, 'ab');
@@ -35,7 +57,7 @@ test('swap inserts and returns the new elements', (fixture) => {
 });
 
 test('setBusy disables submit buttons and restores them', (fixture) => {
-  fixture.innerHTML = '<form><button>Go</button><button type="button">Other</button><input type="submit" disabled></form>';
+  setHtml(fixture, '<form><button>Go</button><button type="button">Other</button><input type="submit" disabled></form>');
   const form = fixture.querySelector('form');
   setBusy(form, true);
   assert.ok(form.querySelector('button').disabled);

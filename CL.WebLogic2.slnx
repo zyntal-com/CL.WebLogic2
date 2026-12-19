@@ -4,10 +4,14 @@
     <Project Path="src/CL.WebLogic/CL.WebLogic.csproj" />
     <Project Path="src/CL.WebLogic.Data/CL.WebLogic.Data.csproj" />
     <Project Path="src/CL.WebLogic.ExternalLogins/CL.WebLogic.ExternalLogins.csproj" />
+    <Project Path="src/CL.WebLogic.Identity/CL.WebLogic.Identity.csproj" />
+    <Project Path="src/CL.WebLogic.Cms/CL.WebLogic.Cms.csproj" />
+    <Project Path="src/CL.WebLogic.Cms.Data/CL.WebLogic.Cms.Data.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/CL.WebLogic.ClientBundler/CL.WebLogic.ClientBundler.csproj" />
     <Project Path="tools/CL.WebLogic.LoadTest/CL.WebLogic.LoadTest.csproj" />
+    <Project Path="tools/CL.WebLogic.TemplateCompiler/CL.WebLogic.TemplateCompiler.csproj" />
     <Project Path="tools/CL.WebLogic.ThemeCheck/CL.WebLogic.ThemeCheck.csproj" />
   </Folder>
   <Folder Name="/samples/">
@@ -22,5 +26,7 @@
     <Project Path="tests/CL.WebLogic.Tests/CL.WebLogic.Tests.csproj" />
     <Project Path="tests/CL.WebLogic.Data.Tests/CL.WebLogic.Data.Tests.csproj" />
     <Project Path="tests/CL.WebLogic.ExternalLogins.Tests/CL.WebLogic.ExternalLogins.Tests.csproj" />
+    <Project Path="tests/CL.WebLogic.Identity.Tests/CL.WebLogic.Identity.Tests.csproj" />
+    <Project Path="tests/CL.WebLogic.Cms.Tests/CL.WebLogic.Cms.Tests.csproj" />
   </Folder>
 </Solution>

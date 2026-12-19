@@ -20,14 +20,29 @@ WebLogic's policy refuses to look up or store a response when:
 - the handler set a cookie, used the CSRF token or wrote the session,
 - the status is not 200, or the method is not GET/HEAD.
 
-Cache keys vary by tenant automatically, and by the request culture when
-[localization](localization.md) is enabled. So a cached page never contains another user's data or a
+Cache keys vary by tenant automatically, by the theme when an `IWebThemeSelector` picks another one
+([Templates](templates.md#choosing-the-theme-per-request)), and by the request culture when
+[localization](localization.md) is enabled. Concurrent misses for the same page render it once. So a cached page never contains another user's data or a
 CSRF token. A page that renders `{form:...}` includes a token and is therefore not cached; buttons and
 scripts on cached pages can still post through the client (`WebLogic.http.post`, `data-wl-action`),
 which fetches a token from `/_weblogic/csrf` when it needs one.
 
 Evict with `IWebCacheInvalidator.EvictTagsAsync(["pages"], ct)`, for example after publishing a post.
 For several nodes, register a shared `IOutputCacheStore` (ASP.NET) on your cache server.
+
+### CDNs
+
+With `performance.cdnCacheTags`, a response stored in the output cache also carries its tags as `Cache-Tag`
+(Cloudflare, comma-separated) and `Surrogate-Key` (Fastly, space-separated), so a CDN in front can purge by the same
+tags. Register a purger to call the CDN's API whenever tags are evicted:
+
+```csharp
+web.AddCdnPurger<CloudflarePurger>();   // IWebCdnPurger.PurgeTagsAsync(tags, ct)
+```
+
+A purger that throws is logged; the local eviction still happens. `performance.staleWhileRevalidateSeconds` adds
+`stale-while-revalidate` to public, cacheable responses, so a CDN or browser can show the old copy while it fetches
+the new one.
 
 ## ETags for pages and JSON
 
@@ -77,6 +92,10 @@ var report = await request.Cache.GetOrAddAsync("sales:daily", async ct =>
 ```
 
 - Concurrent callers for the same key share one factory run (stampede protection).
+- Stale-while-revalidate: with `new WebFragmentCacheOptions { Duration = …, StaleFor = TimeSpan.FromMinutes(10) }`
+  (`request.Cache.GetOrAddAsync(key, factory, options, ct)`), a value older than `Duration` is still returned at once
+  while one background call refreshes it; a failed refresh keeps the old value until `Duration + StaleFor`. Evicting
+  a tag removes the value outright, so nobody sees content that was evicted.
 - Entries expire by time and are evicted by tag through the same `IWebCacheInvalidator`.
 - The default `MemoryFragmentCache` is bounded (`cache.fragmentMaxEntries`). Supply a shared one with
   `web.UseFragmentCache<T>()` (`IWebFragmentCache`) when nodes must agree.
@@ -86,7 +105,9 @@ var report = await request.Cache.GetOrAddAsync("sales:daily", async ct =>
 ## Static files
 
 Theme assets get an ETag and `Cache-Control: max-age` (`theme.assetCacheSeconds`); fingerprinted
-`{asset:}` URLs and the client bundle are immutable. Small files are kept in memory.
+`{asset:}` URLs and the client bundle are immutable. Small files are kept in memory. Small text files (CSS,
+JavaScript, SVG, JSON…) are also compressed once, at the smallest size, and served as Brotli or gzip to browsers
+that accept it (`Vary: Accept-Encoding`); all of it shares the asset cache's 64 MB budget.
 
 To serve theme assets from a CDN or bucket instead, upload the assets folder there (for example from the theme's CI)
 and set `theme.assetsBaseUrl` to its absolute URL. `{asset:}` then writes `{assetsBaseUrl}/{path}?v={fingerprint}`,

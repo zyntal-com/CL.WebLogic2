@@ -12,6 +12,10 @@
   href: passkeys.md
 - name: External logins (add-on)
   href: external-logins.md
+- name: Identity provider (add-on)
+  href: identity-provider.md
+- name: CMS (add-on)
+  href: cms.md
 - name: Forms
   href: forms.md
 - name: Templates and themes
@@ -26,6 +30,8 @@
   href: realtime.md
 - name: Caching
   href: caching.md
+- name: Search engines and AI crawlers
+  href: bots.md
 - name: Plugins
   href: plugins.md
 - name: Testing
@@ -40,6 +46,8 @@
   href: performance.md
 - name: Observability
   href: observability.md
+- name: Upgrading to 5.1
+  href: upgrading-to-5.1.md
 - name: Upgrading to 5.0
   href: upgrading-to-5.md
 - name: Migrating from 0.x

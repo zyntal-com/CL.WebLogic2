@@ -29,12 +29,14 @@ public sealed partial class WebAccountService
     private readonly IWebLogicContext _context;
     private readonly IWebPasskeyStore _passkeys;
     private readonly IWebRecoveryCodeStore _recoveryCodes;
+    private readonly IWebAccountLinkBase? _linkBase;
 
     /// <summary>Creates the service.</summary>
     public WebAccountService(IWebUserStore users, IWebPasswordHasher hasher, IWebPasswordPolicy policy, IWebSecurityTokenService tokens,
         WebNotificationDispatcher notifications, IWebSessionStore sessions, WebLogicConfigHolder config, IWebLogicContext context,
-        IWebPasskeyStore passkeys, IWebRecoveryCodeStore recoveryCodes)
+        IWebPasskeyStore passkeys, IWebRecoveryCodeStore recoveryCodes, IWebAccountLinkBase? linkBase = null)
     {
+        _linkBase = linkBase;
         _users = users ?? throw new ArgumentNullException(nameof(users));
         _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
@@ -78,8 +80,8 @@ public sealed partial class WebAccountService
 
         // Sign-in looks a login up by user name or e-mail, so a user name equal to someone's e-mail
         // (or the reverse) would let one account answer for the other. Stores only check each column.
-        if (await LoginTakenAsync(user.UserName, null, cancellationToken).ConfigureAwait(false)
-            || (email is not null && await LoginTakenAsync(email, null, cancellationToken).ConfigureAwait(false)))
+        if (await LoginTakenAsync(user.TenantId, user.UserName, null, cancellationToken).ConfigureAwait(false)
+            || (email is not null && await LoginTakenAsync(user.TenantId, email, null, cancellationToken).ConfigureAwait(false)))
             return Result<WebUser>.Failure(Error.Conflict(WebAuthErrorCodes.DuplicateUser, "The user name or e-mail address is already in use."));
 
         var created = await _users.CreateAsync(user, cancellationToken).ConfigureAwait(false);
@@ -98,7 +100,7 @@ public sealed partial class WebAccountService
         ArgumentNullException.ThrowIfNull(user);
         var tokens = _config.Current.Auth.Tokens;
         var token = _tokens.Create(WebTokenPurposes.EmailVerification, user, TimeSpan.FromHours(tokens.EmailVerificationHours));
-        _notifications.Enqueue(user, WebSecurityNotificationKind.EmailVerification, BuildLink(tokens.EmailVerificationPath, token));
+        _notifications.Enqueue(user, WebSecurityNotificationKind.EmailVerification, BuildLink(tokens.EmailVerificationPath, token, user.TenantId));
     }
 
     /// <summary>Confirms the e-mail address from a verification link.</summary>
@@ -120,12 +122,12 @@ public sealed partial class WebAccountService
         newEmail = newEmail?.Trim() ?? string.Empty;
         if (!WebAccountValidation.IsValidEmail(newEmail))
             return Result.Failure(Error.Validation(WebAuthErrorCodes.InvalidEmail, "Enter a valid e-mail address."));
-        if (await FindByEmailAsync(newEmail, cancellationToken).ConfigureAwait(false) is { } existing && existing.Id != user.Id)
+        if (await FindByEmailAsync(user.TenantId, newEmail, cancellationToken).ConfigureAwait(false) is { } existing && existing.Id != user.Id)
             return Result.Success(); // do not reveal that the address is taken; the confirmation will fail
 
         var tokens = _config.Current.Auth.Tokens;
         var token = _tokens.Create(WebTokenPurposes.EmailChange, user, TimeSpan.FromHours(tokens.EmailChangeHours), newEmail);
-        _notifications.Enqueue(user, WebSecurityNotificationKind.EmailChangeConfirmation, BuildLink(tokens.EmailChangePath, token), toAddress: newEmail);
+        _notifications.Enqueue(user, WebSecurityNotificationKind.EmailChangeConfirmation, BuildLink(tokens.EmailChangePath, token, user.TenantId), toAddress: newEmail);
         return Result.Success();
     }
 
@@ -137,12 +139,13 @@ public sealed partial class WebAccountService
             return Result<WebUser>.Failure(validated.Error!);
         var newEmail = validated.Value!.Data!;
         var old = validated.Value.User;
-        if ((await FindByEmailAsync(newEmail, cancellationToken).ConfigureAwait(false) is { } existing && existing.Id != old.Id)
-            || await LoginTakenAsync(newEmail, old.Id, cancellationToken).ConfigureAwait(false))
+        if ((await FindByEmailAsync(old.TenantId, newEmail, cancellationToken).ConfigureAwait(false) is { } existing && existing.Id != old.Id)
+            || await LoginTakenAsync(old.TenantId, newEmail, old.Id, cancellationToken).ConfigureAwait(false))
             return Fail<WebUser>(WebAuthErrorCodes.EmailTaken, "This e-mail address is already in use.");
 
         var user = old with { Email = newEmail, EmailConfirmed = true, SecurityStamp = WebUser.NewStamp() };
         await _users.UpdateAsync(user, cancellationToken).ConfigureAwait(false);
+        _context.Events.Publish(new SecurityStampChangedEvent(user.Id));
         var changed = !string.Equals(old.Email, newEmail, StringComparison.OrdinalIgnoreCase);
         if (old.Email is not null && changed)
             _notifications.Enqueue(old, WebSecurityNotificationKind.EmailChanged);
@@ -152,26 +155,45 @@ public sealed partial class WebAccountService
         return Result<WebUser>.Success(user);
     }
 
-    /// <summary>Queues a sign-in link. Behaves the same whether or not the address exists.</summary>
-    public async Task RequestMagicLinkAsync(string email, CancellationToken cancellationToken)
+    /// <summary>Queues a sign-in link. Behaves the same whether or not the address exists. Looks the address up in one global space.</summary>
+    public Task RequestMagicLinkAsync(string email, CancellationToken cancellationToken) => RequestMagicLinkAsync(email, null, false, cancellationToken);
+
+    /// <summary>Queues a sign-in link for the user of <paramref name="tenantId"/> (see <see cref="IWebUserTenantStore"/>); same answer whether or not the address exists.</summary>
+    public Task RequestMagicLinkAsync(string email, string? tenantId, CancellationToken cancellationToken) => RequestMagicLinkAsync(email, tenantId, true, cancellationToken);
+
+    private async Task RequestMagicLinkAsync(string email, string? tenantId, bool scoped, CancellationToken cancellationToken)
     {
-        var user = await FindByEmailAsync(email, cancellationToken).ConfigureAwait(false);
+        var user = scoped ? await FindByEmailAsync(tenantId, email, cancellationToken).ConfigureAwait(false) : await FindByEmailAsync(email, cancellationToken).ConfigureAwait(false);
         if (user is null || user.IsDisabled)
             return;
         var tokens = _config.Current.Auth.Tokens;
         var token = _tokens.Create(WebTokenPurposes.MagicLink, user, TimeSpan.FromMinutes(tokens.MagicLinkMinutes));
-        _notifications.Enqueue(user, WebSecurityNotificationKind.MagicLink, BuildLink(tokens.MagicLinkPath, token));
+        _notifications.Enqueue(user, WebSecurityNotificationKind.MagicLink, BuildLink(tokens.MagicLinkPath, token, user.TenantId));
     }
 
-    /// <summary>An absolute link from <c>PublicBaseUrl</c> (relative, with a warning, when it is not set).</summary>
-    public string BuildLink(string path, string token)
+    /// <summary>
+    /// An absolute link from the tenant's address (<see cref="IWebAccountLinkBase"/>) or else <c>PublicBaseUrl</c>
+    /// (relative, with a warning, when neither is set).
+    /// </summary>
+    public string BuildLink(string path, string token, string? tenantId = null)
     {
         var relative = path + (path.Contains('?', StringComparison.Ordinal) ? "&" : "?") + "token=" + Uri.EscapeDataString(token);
-        var baseUrl = _config.Current.PublicBaseUrl.TrimEnd('/');
+        var tenantBase = _linkBase?.BaseUrlFor(tenantId);
+        var baseUrl = IsPlainOrigin(tenantBase) ? tenantBase!.TrimEnd('/') : _config.Current.PublicBaseUrl.TrimEnd('/');
         if (baseUrl.Length > 0)
             return baseUrl + relative;
         _context.Logger.Warning("PublicBaseUrl is not set; e-mailed account links are relative. Set PublicBaseUrl.");
         return relative;
+    }
+
+    private static bool IsPlainOrigin(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0
+        && (uri.AbsolutePath is "/" or "");
+
+    private async Task<WebUser?> FindByEmailAsync(string? tenantId, string email, CancellationToken cancellationToken)
+    {
+        email = email?.Trim() ?? string.Empty;
+        return WebAccountValidation.IsValidEmail(email) ? await _users.FindByEmailForTenantAsync(tenantId, email, cancellationToken).ConfigureAwait(false) : null;
     }
 
     private async Task<WebUser?> FindByEmailAsync(string email, CancellationToken cancellationToken)
@@ -185,8 +207,8 @@ public sealed partial class WebAccountService
               && string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase) ? user : null;
     }
 
-    private async Task<bool> LoginTakenAsync(string login, string? exceptUserId, CancellationToken cancellationToken) =>
-        await _users.FindByLoginAsync(login, cancellationToken).ConfigureAwait(false) is { } other && other.Id != exceptUserId;
+    private Task<bool> LoginTakenAsync(string? tenantId, string login, string? exceptUserId, CancellationToken cancellationToken) =>
+        _users.LoginTakenInScopeAsync(tenantId, login, exceptUserId, cancellationToken);
 
     private static Result<T> Fail<T>(string code, string message) => Result<T>.Failure(Error.Validation(code, message));
 }

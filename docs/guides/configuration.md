@@ -29,6 +29,7 @@ CodeLogic creates the file with every default on first run; you only keep the va
 | Section | What it controls |
 |---|---|
 | `siteName`, `publicBaseUrl` | Display name; the canonical URL for e-mail links, redirects and cookies. Never derived from the `Host` header. |
+| `siteOrigins` | Other origins of this same site (`https://www.example.com`, an admin subdomain). With `publicBaseUrl`'s origin they are trusted for CSRF, passkeys and realtime. https only (`http://localhost` for development). Other applications get a CORS policy (`web.AddCorsPolicy`). |
 | `theme` | Theme source (`local`, `git`, `storage`), Git credentials (token variable, deploy key), folders, asset prefix and extensions, template engine, change checks |
 | `security` | Disabled stages, login path, probe paths and the sub-sections below |
 | `security.forwardedHeaders` | Off by default. Trusted proxies/networks, forward limit, `X-Forwarded-Prefix` |
@@ -55,6 +56,9 @@ CodeLogic creates the file with every default on first run; you only keep the va
 | `client` | Client on/off, UI adapter (`plain`, `bootstrap5`), module or classic script, partial navigation |
 | `realtime` | On/off, anonymous access, WebSockets, replay, connection limits, allowed origins, tickets |
 | `cache` | Output cache on/off, default lifetimes, fragment cache size, page/API ETags (`eTags`, off) and their buffer limit |
+| `outbound` | Server-to-server notifications (back-channel logout, webhooks): `maxQueue`, `maxAttempts`, `timeoutSeconds`, `breakerFailures`, `breakerSeconds` |
+| `bots` | robots.txt presets for AI crawlers (`aiTraining`, `aiSearch`, `aiUserFetch`, `contentSignals`), crawler verification (`verify`, `refuseFakeCrawlers`, `verifiedPermitsPerMinute`, `catalogPath`, `rangeRefreshHours`, `dnsTimeoutMilliseconds`, `maxConcurrentDnsChecks`), `markdownForAcceptHeader` ([Search engines and AI crawlers](bots.md)) |
+| `performance` | Speculation Rules (`speculationRules`, `speculationEagerness`, `speculationExclude`), preload `Link` headers (`preloadHints`, `maxPreloadHints`), CDN `Cache-Tag`/`Surrogate-Key` (`cdnCacheTags`), `staleWhileRevalidateSeconds` ([Performance](performance.md#browser-and-cdn-hints)) |
 | `compression` | Brotli/gzip response compression (off), level, extra MIME types; personal responses are never compressed ([Caching](caching.md)) |
 | `localization` | Off by default. Default and supported cultures, sources (query, cookie, `Accept-Language`), cookie, switch path, theme text folder ([Localization](localization.md)) |
 | `explorer` | Explorer in Development / in production (with a permission) |

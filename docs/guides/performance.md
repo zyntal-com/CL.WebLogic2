@@ -43,6 +43,42 @@ numbers, which is the point of the limit.
   every request still allocates an entry.
 - Turn `security.reputation` to background mode (default) so DNS lookups never block requests.
 
+## Browser and CDN hints
+
+- **Speculation Rules.** HTML pages carry `Speculation-Rules: "/_weblogic/speculation-rules.json"`, so supporting
+  browsers fetch same-site links when the pointer rests on them (`performance.speculationRules`: `prefetch`,
+  `prerender` or `off`; `performance.speculationEagerness`: `conservative`, `moderate` or `eager`). Excluded: links
+  with a query string, sign-out, `/account/*`, `/admin/*`, `/_weblogic/*`, `rel="nofollow"`, `download`,
+  `target=_blank`, `data-no-speculate` and the patterns in `performance.speculationExclude`. The rules come from a
+  file, so the CSP needs no inline-script allowance. Only GET links are followed; forms are never submitted. With
+  `prerender`, check that pages do nothing on load that must only happen when a person sees the page (counters,
+  analytics without the prerendering check).
+- **Preload hints.** The stylesheets and fonts a page writes with `{asset:}` are announced as `Link: <…>; rel=preload`
+  (`performance.preloadHints`, at most `performance.maxPreloadHints`). Kestrel cannot send `103 Early Hints`, but
+  CDNs such as Cloudflare turn these headers into 103 responses for the next visitors.
+- **CDN tags and stale-while-revalidate**: [Caching](caching.md#cdns).
+
+## Static export
+
+`WebStaticExporter.ExportAsync(client, paths, folder, ct)` writes public pages of a running site to plain files
+for a static host or CDN:
+
+```csharp
+using var client = new HttpClient { BaseAddress = new Uri("http://localhost:5000") };
+var result = await WebStaticExporter.ExportAsync(client, ["/", "/about", "/blog"], "out", ct);
+// result.Pages, result.Assets, result.Skipped (path -> reason)
+```
+
+- Pages are fetched anonymously; a page that sets a cookie, carries a CSRF token, or is `private`/`no-store` is
+  skipped, so nothing personal ends up in a static file.
+- Nonces are removed and the Content-Security-Policy is rewritten: the page's inline scripts and styles are allowed
+  by their SHA-256 hashes and same-site files by `'self'` (`'strict-dynamic'` is dropped). No per-request value is
+  baked into the files.
+- Security headers go to `_headers` (Netlify and Cloudflare Pages read it) and `headers.json` (path → headers) for
+  other hosts and CDN rules. Serve the folder without them and the pages lose their CSP.
+- Files the pages use (`src`/`href`, files a stylesheet references, preload hints, the speculation rules) are copied,
+  at most 5000. Forms, sign-in and anything per visitor still need the live site.
+
 ## Load tool
 
 ```bash
@@ -53,3 +89,10 @@ dotnet tools/CL.WebLogic.LoadTest/bin/Release/net11.0/CL.WebLogic.LoadTest.dll \
 
 It reports requests per second, p50/p95/p99 latency and the status codes per URL. Disable
 `security.rateLimits.globalEnabled` on the instance under test, or the global limit will answer `429`.
+
+## Template allocation tuning
+
+Pages without a layout skip layout bookkeeping collections. Argument-free partials use an
+immutable empty parameter map; they still receive no parameters from their caller. CSS value
+sanitization validates the original text without copying accepted values into a temporary buffer.
+These changes reduce allocations; they do not establish a general throughput improvement.

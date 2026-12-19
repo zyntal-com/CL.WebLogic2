@@ -1,3 +1,4 @@
+using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Auth.Accounts;
 using CL.WebLogic.Auth.Notifications;
 using Microsoft.Extensions.DependencyInjection;
@@ -170,5 +171,32 @@ public sealed class AccountLifecycleTests
         var eml = await File.ReadAllTextAsync(file);
         Assert.Contains("To: alice@example.test", eml);
         Assert.Contains("https://site.test/account/magic-link?token=", eml);
+    }
+
+    private sealed class TenantHosts : IWebAccountLinkBase
+    {
+        public string? BaseUrlFor(string? tenantId) => tenantId switch
+        {
+            "acme" => "https://acme.example.com/",
+            "evil" => "https://user:pw@evil.example.com/path?x=1",
+            _ => null
+        };
+    }
+
+    [Fact]
+    public async Task Account_links_use_the_address_of_the_users_tenant_and_ignore_unsafe_values()
+    {
+        await using var host = await AuthTestSite.StartAsync(web: b => b.UseAccountLinkBase<TenantHosts>());
+        var accounts = host.Services.GetRequiredService<WebAccountService>();
+        foreach (var (name, tenant) in new[] { ("ann", "acme"), ("eve", "evil"), ("sue", "other") })
+            Assert.True((await accounts.RegisterAsync(new WebRegistration { UserName = name, Email = name + "@example.test", Password = AuthTestSite.Password, EmailConfirmed = true, TenantId = tenant }, default)).IsSuccess);
+
+        foreach (var (email, expected) in new[] { ("ann@example.test", "https://acme.example.com/account/reset-password?token="),
+                     ("eve@example.test", "https://site.test/account/reset-password?token="), ("sue@example.test", "https://site.test/account/reset-password?token=") })
+        {
+            await accounts.RequestPasswordResetAsync(email, email.StartsWith("ann", StringComparison.Ordinal) ? "acme" : email.StartsWith("eve", StringComparison.Ordinal) ? "evil" : "other", default);
+            var mail = await AuthTestSite.WaitForMailAsync(host, WebSecurityNotificationKind.PasswordReset, email);
+            Assert.StartsWith(expected, mail.Link, StringComparison.Ordinal);
+        }
     }
 }

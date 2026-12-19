@@ -5,7 +5,8 @@ using CL.WebLogic.Auth.Users;
 using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Hosting.Services;
 using CodeLogic.Core.Results;
-using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection;
+
 using CL.WebLogic.Auth.Accounts;
 
 namespace CL.WebLogic.Auth.TwoFactor;
@@ -85,6 +86,7 @@ public sealed class WebTwoFactorService
         var codes = await ReplaceRecoveryCodesAsync(updated, cancellationToken).ConfigureAwait(false);
 
         _context.Events.Publish(new TwoFactorChangedEvent(user.Id, true));
+        _context.Events.Publish(new SecurityStampChangedEvent(user.Id));
         _notifications.Enqueue(updated, WebSecurityNotificationKind.TwoFactorEnabled);
         return Result<IReadOnlyList<string>>.Success(codes);
     }
@@ -160,6 +162,7 @@ public sealed class WebTwoFactorService
         await _users.UpdateAsync(updated, cancellationToken).ConfigureAwait(false);
         await _recoveryCodes.ReplaceAsync(user.Id, [], cancellationToken).ConfigureAwait(false);
         _context.Events.Publish(new TwoFactorChangedEvent(user.Id, false));
+        _context.Events.Publish(new SecurityStampChangedEvent(user.Id));
         _notifications.Enqueue(updated, WebSecurityNotificationKind.TwoFactorDisabled);
     }
 

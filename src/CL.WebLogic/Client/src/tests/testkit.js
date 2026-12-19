@@ -2,7 +2,7 @@
  * A tiny browser test runner for the /_weblogic/tests page. Results are rendered into
  * #wl-test-results and published on globalThis.__wlTestResults for headless CI.
  */
-import { el } from '../dom.js';
+import { el, parseHtml } from '../dom.js';
 
 const tests = [];
 
@@ -44,6 +44,11 @@ export const assert = {
 };
 
 /** Waits for the next animation frame plus a tick. */
+/** Fills a fixture with markup through the client's Trusted Types policy (the CSP refuses raw innerHTML). */
+export function setHtml(fixture, html) {
+  fixture.replaceChildren(parseHtml(html));
+}
+
 export const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Runs all tests and renders the results. */

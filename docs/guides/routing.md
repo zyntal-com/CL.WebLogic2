@@ -64,7 +64,7 @@ On a route or a group:
 | `WithETag()` / `WithoutETag()` | Computed ETag and 304 for non-personal GET responses; overrides `cache.eTags` ([Caching](caching.md)) |
 | `WithoutCompression()` | Never compress this route's responses |
 | `AllowPersonalCompression()` | Compress even personal responses when `compression.enabled` is on (BREACH: only for content with no reflected input next to a secret) |
-| `WithCors(policy)` | An ASP.NET CORS policy |
+| `WithCors(policy)` | A CORS policy registered with `web.AddCorsPolicy` (or ASP.NET's `AddCors`); an unknown name stops startup. A policy that allows credentials is also trusted by the CSRF check on these routes |
 | `AllowCrossSitePost()` | Webhooks: skip CSRF origin checks (verify the sender with [`WebWebhookVerifier`](security-pipeline.md#webhooks)) |
 | `WithMiddleware(middleware)` | Per-route `IWebMiddleware` |
 | `WithName`, `WithDescription`, `WithTags` | Shown in the explorer |
@@ -209,7 +209,7 @@ builder.AddCodeLogicWebLogic(web => web
         o.ExcludePaths.Add("/login");                 // globs: /account/**
         o.RobotsText = "User-agent: *\nDisallow: /admin/\n";
     })
-    .UseSitemapProvider<PostSitemap>());              // optional: dynamic pages
+    .AddSitemapProvider<PostSitemap>());              // optional: dynamic pages (several allowed)
 
 public sealed class PostSitemap(PostStore posts) : IWebSitemapProvider
 {
@@ -219,15 +219,53 @@ public sealed class PostSitemap(PostStore posts) : IWebSitemapProvider
 ```
 
 - `/sitemap.xml` lists every page route that is anonymous, answers GET, has no route parameters and no
-  group, permission or policy requirement, then the provider's entries (default `NullSitemapProvider`:
-  none). `/_weblogic/*` routes, routes tagged `.WithTags(WebSitemapOptions.ExcludeTag)` and
-  `ExcludePaths` are left out; duplicates are written once, at most `MaxEntries` (50,000).
+  group, permission or policy requirement, then each provider's entries in registration order.
+  `/_weblogic/*` routes, routes with `WithRobots("noindex…")`, routes tagged `.WithTags(WebSitemapOptions.ExcludeTag)`
+  and `ExcludePaths` are left out;
+  a provider entry that repeats a route is written once. `UseSitemapProvider<T>()` replaces the providers added
+  before it.
+- **Large sites.** Entries are written as they arrive, never collected. With more than `MaxEntries` (50,000) URLs,
+  `/sitemap.xml` becomes a sitemap index pointing at `/sitemap-1.xml`, `/sitemap-2.xml`… of `MaxEntries` each. A
+  provider with many pages implements `StreamEntriesAsync` and reads them page by page; its order must be stable,
+  because files are cut by position:
+
+  ```csharp
+  public sealed class ProductSitemap(ProductStore products) : IWebSitemapProvider
+  {
+      public async IAsyncEnumerable<WebSitemapEntry> StreamEntriesAsync(WebSitemapRequest request, [EnumeratorCancellation] CancellationToken ct)
+      {
+          await foreach (var p in products.PublishedByIdAsync(request.TenantId, ct))
+              yield return new WebSitemapEntry
+              {
+                  Path = "/p/" + p.Slug, Title = p.Name, LastModified = p.UpdatedAt,
+                  Alternates = [new("en", "/p/" + p.Slug), new("da", "/da/p/" + p.Slug), new("x-default", "/p/" + p.Slug)],
+                  Images = [p.ImageUrl]
+              };
+      }
+  }
+  ```
+
+- `Alternates` become `xhtml:link rel="alternate" hreflang` (BCP 47 languages or `x-default`; local paths or https
+  URLs on other domains), `Images` become `image:image` (local or https, at most 1000). `lastmod` is written when
+  set; `changefreq` and `priority` only with `WriteChangeFrequencyAndPriority` (search engines ignore them).
+- The XML is gzip-compressed for clients that accept it (`Gzip`, on).
+- **Tenants.** Providers get `WebSitemapRequest` (tenant, base URL). For a tenant, URLs use the request's origin
+  when it is one of the tenant's site origins (`IWebSiteOrigins`); otherwise `PublicBaseUrl`.
+- **HTML sitemap.** `ServeHtml = true` serves a plain list of the pages at `HtmlPath` (`/sitemap`), `HtmlPageSize`
+  links per page (`?page=2`), with `X-Robots-Tag: noindex, follow`. `HtmlTemplate = "templates/sitemap"` renders
+  it with your theme (model: `entries` with `path`, `url`, `title`; `page`; `previous`; `next`).
+- **IndexNow.** With `IndexNowKey` set, `/{key}.txt` is served and `IWebIndexNow.Submit(["/posts/new"])` tells
+  IndexNow search engines (Bing, Yandex, Naver, Seznam…) about changed pages. URLs are gathered for
+  `IndexNowDelaySeconds` (10), de-duplicated and posted to `IndexNowEndpoint` at most 10,000 at a time, through the
+  `weblogic-indexnow` HTTP client. Only URLs on `PublicBaseUrl`'s host are sent; a failed post is logged.
 - URLs are absolute from `PublicBaseUrl`, never the request's Host header. Provider paths must be
   local (`/posts/x`); anything else is skipped. Paths are percent-encoded and everything is XML-escaped.
   Without `PublicBaseUrl` the sitemap answers 404 and logs a warning.
-- `/robots.txt` is `RobotsText` (default: allow everything) plus `Sitemap: {PublicBaseUrl}/sitemap.xml`.
-- Both send `Cache-Control: public, max-age=3600` (`CacheSeconds`). Turn either off with `ServeSitemap` /
-  `ServeRobots`. Do not also map your own `/sitemap.xml` or `/robots.txt`.
+- `/robots.txt` is `RobotsText` (default: allow everything) plus `Sitemap: {PublicBaseUrl}/sitemap.xml`, with
+  groups for AI crawlers and a `Content-Signal` line from the `bots` settings
+  ([Search engines and AI crawlers](bots.md)).
+- All of these send `Cache-Control: public, max-age=3600` (`CacheSeconds`). Turn the sitemap or robots.txt off with
+  `ServeSitemap` / `ServeRobots`. Do not also map your own `/sitemap.xml` or `/robots.txt`.
 
 ## The explorer
 
@@ -235,6 +273,44 @@ public sealed class PostSitemap(PostStore posts) : IWebSitemapProvider
 access rule, rate limit and cache policy, the anonymous routes, the security stages in order,
 widgets, forms and loaded plugins. It is on in Development; in production it needs
 `explorer.inProduction` and the `explorer.permission` permission.
+
+## OpenAPI and API versions
+
+`/_weblogic/openapi.json` is an OpenAPI 3.1 document of the site's API routes (`MapApi`), and
+`/_weblogic/openapi/{version}.json` covers one API version. Both have the explorer's access rule. Pages, fragments,
+WebLogic's own `/_weblogic` endpoints and routes marked `.ExcludeFromOpenApi()` are left out.
+
+```csharp
+var v1 = b.MapApiVersion("v1");            // routes under /api/v1, listed in openapi/v1.json
+v1.MapApi("/orders/{id:guid}", GetOrder)
+    .WithName("orders.get").WithDescription("Gets an order")
+    .Produces<Order>().ProducesProblem(404);
+v1.MapApi("/orders", CreateOrder, "POST")
+    .Accepts<CreateOrderRequest>().Produces<Order>(201)
+    .WithQueryParameter("dryRun", typeof(bool));
+```
+
+- Schemas are generated with `System.Text.Json`'s `JsonSchemaExporter` and the route's JSON options, so they
+  match the JSON the route reads and writes (camelCase, enums as strings). Object types become components.
+- Path parameters and their types come from the pattern (`{id:int}`, `{id:guid}`).
+- Routes that need sign-in document `401` and `403` problems; a route with `Accepts<T>` documents a `400`
+  validation problem. Access rules (groups, permissions, policies) are in the operation description.
+- Security schemes match the registered handlers: the session cookie, API keys (`auth.apiKeys.headerName`) and
+  bearer tokens.
+- The document is cached until the routes or the configuration change.
+
+### Deprecating
+
+```csharp
+var v1 = b.MapApiVersion("v1").Deprecated(
+    since: new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero),
+    sunset: new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero),
+    link: "https://example.com/docs/migrate-to-v2");
+```
+
+Every response of a deprecated route carries `Deprecation: @<unix time>` (RFC 9745), `Sunset` (RFC 8594) and
+`Link: <…>; rel="deprecation"`; the OpenAPI operation is marked `deprecated`. WebLogic does not refuse calls after
+the sunset date: remove the routes when you are ready.
 
 ## Minimal APIs alongside
 

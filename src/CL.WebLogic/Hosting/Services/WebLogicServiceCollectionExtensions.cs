@@ -76,11 +76,30 @@ public static class WebLogicServiceCollectionExtensions
         // Theming
         services.TryAddSingleton<WebThemeRoot>();
         services.TryAddSingleton<IWebThemeRoot>(sp => sp.GetRequiredService<WebThemeRoot>());
+        services.TryAddSingleton(sp => new WebThemeChain(sp.GetRequiredService<WebLogicConfigHolder>(), sp.GetService<TimeProvider>()));
+        services.TryAddSingleton<WebThemePreview>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebThemeSelector, WebThemePreview>(sp => sp.GetRequiredService<WebThemePreview>()));
+        services.TryAddSingleton<WebActiveTheme>();
+        services.TryAddSingleton<ThemePreviewContributor>();
+        services.TryAddSingleton<Performance.Services.WebPerformanceHeaders>();
+        services.TryAddSingleton<Outbound.Services.WebOutboundSender>();
+        services.TryAddSingleton<Outbound.Services.IWebOutboundSender>(sp => sp.GetRequiredService<Outbound.Services.WebOutboundSender>());
+        services.AddHostedService(sp => sp.GetRequiredService<Outbound.Services.WebOutboundSender>());
+        services.AddHttpClient(Outbound.Services.WebOutboundSender.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                ConnectCallback = Outbound.Services.WebOutboundSender.ConnectAsync,
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+            });
+        services.TryAddSingleton<Seo.Services.WebMarkdownRoutes>();
+        services.TryAddSingleton<Performance.Services.WebPerformanceContributor>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebThemeSource, LocalThemeSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebThemeSource, GitThemeSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebThemeSource, StorageThemeSource>());
         services.TryAddSingleton<ThemeSyncService>();
-        services.TryAddSingleton<ThemeAssetResolver>();
+        services.TryAddSingleton(sp => new ThemeAssetResolver(sp.GetRequiredService<WebActiveTheme>(), sp.GetRequiredService<WebLogicConfigHolder>(), sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ThemeAssetContributor>();
         services.TryAddSingleton<PluginAssetContributor>();
         services.TryAddSingleton<WebContributedAssets>();
@@ -102,7 +121,9 @@ public static class WebLogicServiceCollectionExtensions
         services.TryAddSingleton<TemplateInterpreter>();
         services.TryAddSingleton<ClosureTemplateCompiler>();
         services.TryAddSingleton<WebContributedTemplates>();
-        services.TryAddSingleton<ThemeTemplateLoader>();
+        services.TryAddSingleton(sp => new ThemeTemplateLoader(sp.GetRequiredService<WebActiveTheme>(), sp.GetRequiredService<WebLogicConfigHolder>(),
+            sp.GetRequiredService<TemplateInterpreter>(), sp.GetRequiredService<ClosureTemplateCompiler>(), sp.GetService<TimeProvider>(),
+            sp.GetService<WebContributedTemplates>(), sp.GetServices<IWebCompiledTemplateProvider>()));
         services.TryAddSingleton<ITemplateLoader>(sp => sp.GetRequiredService<ThemeTemplateLoader>());
         services.TryAddSingleton<TemplateFilterRegistry>();
         services.TryAddSingleton<Client.Services.ClientAssetCatalog>(_ => new Client.Services.ClientAssetCatalog());
@@ -111,7 +132,8 @@ public static class WebLogicServiceCollectionExtensions
         services.TryAddSingleton<Client.Services.ClientContributor>();
         services.TryAddSingleton<ITemplateScriptProvider>(sp => sp.GetRequiredService<Client.Services.ClientScriptProvider>());
         services.TryAddSingleton<ITemplateAssetUrlResolver, ThemeAssetUrlResolver>();
-        services.TryAddSingleton<IWebTextResources, ThemeJsonTextResources>();
+        services.TryAddSingleton<IWebTextResources>(sp => new ThemeJsonTextResources(sp.GetRequiredService<WebActiveTheme>(), sp.GetRequiredService<WebLogicConfigHolder>(),
+            sp.GetRequiredService<IWebLogicContext>(), sp.GetService<TimeProvider>()));
         services.TryAddSingleton<IWebTextLocalizer, WebResourceTextLocalizer>();
         services.TryAddSingleton<WebCultureResolver>();
         services.TryAddSingleton<WebCultureCookie>();
@@ -123,6 +145,8 @@ public static class WebLogicServiceCollectionExtensions
         services.TryAddSingleton<IWebTemplateRenderer, WebTemplateRenderer>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ITemplateGlobalsProvider, ConfigTemplateGlobalsProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ITemplateGlobalsProvider, CultureTemplateGlobalsProvider>());
+        services.TryAddSingleton<WebThemeSettings>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ITemplateGlobalsProvider, ThemeSettingsGlobalsProvider>());
     }
 
     private static IWebLogicContext ResolveLibraryContext() =>

@@ -70,7 +70,8 @@ public sealed class ClusterReadinessCheck
         var errors = new List<string>();
         var warnings = new List<string>();
 
-        foreach (var (contract, why) in SharedContracts)
+        var added = _services.GetService(typeof(IEnumerable<Models.WebClusterContract>)) as IEnumerable<Models.WebClusterContract> ?? [];
+        foreach (var (contract, why) in SharedContracts.Concat(added.Where(c => c.Required).Select(c => (c.Contract, c.Why))))
         {
             if (NodeLocalImplementation(contract) is not { } local)
                 continue;
@@ -78,7 +79,7 @@ public sealed class ClusterReadinessCheck
             if (allowed.Contains(contract.Name)) warnings.Add(message + " (allowed by Cluster.AllowNodeLocal)");
             else errors.Add(message);
         }
-        foreach (var (contract, why) in AdvisedContracts)
+        foreach (var (contract, why) in AdvisedContracts.Concat(added.Where(c => !c.Required).Select(c => (c.Contract, c.Why))))
         {
             if (NodeLocalImplementation(contract) is { } local)
                 warnings.Add($"{contract.Name} → {local}: {why}.");

@@ -13,6 +13,18 @@ public sealed record WebSitemapEntry
     /// </summary>
     public required string Path { get; init; }
 
+    /// <summary>Page title, for <c>llms.txt</c> and the HTML sitemap (not written to the XML).</summary>
+    public string? Title { get; init; }
+
+    /// <summary>One-line description, for <c>llms.txt</c> (not written to the XML).</summary>
+    public string? Description { get; init; }
+
+    /// <summary>Language versions of the page (hreflang). Include the page itself when it is one of them.</summary>
+    public IReadOnlyList<WebSitemapAlternate> Alternates { get; init; } = [];
+
+    /// <summary>Images on the page: local paths or absolute https URLs (at most 1000 are written).</summary>
+    public IReadOnlyList<string> Images { get; init; } = [];
+
     /// <summary>When the page last changed, or null.</summary>
     public DateTimeOffset? LastModified { get; init; }
 

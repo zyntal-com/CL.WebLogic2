@@ -35,12 +35,17 @@ internal static class WebLogicSecurityRegistration
 
         // Pipeline
         services.TryAddSingleton<WebSecuritySettingsProvider>();
+        services.TryAddSingleton<IWebSiteOrigins, WebSiteOrigins>();
         services.TryAddSingleton<WebSecurityPipeline>();
         services.TryAddSingleton<WebSecurityResponder>();
         services.TryAddSingleton<WebSecurityRules>();
         services.TryAddSingleton<IWebSecurityRulesInvalidator>(sp => sp.GetRequiredService<WebSecurityRules>());
         services.TryAddSingleton<ResponseHardener>();
         services.TryAddSingleton<SecurityContributor>();
+        services.TryAddSingleton<Bots.Services.IWebBotDns, Bots.Services.SystemBotDns>();
+        services.TryAddSingleton<Bots.Services.IWebBotRangeSource, Bots.Services.HttpBotRangeSource>();
+        services.TryAddSingleton<Bots.Services.WebBotVerifier>();
+        services.AddHttpClient(Bots.Services.HttpBotRangeSource.HttpClientName);
         services.TryAddSingleton<Security.Webhooks.WebWebhookVerifier>();
 
         // Stages (built-in names are validated for order at startup)
@@ -50,6 +55,7 @@ internal static class WebLogicSecurityRegistration
         AddStage<TenantStage>(services);
         AddStage<IpRulesStage>(services);
         AddStage<ReputationStage>(services);
+        AddStage<BotVerificationStage>(services);
         AddStage<GlobalRateLimitStage>(services);
         AddStage<AuthenticationStage>(services);
         AddStage<RequestLimitsStage>(services);

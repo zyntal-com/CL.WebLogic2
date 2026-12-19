@@ -35,9 +35,8 @@ public sealed class BlogPages : IWebContributor
         ArgumentNullException.ThrowIfNull(builder);
         builder.MapPage("/", (r, ct) => ListAsync(r, null, ct)).AllowAnonymous().WithOutputCache(BlogCache.Policy).WithName("home");
         builder.MapPage("/tags/{tag}", (r, ct) => ListAsync(r, r.GetRouteValue("tag"), ct)).AllowAnonymous().WithOutputCache(BlogCache.Policy);
-        builder.MapPage("/posts/{slug}", PostAsync).AllowAnonymous().WithOutputCache(BlogCache.Policy);
+        builder.MapPage("/posts/{slug}", PostAsync).AllowAnonymous().WithOutputCache(BlogCache.Policy).WithMarkdown();
         builder.MapApi("/feed.xml", FeedAsync).AllowAnonymous().WithOutputCache(BlogCache.Policy);
-        builder.MapApi("/sitemap.xml", SitemapAsync).AllowAnonymous().WithOutputCache(BlogCache.Policy);
         return Task.CompletedTask;
     }
 
@@ -90,17 +89,6 @@ public sealed class BlogPages : IWebContributor
         }
         xml.Append("</channel></rss>");
         return WebResult.Bytes(Encoding.UTF8.GetBytes(xml.ToString()), "application/rss+xml; charset=utf-8");
-    }
-
-    private async ValueTask<WebResult> SitemapAsync(WebRequestContext request, CancellationToken cancellationToken)
-    {
-        var posts = await _posts.PublishedAsync(1, 1000, null, cancellationToken).ConfigureAwait(false);
-        var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
-        xml.Append("<url><loc>").Append(Xml(Absolute("/"))).Append("</loc></url>");
-        foreach (var post in posts.Items)
-            xml.Append("<url><loc>").Append(Xml(Absolute(post.Url))).Append("</loc><lastmod>").Append(post.UpdatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append("</lastmod></url>");
-        xml.Append("</urlset>");
-        return WebResult.Bytes(Encoding.UTF8.GetBytes(xml.ToString()), "application/xml; charset=utf-8");
     }
 
     private static object Card(BlogPost post) => new

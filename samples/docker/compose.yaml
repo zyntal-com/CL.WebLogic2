@@ -55,6 +55,9 @@ services:
       # The users live in MySQL; set a pepper here so the hashes do not depend on the app volume.
       DEMO_PASSWORD_PEPPER: ${MINIBLOG_PASSWORD_PEPPER:-}
       MINIBLOG_KEYRING_SECRET: ${MINIBLOG_KEYRING_SECRET:-}
+      MINIBLOG_OIDC_CLIENT_SECRET: ${MINIBLOG_OIDC_CLIENT_SECRET-miniblog-demo-oidc-client-secret-change-me}
+      MINIBLOG_OIDC_REDIRECT_URI: ${MINIBLOG_OIDC_REDIRECT_URI:-http://127.0.0.1:5099/callback}
+      MINIBLOG_SITEMAP_MAX_ENTRIES: ${MINIBLOG_SITEMAP_MAX_ENTRIES:-3}
       DEMO_EXPLORER: ${DEMO_EXPLORER:-true}
       DEMO_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       DEMO_HTTPS: ${DEMO_HTTPS:-false}

@@ -5,7 +5,10 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace CL.WebLogic.Caching.Services;
 
-/// <summary>In-process fragment cache: bounded entry count, tag index, single-flight factories.</summary>
+/// <summary>
+/// In-process fragment cache: bounded entry count, tag index, single-flight factories, and stale-while-revalidate
+/// (<see cref="WebFragmentCacheOptions.StaleFor"/>): an expired value is served while one background call refreshes it.
+/// </summary>
 public sealed class MemoryFragmentCache : IWebFragmentCache, IDisposable, Security.Services.IWebNodeLocalStore
 {
     private readonly MemoryCache _cache;
@@ -13,11 +16,18 @@ public sealed class MemoryFragmentCache : IWebFragmentCache, IDisposable, Securi
     private readonly ConcurrentDictionary<string, Lazy<Task<object?>>> _inflight = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _tags = new(StringComparer.Ordinal);
     private readonly Lock _tagLock = new();
+    private readonly TimeProvider _time;
 
     /// <summary>Creates the cache.</summary>
-    public MemoryFragmentCache(WebLogicConfigHolder config)
+    public MemoryFragmentCache(WebLogicConfigHolder config) : this(config, TimeProvider.System)
+    {
+    }
+
+    /// <summary>Creates the cache with a clock for freshness (tests).</summary>
+    public MemoryFragmentCache(WebLogicConfigHolder config, TimeProvider time)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        _time = time ?? throw new ArgumentNullException(nameof(time));
         _cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = config.Current.Cache.FragmentMaxEntries });
     }
 
@@ -27,7 +37,16 @@ public sealed class MemoryFragmentCache : IWebFragmentCache, IDisposable, Securi
         ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentNullException.ThrowIfNull(factory);
         if (_cache.TryGetValue(key, out var cached) && cached is Box box)
+        {
+            if (box.FreshUntil is not { } freshUntil || _time.GetUtcNow() < freshUntil)
+                return (T)box.Value!;
+            // Stale: answer now, refresh once in the background (a failed refresh keeps the stale value until it expires).
+            var refresh = _inflight.GetOrAdd(key, _ => new Lazy<Task<object?>>(() => CreateAsync(key, factory, options)));
+            _ = refresh.Value.ContinueWith(
+                (task, state) => { _ = task.Exception; ((MemoryFragmentCache)state!)._inflight.TryRemove(new KeyValuePair<string, Lazy<Task<object?>>>(key, refresh)); },
+                this, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             return (T)box.Value!;
+        }
 
         // The factory runs detached from the first caller's token so a cancelled caller doesn't fail the others.
         var lazy = _inflight.GetOrAdd(key, _ => new Lazy<Task<object?>>(() => CreateAsync(key, factory, options)));
@@ -73,10 +92,12 @@ public sealed class MemoryFragmentCache : IWebFragmentCache, IDisposable, Securi
     {
         var value = await factory(CancellationToken.None).ConfigureAwait(false);
         var tags = options?.Tags ?? [];
+        var duration = options?.Duration ?? TimeSpan.FromSeconds(_config.Current.Cache.DefaultFragmentSeconds);
+        var stale = options?.StaleFor is { } s && s > TimeSpan.Zero ? s : TimeSpan.Zero;
         var entry = new MemoryCacheEntryOptions
         {
             Size = 1,
-            AbsoluteExpirationRelativeToNow = options?.Duration ?? TimeSpan.FromSeconds(_config.Current.Cache.DefaultFragmentSeconds)
+            AbsoluteExpirationRelativeToNow = duration + stale
         };
         if (tags.Count > 0)
         {
@@ -89,9 +110,17 @@ public sealed class MemoryFragmentCache : IWebFragmentCache, IDisposable, Securi
                     keys.Add(key);
                 }
             }
-            entry.RegisterPostEvictionCallback((evictedKey, _, _, _) => Untag((string)evictedKey, tags));
+            // Eviction callbacks run later, on the thread pool: when a successor already holds the key (it replaced this
+            // entry, or was added after this one expired) it is tagged again, and untagging would make it unevictable.
+            entry.RegisterPostEvictionCallback((evictedKey, evicted, reason, _) =>
+            {
+                if (reason == EvictionReason.Replaced
+                    || (_cache.TryGetValue(evictedKey, out var current) && !ReferenceEquals(current, evicted)))
+                    return;
+                Untag((string)evictedKey, tags);
+            });
         }
-        _cache.Set(key, new Box(value), entry);
+        _cache.Set(key, new Box(value, stale > TimeSpan.Zero ? _time.GetUtcNow() + duration : null), entry);
         return value;
     }
 
@@ -107,5 +136,5 @@ public sealed class MemoryFragmentCache : IWebFragmentCache, IDisposable, Securi
         }
     }
 
-    private sealed record Box(object? Value);
+    private sealed record Box(object? Value, DateTimeOffset? FreshUntil);
 }

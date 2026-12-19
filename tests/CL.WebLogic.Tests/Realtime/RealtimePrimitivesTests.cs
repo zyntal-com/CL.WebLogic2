@@ -1,3 +1,4 @@
+using CL.WebLogic.Auth.Tokens;
 using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Realtime.Models;
@@ -195,21 +196,25 @@ public sealed class RealtimePrimitivesTests
     }
 
     [Fact]
-    public void Tickets_round_trip_and_expire()
+    public async Task Tickets_round_trip_expire_and_open_one_connection_only()
     {
         var clock = new ManualTimeProvider(DateTimeOffset.UtcNow);
-        var tickets = new WebRealtimeTickets(new EphemeralDataProtectionProvider(), new WebLogicConfigHolder(new WebLogicConfig()), clock);
+        var tickets = new WebRealtimeTickets(new EphemeralDataProtectionProvider(), new WebLogicConfigHolder(new WebLogicConfig()),
+            new InMemoryOneTimeUseStore(clock), clock);
         var (ticket, expires) = tickets.Issue(Ada with { ApiKeyId = "k1" });
 
-        var read = tickets.Read(ticket);
+        var read = await tickets.RedeemAsync(ticket, CancellationToken.None);
         Assert.Equal("ada", read!.UserId);
         Assert.Equal("k1", read.ApiKeyId); // a ticket minted from a key closes with it
         Assert.Equal(["posts.*"], read.Permissions);
         Assert.Equal(clock.GetUtcNow().AddSeconds(60).ToUnixTimeSeconds(), expires.ToUnixTimeSeconds());
-        Assert.Null(tickets.Read(ticket + "x"));
-        Assert.Null(tickets.Read(null));
+        Assert.Null(await tickets.RedeemAsync(ticket, CancellationToken.None)); // spent
+        Assert.Null(await tickets.RedeemAsync(ticket + "x", CancellationToken.None));
+        Assert.Null(await tickets.RedeemAsync(null, CancellationToken.None));
+
+        var (late, _) = tickets.Issue(Ada);
         clock.Advance(TimeSpan.FromSeconds(61));
-        Assert.Null(tickets.Read(ticket));
+        Assert.Null(await tickets.RedeemAsync(late, CancellationToken.None));
     }
 
     [Theory]

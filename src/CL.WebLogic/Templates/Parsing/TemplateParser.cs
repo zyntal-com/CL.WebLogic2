@@ -23,6 +23,10 @@ public sealed partial class TemplateParser
     private readonly HtmlContextTracker _html = new();
     private readonly List<SectionDefinition> _sections = [];
     private readonly List<string> _aliases = [];
+    private readonly HashSet<string> _blockNames = new(StringComparer.OrdinalIgnoreCase);
+    private string? _extends;
+    private int _blockDepth;
+    private int _nesting; // open foreach/if/switch/section blocks: {block} may not sit inside them
     private int _pos;
 
     private TemplateParser(string source, string? path)
@@ -37,27 +41,42 @@ public sealed partial class TemplateParser
 
     private TemplateDocument ParseDocument()
     {
-        var layout = TryConsumeLayout();
+        var layout = TryConsumeLeading("{layout:");
+        _extends = layout is null ? TryConsumeLeading("{extends:") : null;
+        if (_extends is not null && TryConsumeLeading("{layout:") is not null)
+            throw Error("A template that {extends} another takes its layout from it; remove {layout}.", 0);
+        if (_extends is { Length: 0 })
+            throw Error("{extends:} needs a template path.", 0);
         var nodes = ParseNodes(TemplateStopKind.Document, out _);
-        return new TemplateDocument(layout, nodes, _sections);
+        if (_extends is not null)
+        {
+            foreach (var node in nodes)
+            {
+                if (node is BlockNode || node is LiteralNode literal && string.IsNullOrWhiteSpace(literal.Text))
+                    continue;
+                throw Error("A template that {extends} another may only contain {block} and {section} definitions at the top level.", 0);
+            }
+            nodes = [.. nodes.OfType<BlockNode>()];
+        }
+        return new TemplateDocument(layout, nodes, _sections, _extends);
     }
 
-    private string? TryConsumeLayout()
+    private string? TryConsumeLeading(string directive)
     {
-        var i = 0;
+        var i = _pos;
         while (i < _src.Length && char.IsWhiteSpace(_src[i])) i++;
-        if (i + 8 > _src.Length || string.Compare(_src, i, "{layout:", 0, 8, StringComparison.OrdinalIgnoreCase) != 0)
+        if (i + directive.Length > _src.Length || string.Compare(_src, i, directive, 0, directive.Length, StringComparison.OrdinalIgnoreCase) != 0)
             return null;
 
         var close = _src.IndexOf('}', i);
         if (close < 0)
             return null;
 
-        var layout = _src.Substring(i + 8, close - i - 8).Trim();
+        var value = _src.Substring(i + directive.Length, close - i - directive.Length).Trim();
         var j = close + 1;
         while (j < _src.Length && char.IsWhiteSpace(_src[j])) j++;
         _pos = j;
-        return layout;
+        return value;
     }
 
     private List<TemplateNode> ParseNodes(TemplateStopKind stop, out string? terminator)
@@ -132,6 +151,7 @@ public sealed partial class TemplateParser
     {
         if (Eq(body, "renderbody")) return Keyword(new KeywordNode(TemplateKeyword.RenderBody), "renderbody");
         if (Eq(body, "renderhead")) return Keyword(new KeywordNode(TemplateKeyword.RenderHead), "renderhead");
+        if (Eq(body, "theme_css")) return Keyword(new KeywordNode(TemplateKeyword.ThemeCss), "theme_css");
         if (Eq(body, "weblogic_scripts")) return Keyword(new KeywordNode(TemplateKeyword.WebLogicScripts), "weblogic_scripts");
         if (Eq(body, "nonce")) { flush(); _pos = end; return Checked(new KeywordNode(TemplateKeyword.Nonce), TemplateContextRules.ValidateTextDirective(_html.Current, "nonce")); }
         if (Eq(body, "csrf")) return Keyword(new CsrfNode(CsrfKind.Field), "csrf");
@@ -139,6 +159,8 @@ public sealed partial class TemplateParser
         if (Eq(body, "csrf_token")) { flush(); _pos = end; return Checked(new CsrfNode(CsrfKind.Token), TemplateContextRules.ValidateTextDirective(_html.Current, "csrf_token")); }
         if (Eq(body, "verbatim")) { flush(); _pos = end; return ReadVerbatim(start); }
 
+        if (Eq(body, "parent")) return Keyword(ParentInBlock(start), "parent");
+        if (TryRest(body, "block:", out var block)) { Keyword(SectionPlaceholder.Instance, "block"); return ParseBlock(block.Trim(), start); }
         if (TryRest(body, "section:", out var section)) { flush(); _pos = end; ParseSection(section.Trim()); return SectionPlaceholder.Instance; }
         if (TryRest(body, "rendersection:", out var rendersection)) { flush(); _pos = end; return new RenderSectionNode(rendersection.Trim()); }
         if (TryRest(body, "foreach:", out var foreachRest)) { flush(); _pos = end; return ParseForeach(foreachRest, start); }

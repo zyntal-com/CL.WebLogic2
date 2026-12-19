@@ -65,7 +65,8 @@ APIs keep answering `401`/`403`.
 - A synchronizer token tied to the session (or, before sign-in, to a protected `__Host-wl_pre` cookie).
 - Masked differently on every render, compared in constant time.
 - Required on **every** unsafe method, for anonymous requests and the fallback route too.
-- `Sec-Fetch-Site` and `Origin`/`Referer` are checked as well; add other origins in `csrf.trustedOrigins`.
+- `Sec-Fetch-Site` and `Origin`/`Referer` are checked as well; this site's origins (`PublicBaseUrl` and `siteOrigins`) are accepted, and on a route with a CORS policy that
+allows credentials (`web.AddCorsPolicy`), the origins that policy lists.
 - Not required for non-ambient credentials (API key, bearer) when no session cookie was sent.
 - Rotates on sign-in and sign-out. A page that renders a token is never output-cached.
 

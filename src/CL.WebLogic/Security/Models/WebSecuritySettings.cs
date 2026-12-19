@@ -22,9 +22,12 @@ public sealed class WebSecuritySettings
         AllowNetworks = IpNetworkParser.ParseAll(security.IpRules.Allow);
         DenyNetworks = IpNetworkParser.ParseAll(security.IpRules.Deny);
         AllowedHosts = new HostMatcher(security.Hosts.AllowedHosts);
-        TrustedOrigins = new HashSet<string>(security.Csrf.TrustedOrigins.Select(NormalizeOrigin).Where(o => o.Length > 0), StringComparer.OrdinalIgnoreCase);
+        SiteOrigins = new HashSet<string>(config.SiteOrigins.Prepend(config.PublicBaseUrl).Select(NormalizeOrigin).Where(o => o.Length > 0), StringComparer.Ordinal);
         GlobalRateLimit = new RateLimitRule("global", security.RateLimits.GlobalPermitsPerMinute + security.RateLimits.GlobalBurst,
             security.RateLimits.GlobalPermitsPerMinute / 60d, RateLimitPartition.Ip);
+        BotRateLimit = config.Bots.VerifiedPermitsPerMinute > 0
+            ? new RateLimitRule("bot", config.Bots.VerifiedPermitsPerMinute, config.Bots.VerifiedPermitsPerMinute / 60d, RateLimitPartition.Bot)
+            : null;
         RateLimitPolicies = security.RateLimits.Policies
             .Where(p => !string.IsNullOrWhiteSpace(p.Name))
             .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
@@ -64,11 +67,14 @@ public sealed class WebSecuritySettings
     /// <summary>Accepted hosts.</summary>
     public HostMatcher AllowedHosts { get; }
 
-    /// <summary>Extra origins allowed to send unsafe requests.</summary>
-    public IReadOnlySet<string> TrustedOrigins { get; }
+    /// <summary><c>PublicBaseUrl</c>'s origin and <c>SiteOrigins</c>, normalized (see <see cref="NormalizeOrigin"/>).</summary>
+    public IReadOnlySet<string> SiteOrigins { get; }
 
     /// <summary>The global per-IP rule.</summary>
     public RateLimitRule GlobalRateLimit { get; }
+
+    /// <summary>The bucket of each verified crawler (<c>bots.verifiedPermitsPerMinute</c>), or null to use the per-IP rule.</summary>
+    public RateLimitRule? BotRateLimit { get; }
 
     /// <summary>Named route policies.</summary>
     public IReadOnlyDictionary<string, RateLimitRule> RateLimitPolicies { get; }

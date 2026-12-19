@@ -60,16 +60,49 @@ export function append(node, children) {
   return node;
 }
 
+/** The Trusted Types policy name the server lists in its CSP (`trusted-types weblogic`). */
+export const TRUSTED_TYPES_POLICY = 'weblogic';
+let trustedTypesPolicy;
+
 /**
- * Parses server-rendered HTML into a fragment, removing executable scripts (JSON data blocks stay).
+ * Wraps server-rendered markup for an HTML sink. With Trusted Types (the CSP's
+ * `require-trusted-types-for 'script'`), only this policy may feed innerHTML / DOMParser; the
+ * markup is then made inert by {@link defuse} before it reaches the page.
+ * @param {string} html
+ */
+export function trustedHtml(html) {
+  const factory = globalThis.trustedTypes;
+  if (!factory || typeof factory.createPolicy !== 'function') return String(html);
+  trustedTypesPolicy ??= factory.createPolicy(TRUSTED_TYPES_POLICY, { createHTML: (value) => value });
+  return trustedTypesPolicy.createHTML(String(html));
+}
+
+/**
+ * Removes what could run from parsed markup: executable scripts (JSON data blocks stay), inline
+ * event handlers (on*) and javascript:/vbscript:/data: URLs in URL attributes.
+ * @param {ParentNode} root
+ */
+export function defuse(root) {
+  for (const script of root.querySelectorAll('script')) {
+    if (isExecutableScript(script)) script.remove();
+  }
+  for (const node of root.querySelectorAll('*')) {
+    for (const attribute of [...node.attributes]) {
+      const name = attribute.name.toLowerCase();
+      if (name.startsWith('on') || (URL_ATTRIBUTES.has(name) && !isSafeUrlValue(attribute.value))) node.removeAttribute(attribute.name);
+    }
+  }
+  return root;
+}
+
+/**
+ * Parses server-rendered HTML into an inert fragment (see {@link defuse}).
  * @param {string} html
  */
 export function parseHtml(html) {
   const template = document.createElement('template');
-  template.innerHTML = String(html); // server-rendered markup only
-  for (const script of template.content.querySelectorAll('script')) {
-    if (isExecutableScript(script)) script.remove();
-  }
+  template.innerHTML = trustedHtml(html); // server-rendered markup only; template content is inert
+  defuse(template.content);
   return template.content;
 }
 

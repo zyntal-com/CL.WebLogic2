@@ -3,7 +3,10 @@ using CL.WebLogic.Security.RateLimiting;
 
 namespace CL.WebLogic.Security.Stages;
 
-/// <summary>Site-wide per-IP token bucket (<c>RateLimits.GlobalPermitsPerMinute</c> + burst).</summary>
+/// <summary>
+/// Site-wide per-IP token bucket (<c>RateLimits.GlobalPermitsPerMinute</c> + burst). A verified crawler uses one bucket
+/// per crawler instead (<c>bots.verifiedPermitsPerMinute</c>), so its many addresses neither escape nor hit the per-IP limit.
+/// </summary>
 public sealed class GlobalRateLimitStage : IWebSecurityStage
 {
     private readonly IWebRateLimitStore _store;
@@ -26,8 +29,10 @@ public sealed class GlobalRateLimitStage : IWebSecurityStage
         if (!context.Settings.Config.RateLimits.GlobalEnabled || context.ClientIp is null)
             return WebSecurityDecision.Continue;
 
-        var rule = context.Settings.GlobalRateLimit;
-        var decision = await _store.TryAcquireAsync("global:" + ClientAddressKey.For(context.ClientIp, context.Settings.Config.RateLimits.Ipv6PrefixLength), rule, cancellationToken).ConfigureAwait(false);
+        var (key, rule) = context.Bot is { IsVerified: true } bot && context.Settings.BotRateLimit is { } botRule
+            ? ("bot:" + bot.Bot.Name, botRule)
+            : ("global:" + ClientAddressKey.For(context.ClientIp, context.Settings.Config.RateLimits.Ipv6PrefixLength), context.Settings.GlobalRateLimit);
+        var decision = await _store.TryAcquireAsync(key, rule, cancellationToken).ConfigureAwait(false);
         return decision.Allowed
             ? WebSecurityDecision.Continue
             : WebSecurityDecision.ShortCircuit(RateLimitResponses.TooManyRequests(context.HttpContext, decision), "global-rate-limit");

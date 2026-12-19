@@ -10,13 +10,13 @@ public static class TemplateValueResolver
     /// <summary>Resolves <paramref name="selector"/>.</summary>
     public static object? Resolve(TemplateRenderContext context, TemplateSelector selector) => selector.Scope switch
     {
-        TemplateScope.None => ResolveRoot(context, selector.Key),
-        TemplateScope.Model => ResolveModel(context, selector.Key),
-        TemplateScope.Item => TemplatePathWalker.Resolve(context.CurrentItem, selector.Key),
-        TemplateScope.Param => context.Params is null ? null : TemplatePathWalker.Resolve(context.Params, selector.Key),
+        TemplateScope.None => ResolveRoot(context, selector),
+        TemplateScope.Model => ResolveRoot(context, selector),
+        TemplateScope.Item => ResolvePath(context.CurrentItem, selector),
+        TemplateScope.Param => context.Params is null ? null : ResolvePath(context.Params, selector),
         TemplateScope.Loop => context.Loop?.Get(selector.Key),
         TemplateScope.Alias => selector.Alias is not null && context.Aliases is not null && context.Aliases.TryGetValue(selector.Alias, out var aliased)
-            ? TemplatePathWalker.Resolve(aliased, selector.Key)
+            ? ResolvePath(aliased, selector)
             : null,
         TemplateScope.Query => context.HttpContext?.Request.Query.TryGetValue(selector.Key, out var q) == true && q.Count > 0 ? q[0] : null,
         TemplateScope.Route => context.HttpContext?.Request.RouteValues.TryGetValue(selector.Key, out var r) == true
@@ -24,17 +24,18 @@ public static class TemplateValueResolver
             : null,
         TemplateScope.Page => ResolvePage(context, selector.Key),
         TemplateScope.User => ResolveUser(context.HttpContext?.User, selector.Key),
+        TemplateScope.Theme => context.Globals.TryGetValue("theme", out var theme) ? ResolvePath(theme, selector) : null,
         _ => null
     };
 
-    private static object? ResolveRoot(TemplateRenderContext context, string key)
+    private static object? ResolveRoot(TemplateRenderContext context, TemplateSelector selector)
     {
-        var fromModel = TemplatePathWalker.Resolve(context.Model, key);
-        return fromModel ?? TemplatePathWalker.Resolve(context.Globals, key);
+        var fromModel = ResolvePath(context.Model, selector);
+        return fromModel ?? ResolvePath(context.Globals, selector);
     }
 
-    private static object? ResolveModel(TemplateRenderContext context, string key) =>
-        TemplatePathWalker.Resolve(context.Model, key) ?? TemplatePathWalker.Resolve(context.Globals, key);
+    private static object? ResolvePath(object? source, TemplateSelector selector) =>
+        string.IsNullOrWhiteSpace(selector.Key) ? source : TemplatePathWalker.Resolve(source, selector.Segments);
 
     private static object? ResolvePage(TemplateRenderContext context, string key)
     {

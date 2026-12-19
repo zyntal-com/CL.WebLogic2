@@ -1,25 +1,37 @@
 using CL.WebLogic.Security.Antiforgery;
 using CL.WebLogic.Security.Models;
 using CL.WebLogic.Security.Pipeline;
+using CL.WebLogic.Security.Services;
 using CL.WebLogic.Security.Sessions;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
 
 namespace CL.WebLogic.Security.Stages;
 
 /// <summary>
 /// CSRF protection for every unsafe request — anonymous ones and the fallback route included.
 /// Checks <c>Sec-Fetch-Site</c> and <c>Origin</c>/<c>Referer</c>, then the synchronizer token
-/// (header or form field). Exempt: routes with <c>AllowCrossSitePost()</c>, endpoints with
+/// (header or form field). Trusted origins are this site's (<see cref="IWebSiteOrigins"/>) and, on a route
+/// with a CORS policy that allows credentials, the origins that policy lists by name (never a predicate).
+/// Exempt: routes with <c>AllowCrossSitePost()</c>, endpoints with
 /// <c>DisableAntiforgery()</c>, non-ambient callers (API key / bearer) that sent no browser cookies,
 /// and non-WebLogic endpoints called without WebLogic cookies.
 /// </summary>
 public sealed class AntiforgeryStage : IWebSecurityStage
 {
     private readonly IWebCsrfTokens _tokens;
+    private readonly IWebSiteOrigins _origins;
+    private readonly IOptions<CorsOptions> _cors;
 
     /// <summary>Creates the stage.</summary>
-    public AntiforgeryStage(IWebCsrfTokens tokens) => _tokens = tokens ?? throw new ArgumentNullException(nameof(tokens));
+    public AntiforgeryStage(IWebCsrfTokens tokens, IWebSiteOrigins origins, IOptions<CorsOptions> cors)
+    {
+        _tokens = tokens ?? throw new ArgumentNullException(nameof(tokens));
+        _origins = origins ?? throw new ArgumentNullException(nameof(origins));
+        _cors = cors ?? throw new ArgumentNullException(nameof(cors));
+    }
 
     /// <inheritdoc/>
     public string Name => "antiforgery";
@@ -59,7 +71,7 @@ public sealed class AntiforgeryStage : IWebSecurityStage
         var origin = request.Headers.Origin.ToString();
         if (string.IsNullOrEmpty(origin) || origin == "null")
             origin = request.Headers.Referer.ToString();
-        if (!string.IsNullOrEmpty(origin) && !IsSameOrTrusted(context, origin))
+        if (!string.IsNullOrEmpty(origin) && !IsTrusted(context, origin))
             return WebSecurityDecision.Reject(StatusCodes.Status403Forbidden, "csrf-origin-mismatch");
 
         var token = request.Headers[config.Csrf.HeaderName].ToString();
@@ -74,18 +86,16 @@ public sealed class AntiforgeryStage : IWebSecurityStage
             : WebSecurityDecision.Reject(StatusCodes.Status403Forbidden, string.IsNullOrEmpty(token) ? "csrf-token-missing" : "csrf-token-invalid");
     }
 
-    private static bool IsSameOrTrusted(WebSecurityContext context, string originOrReferer)
+    private bool IsTrusted(WebSecurityContext context, string originOrReferer)
     {
         var origin = WebSecuritySettings.NormalizeOrigin(originOrReferer);
-        if (origin.Length == 0)
-            return false;
-        var request = context.HttpContext.Request;
-        var own = request.Scheme + "://" + request.Host.Value;
-        return string.Equals(origin, own, StringComparison.OrdinalIgnoreCase)
-            || (context.Settings.PublicBaseUri is { } baseUri && string.Equals(origin, baseUri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
-            || context.Settings.TrustedOrigins.Contains(origin);
+        return origin.Length > 0
+            && (_origins.IsSiteOrigin(context.HttpContext, origin) || CorsPolicyTrusts(context, origin));
     }
 
-    private static bool IsTrusted(WebSecurityContext context, string origin) =>
-        context.Settings.TrustedOrigins.Contains(WebSecuritySettings.NormalizeOrigin(origin));
+    /// <summary>A credentialed CORS policy on this route trusts the origins it lists by name.</summary>
+    private bool CorsPolicyTrusts(WebSecurityContext context, string origin) =>
+        context.Route?.CorsPolicy is { } name
+        && _cors.Value.GetPolicy(name) is { SupportsCredentials: true } policy
+        && policy.Origins.Any(o => WebSecuritySettings.NormalizeOrigin(o) == origin);
 }

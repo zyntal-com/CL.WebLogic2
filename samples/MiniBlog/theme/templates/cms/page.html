@@ -1,0 +1,7 @@
+{layout:layouts/main}
+<article class="post">
+  {if:model:preview}<p class="notice">Preview of revision {model:entry.revision}. Only people with this link can see it.</p>{/if}
+  <h1>{model:entry.title}</h1>
+  {if:model:entry.summary}<p class="meta">{model:entry.summary}</p>{/if}
+  <div class="body">{model:entry.body}</div>
+</article>
