@@ -29,6 +29,7 @@ public sealed class WebFormMessages
         ["repeaterMax"] = "{0}: add at most {1}.",
         ["fileCount"] = "{0}: upload at most {1} files.",
         ["fileTooLarge"] = "{0}: {1} is larger than {2}.",
+        ["filesTooLarge"] = "{0}: the files together are larger than {1}.",
         ["fileType"] = "{0}: {1} is not an allowed file type.",
         ["fileContent"] = "{0}: the content of {1} does not match its type.",
         ["imageOnly"] = "{0}: {1} is not an image.",

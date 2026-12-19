@@ -53,6 +53,41 @@ outermost template (its top layout) into the `wl-config` block and the client co
 another layout is loaded normally. Set `data-wl-layout` yourself to group layouts that share a shell (two
 layouts with the same value swap into each other).
 
+A normal load also happens when the next page needs something only a load brings: an executable
+`<script src>` or a stylesheet in `<head>` (without `data-wl-head`) that the current document has not loaded,
+or a response sent as a download.
+
+### Page scripts after a swap
+
+A script runs once per document; swapped-in markup runs nothing. So load page scripts from the layout
+(every page of that layout then has them, and navigating between those pages swaps) and attach behaviour
+with modules, which are mounted on every swapped-in page and unmounted before it is replaced:
+
+```js
+document.addEventListener('wl:ready', ({ detail: wl }) => {
+  wl.modules.define('ticket', (element) => {
+    const timer = setInterval(refresh, 60000);
+    return () => clearInterval(timer);       // runs before the element is swapped out
+  });
+});
+```
+
+```html
+<section data-wl-module="ticket">...</section>
+```
+
+Listeners on `document` or `window` survive swaps: add them once, outside a module (or remove them in its
+cleanup). Parts of the layout outside the shell are not touched; update them on `navigate:end`, whose detail
+carries the fetched `document` (inert, without the nodes that were swapped in):
+
+```js
+wl.on('navigate:end', ({ document: next }) => { /* copy a counter, move the active menu item */ });
+```
+
+The click handler sits on `window`, so a handler on the link or the document that calls `preventDefault()`
+wins. Under the default policy nothing in a swap needs a Trusted Types policy of yours. A `<style>` block of
+the fetched page that carried that response's nonce is given the current document's nonce.
+
 ## UI adapters
 
 `client.uiAdapter` selects `plain` (no CSS framework) or `bootstrap5`. Write your own by calling
@@ -62,7 +97,7 @@ you leave out falls back to the plain adapter.
 ## Safety rules the client follows
 
 - HTML from the server is only swapped in from same-origin responses marked as WebLogic fragments.
-- Scripts in swapped HTML do not run, except inert data blocks (`application/json`, `application/ld+json`, ...).
+- Scripts in swapped HTML do not run; inert data blocks (`application/json`, `application/ld+json`, ...) are kept.
 - Redirect and navigate commands accept local URLs only.
 - The CSRF token is only sent to the same origin.
 
