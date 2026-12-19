@@ -42,7 +42,9 @@ public sealed class WebLogicOutputCachePolicy : IOutputCachePolicy
         context.EnableOutputCaching = true;
         context.AllowCacheLookup = cacheable;
         context.AllowCacheStorage = cacheable;
-        context.AllowLocking = true;
+        // No request coalescing: with locking, concurrent misses wait for the first request's render, and when that
+        // visitor goes away its cancellation fails every waiter with a 500. A cold page renders a few times instead.
+        context.AllowLocking = false;
         context.CacheVaryByRules.VaryByHost = true;
         context.CacheVaryByRules.HeaderNames = new Microsoft.Extensions.Primitives.StringValues(["X-Requested-With", "Accept", "Origin"]);
         context.CacheVaryByRules.VaryByValues["wl-tenant"] = security?.TenantId ?? "";

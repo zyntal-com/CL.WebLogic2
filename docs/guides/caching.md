@@ -27,7 +27,12 @@ CSRF token. A page that renders `{form:...}` includes a token and is therefore n
 scripts on cached pages can still post through the client (`WebLogic.http.post`, `data-wl-action`),
 which fetches a token from `/_weblogic/csrf` when it needs one.
 
-Evict with `IWebCacheInvalidator.EvictTagsAsync(["pages"], ct)`, for example after publishing a post.
+Evict with `IWebCacheInvalidator.EvictTagsAsync(["pages"], ct)`, for example after publishing a post, or let the
+write routes do it: `.EvictsCacheTags("pages")` on a route or group evicts the tags after every successful unsafe
+request (POST, PUT, PATCH, DELETE answered below 400).
+
+Concurrent misses for the same page each render it (no request locking): with locking, a waiting request failed
+when the first visitor went away.
 For several nodes, register a shared `IOutputCacheStore` (ASP.NET) on your cache server.
 
 ### CDNs

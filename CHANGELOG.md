@@ -1,5 +1,37 @@
 # Changelog
 
+## 5.1.26 (2026-12-19)
+
+### Added
+
+- **`AllowedClasses`** (`WebHtmlSanitizerOptions`): exact class names the sanitizer keeps, next to
+  `AllowedClassPrefixes`. A prefix only matches longer names, so classes an editor writes as they are (`small`, `bi`)
+  could not be kept without allowing every class that starts the same way.
+- **`RequireAnyPermission(...)`** on routes and groups: the user needs at least one of the listed permissions (wildcards
+  grant). Each call adds a set; `RequirePermissions` still needs all. Shown in the explorer (`anyPermissions`) and OpenAPI.
+- **`EvictsCacheTags(...)`** on routes and groups: after a successful unsafe request (POST, PUT, PATCH, DELETE answered
+  below 400) the route evicts those tags from the output and fragment caches and the CDN, without calling
+  `IWebCacheInvalidator` itself.
+- **`IWebHttpStatus`**: an exception implementing it is answered with its status (and the status page) and logged as a
+  warning instead of an unhandled error; a null status keeps the 500.
+- **`WebDataException`** (CodeLogic.WebLogic.Data): the data stores' failures carry the CL.Data `Error` and `Code`, and
+  answer 503 (unavailable, pool exhausted, timeout, lock wait, deadlock, aborted transaction), 409 (duplicate key) or 400
+  (value out of range) instead of 500. `WebDataDatabase.Failure(error)` builds it.
+
+### Fixed
+
+- **Cancelled data-store operations were logged as unhandled errors.** A visitor who went away mid-request got a
+  `[ERROR] Unhandled exception` and a 500 from the stores (`data.cancelled` became an `InvalidOperationException`);
+  it is now an `OperationCanceledException`, which the boundary treats as a closed connection.
+- **Output cache: one aborted request failed every waiting request.** Locking let concurrent misses wait for the first
+  request's render; when that visitor disconnected, its cancellation failed them all with 500. Locking is now off (a
+  cold page renders a few times instead).
+- **`rateLimits.policies` in config dropped the built-in `login`, `api` and `forms` policies** (WebLogic's own routes
+  then failed with 500 "unknown-rate-limit-policy"). They always exist now; a listed policy with the same name changes
+  them.
+- The response hardener no longer logs "Handler-set 'X-Content-Type-Options' replaced" for every client asset when the
+  handler set the value the policy writes anyway.
+
 ## 5.1 (2026-12-19)
 
 5.1 breaks several 5.0 APIs and defaults on purpose. Read [Upgrading to 5.1](docs/guides/upgrading-to-5.1.md);
@@ -67,7 +99,8 @@ pin `5.0.*` until you have. Startup names the replacement of every removed setti
   `security.headers.trustedTypes` (`enforce`, `report-only`, `off`) and `trustedTypesPolicies` for app scripts.
 - **Realtime tickets are single-use** (spent through `IWebOneTimeUseStore`).
 - **The HTML sanitizer drops `class`** except names with an allowed prefix (`AllowedClassPrefixes`, default
-  `language-`).
+  `language-`) or listed by name (`AllowedClasses`, empty by default; a prefix only matches longer names, so exact
+  names such as `small` or `bi` could not be kept before 5.1.26).
 - **`auth.requireConfirmedEmail` defaults to `true`** (accounts without an e-mail address are not affected).
 - **JOSE code moved to the core** (`CL.WebLogic.Security.Jose`): `WebJwt`, `WebJsonWebKey`, `WebJwtValidator`,
   `WebOidcMetadata`. ID token validation refuses `at+jwt` tokens; discovery uses the `weblogic-oidc` HTTP client.

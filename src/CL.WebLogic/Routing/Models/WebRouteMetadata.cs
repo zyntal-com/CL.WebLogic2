@@ -39,8 +39,18 @@ public sealed class WebRouteMetadata
     /// <summary>Caller must hold all of these permissions.</summary>
     public IReadOnlyList<string> RequiredPermissions { get; init; } = [];
 
+    /// <summary>Caller must hold at least one permission of every set (empty = none).</summary>
+    public IReadOnlyList<IReadOnlyList<string>> RequiredAnyPermissions { get; init; } = [];
+
+    /// <summary>True when the route asks for groups, permissions, policies or step-up (beyond being signed in).</summary>
+    public bool HasAccessRequirements =>
+        RequiredGroups.Count > 0 || RequiredPermissions.Count > 0 || RequiredAnyPermissions.Count > 0 || Policies.Count > 0 || RecentSignIn is not null;
+
     /// <summary>Named authorization policies that must all succeed.</summary>
     public IReadOnlyList<string> Policies { get; init; } = [];
+
+    /// <summary>Cache tags evicted after a successful unsafe request (see <c>EvictsCacheTags</c>).</summary>
+    public IReadOnlyList<string> EvictCacheTags { get; init; } = [];
 
     /// <summary>Named CORS policy, or null.</summary>
     public string? CorsPolicy { get; init; }
@@ -102,7 +112,9 @@ public sealed class WebRouteMetadata
         AllowAnonymous = settings.AllowAnonymous ?? false,
         RequiredGroups = [.. settings.RequiredGroups],
         RequiredPermissions = [.. settings.RequiredPermissions],
+        RequiredAnyPermissions = [.. settings.RequiredAnyPermissions],
         Policies = [.. settings.Policies],
+        EvictCacheTags = [.. settings.EvictCacheTags],
         CorsPolicy = settings.CorsPolicy,
         RateLimitPolicy = settings.RateLimitPolicy,
         MaxBodyBytes = settings.MaxBodyBytes,

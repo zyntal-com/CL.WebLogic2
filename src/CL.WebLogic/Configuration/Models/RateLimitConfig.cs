@@ -17,9 +17,16 @@ public sealed class RateLimitConfig
     [ConfigField(Label = "Global Burst", Min = 0, Max = 1000000, Group = "Rate Limits", Order = 62, Collapsed = true)]
     public int GlobalBurst { get; set; } = 200;
 
-    /// <summary>Named policies referenced by routes with <c>.WithRateLimit("name")</c>.</summary>
-    [ConfigField(Label = "Policies", Description = "Named policies used by routes (WithRateLimit).", Group = "Rate Limits", Order = 63)]
-    public List<RateLimitPolicyConfig> Policies { get; set; } =
+    /// <summary>
+    /// Named policies referenced by routes with <c>.WithRateLimit("name")</c>. WebLogic's own routes use <c>login</c>,
+    /// <c>api</c> and <c>forms</c> (<see cref="BuiltInPolicies"/>): they always exist, and an entry here with the same
+    /// name changes them, so a config that lists only the app's policies keeps the built-in ones.
+    /// </summary>
+    [ConfigField(Label = "Policies", Description = "Named policies used by routes (WithRateLimit). login, api and forms always exist; list them to change them.", Group = "Rate Limits", Order = 63)]
+    public List<RateLimitPolicyConfig> Policies { get; set; } = [.. BuiltInPolicies()];
+
+    /// <summary>The policies WebLogic's own routes use, with their default limits.</summary>
+    public static IReadOnlyList<RateLimitPolicyConfig> BuiltInPolicies() =>
     [
         new() { Name = "login", Permits = 10, WindowSeconds = 300, Partition = RateLimitPartition.Ip },
         new() { Name = "api", Permits = 120, WindowSeconds = 60, Partition = RateLimitPartition.User },
