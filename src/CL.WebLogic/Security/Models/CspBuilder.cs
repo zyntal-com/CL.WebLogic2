@@ -78,6 +78,40 @@ public static class CspBuilder
         return string.Join("; ", directives);
     }
 
+    /// <summary>
+    /// The policy for an XML document (a sitemap, a feed): no script, plugin or load of any kind (<c>sandbox</c>), but
+    /// inline styles, which the browser's own XML viewer needs to show the tree. The site policy allows only nonced
+    /// styles, so the viewer falls back to unstyled text. Null when CSP is off.
+    /// </summary>
+    public static string? XmlDocument(ResponseHeadersConfig headers)
+    {
+        ArgumentNullException.ThrowIfNull(headers);
+        if (!headers.CspEnabled)
+            return null;
+        List<string> directives = ["default-src 'none'", "style-src 'unsafe-inline'", NoneUnless("frame-ancestors", headers.FrameAncestors), "sandbox"];
+        if (!string.IsNullOrWhiteSpace(headers.CspReportUri))
+            directives.Add("report-uri " + Clean(headers.CspReportUri));
+        if (!string.IsNullOrWhiteSpace(headers.CspReportTo))
+            directives.Add("report-to " + ReportEndpointName);
+        return string.Join("; ", directives);
+    }
+
+    /// <summary>
+    /// True for a response the browser shows as an XML document: <c>application/xml</c>, <c>text/xml</c> and other
+    /// <c>+xml</c> types such as RSS and Atom. XHTML and SVG are pages and images and keep the site policy.
+    /// </summary>
+    public static bool IsXmlDocument(string? contentType)
+    {
+        if (string.IsNullOrEmpty(contentType))
+            return false;
+        var semicolon = contentType.IndexOf(';');
+        var type = (semicolon < 0 ? contentType : contentType[..semicolon]).Trim();
+        if (type.Equals("application/xhtml+xml", StringComparison.OrdinalIgnoreCase) || type.Equals("image/svg+xml", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return type.Equals("application/xml", StringComparison.OrdinalIgnoreCase) || type.Equals("text/xml", StringComparison.OrdinalIgnoreCase)
+            || type.EndsWith("+xml", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>True when <paramref name="name"/> is usable as a Trusted Types policy name here.</summary>
     public static bool IsPolicyName(string name) =>
         name.Length is > 0 and <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') && name != "none";

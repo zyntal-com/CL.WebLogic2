@@ -121,6 +121,11 @@ connect, font, frame, media, worker and manifest sources, extra `form-action` ta
 login providers add their redirect origins, see `externalLoginFormActions`) and frame ancestors; `object-src 'none'` and `base-uri 'self'` are fixed. Violation reports go to
 `cspReportUri` (`report-uri`) and/or `cspReportTo` (`Reporting-Endpoints` + `report-to`).
 
+XML documents (`application/xml`, `text/xml` and other `+xml` types such as RSS and Atom, but not XHTML or SVG) get
+their own policy instead: `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors …; sandbox`. No script runs
+in them at all, and the browser's XML viewer, which needs inline styles, can show the tree; under the site policy a
+sitemap or feed opened in Chrome showed as run-together text.
+
 A page that embeds third-party content widens the policy for itself only:
 
 ```csharp
