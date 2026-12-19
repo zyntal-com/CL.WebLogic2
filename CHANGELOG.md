@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.1.27 (2026-12-19)
+
+### Fixed
+
+- **Sitemaps and feeds showed as run-together text in Chrome.** XML responses got the site CSP, which allows only
+  nonced styles, so the browser's XML viewer could not style its tree. `application/xml`, `text/xml` and other `+xml`
+  types (RSS, Atom; not XHTML or SVG) now get `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors …; sandbox`:
+  the viewer works and no script can run in them. Crawlers never cared; this only changes what a browser shows.
+
 ## 5.1.26 (2026-12-19)
 
 ### Added

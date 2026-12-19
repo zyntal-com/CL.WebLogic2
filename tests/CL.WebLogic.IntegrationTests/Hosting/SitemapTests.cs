@@ -55,6 +55,24 @@ public sealed class SitemapTests
     }
 
     [Fact]
+    public async Task Sitemap_GetsTheXmlPolicy_SoTheBrowserCanShowIt()
+    {
+        await using var host = await StartAsync();
+
+        // The site policy allows only nonced styles, which breaks the browser's XML viewer; the XML policy allows inline
+        // styles but no script at all.
+        var csp = (await host.Client.GetAsync("/sitemap.xml")).Headers.GetValues("Content-Security-Policy").Single();
+        Assert.StartsWith("default-src 'none'; style-src 'unsafe-inline'", csp, StringComparison.Ordinal);
+        Assert.Contains("sandbox", csp, StringComparison.Ordinal);
+        Assert.Contains("frame-ancestors 'none'", csp, StringComparison.Ordinal);
+        Assert.DoesNotContain("nonce-", csp, StringComparison.Ordinal);
+        Assert.DoesNotContain("script-src", csp, StringComparison.Ordinal);
+
+        var page = (await host.Client.GetAsync("/")).Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains("'nonce-", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Sitemap_UsesPublicBaseUrl_NeverTheHostHeader()
     {
         await using var host = await StartAsync();

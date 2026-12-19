@@ -74,7 +74,13 @@ public sealed class ResponseHardener
 
         headers.Remove("Content-Security-Policy");
         headers.Remove("Content-Security-Policy-Report-Only");
-        if (PolicyFor(security) is { } csp)
+        if (CspBuilder.IsXmlDocument(httpContext.Response.ContentType))
+        {
+            // A sitemap or feed: the site policy would break the browser's XML viewer, and this one is stricter for it.
+            if (CspBuilder.XmlDocument(config) is { } xml && settings.ContentSecurityPolicy is not null)
+                headers[config.CspReportOnly ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy"] = xml;
+        }
+        else if (PolicyFor(security) is { } csp)
         {
             var value = csp.Replace(CspBuilder.NoncePlaceholder, _nonce.GetNonce(httpContext), StringComparison.Ordinal);
             headers[config.CspReportOnly ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy"] = value;
