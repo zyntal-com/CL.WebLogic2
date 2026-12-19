@@ -157,7 +157,7 @@ public sealed class ContributorRegistrar : IDisposable
         {
             var m = route.Metadata;
             _context.Logger.Info($"  anonymous route: {string.Join(",", m.Methods)} {m.Pattern}");
-            if (m.RequiredGroups.Count > 0 || m.RequiredPermissions.Count > 0 || m.Policies.Count > 0 || m.RecentSignIn is not null)
+            if (m.HasAccessRequirements)
                 _context.Logger.Warning($"  anonymous route {m.Pattern} also has groups, permissions, policies or step-up; AllowAnonymous wins and they are not checked");
         }
     }

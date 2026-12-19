@@ -37,6 +37,8 @@ internal static class SecurityTestSite
         b.MapApi("/api/secure", (r, _) => Text("api:" + r.Identity.UserId));
         b.MapPage("/admin", (_, _) => Text("admin")).RequireGroups("admin");
         b.MapApi("/perm", (_, _) => Text("perm")).RequirePermissions("posts.edit");
+        b.MapApi("/perm-any", (_, _) => Text("perm-any")).RequireAnyPermission("integrations.manage", "admin.discord");
+        b.MapApi("/perm-any-and", (_, _) => Text("perm-any-and")).RequireAnyPermission("integrations.manage", "admin.discord").RequireAnyPermission("posts.edit");
         b.MapApi("/policy", (_, _) => Text("policy")).RequirePolicy("editors");
         b.MapApi("/bad-policy", (_, _) => Text("bad")).RequirePolicy("does-not-exist");
         b.MapPage("/cached-form", (r, _) =>

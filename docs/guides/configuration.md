@@ -37,7 +37,7 @@ CodeLogic creates the file with every default on first run; you only keep the va
 | `security.https` | Redirect to HTTPS, HSTS |
 | `security.ipRules` | Allow/deny CIDRs, allow/deny countries (CL.NetUtils GeoIP), `refuseUnknownCountry` (an allow-list refuses clients whose country cannot be looked up; off = they get in), provider cache time |
 | `security.reputation` | DNS blocklists (CL.NetUtils), blocking or background mode |
-| `security.rateLimits` | Global per-client limit, named policies, tracked-key bound, IPv6 prefix length |
+| `security.rateLimits` | Global per-client limit, named policies (`login`, `api` and `forms` always exist; list one to change it), tracked-key bound, IPv6 prefix length |
 | `security.limits` | Default body size and form field count |
 | `security.session` | Cookie name, idle and absolute timeouts, "remember me" timeouts, sessions per user, touch interval, IP binding |
 | `security.csrf` | Header and field names, pre-session cookie, trusted origins |

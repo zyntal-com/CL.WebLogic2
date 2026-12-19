@@ -45,6 +45,8 @@ public sealed class AuthorizationStage : IWebSecurityStage
             requirements.Add(WebAuthorizationRequirements.AnyGroup([.. route.RequiredGroups]));
         if (route.RequiredPermissions.Count > 0)
             requirements.Add(WebAuthorizationRequirements.Permissions([.. route.RequiredPermissions]));
+        foreach (var any in route.RequiredAnyPermissions)
+            requirements.Add(WebAuthorizationRequirements.AnyPermission([.. any]));
         if (route.RecentSignIn is { } recent)
             requirements.Add(recent);
 

@@ -32,6 +32,11 @@ internal static class WebRouteEndpointInvoker
             if (route.Metadata.Api.IsDeprecated)
                 WebApiDeprecationHeaders.Write(httpContext.Response.Headers, route.Metadata.Api);
             await result.ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+
+            if (route.Metadata.EvictCacheTags.Count > 0 && IsWrite(httpContext.Request.Method) && httpContext.Response.StatusCode < 400
+                && httpContext.RequestServices.GetService(typeof(Caching.Services.IWebCacheInvalidator)) is Caching.Services.IWebCacheInvalidator invalidator)
+                // The write happened: evict even when the visitor has gone away in the meantime.
+                await invalidator.EvictTagsAsync(route.Metadata.EvictCacheTags, CancellationToken.None).ConfigureAwait(false);
         }
 
         if (metrics is null)
@@ -64,6 +69,9 @@ internal static class WebRouteEndpointInvoker
             }
         };
     }
+
+    private static bool IsWrite(string method) =>
+        HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
 
     private static WebMiddlewareNext BuildPipeline(WebRouteDefinition route)
     {
