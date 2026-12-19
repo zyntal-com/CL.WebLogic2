@@ -53,6 +53,8 @@ On a route or a group:
 |---|---|
 | `AllowAnonymous()` | Opt out of the default "signed-in users only" (logged and shown in the explorer) |
 | `RequireAuthenticated()`, `RequireGroups(...)`, `RequirePermissions(...)` | Built-in access rules (permissions support wildcards: `posts.*`) |
+| `RequireAnyPermission(...)` | At least one of the listed permissions; each call adds a set that must be met (`RequirePermissions` needs all) |
+| `EvictsCacheTags(...)` | After a successful POST/PUT/PATCH/DELETE (status below 400), evict these output/fragment cache tags |
 | `RequirePolicy(name)` | A named policy (`web.AddAuthorizationPolicy`) |
 | `RequireRecentSignIn(maxAge, methods...)` | Step-up: credentials proven recently (pages redirect with `reauth=1`, APIs 401) |
 | `WithLoginPath(path)`, `WithAccessDeniedPath(path)` | Per-area sign-in and access-denied pages (pages only) |
