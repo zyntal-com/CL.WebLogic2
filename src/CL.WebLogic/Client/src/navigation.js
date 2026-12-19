@@ -1,9 +1,13 @@
 /**
  * Partial page navigation: same-origin link clicks inside a page with [data-wl-shell] fetch the
  * next page and swap only the shell's content, the title and the managed head nodes
- * ([data-wl-head]). Inline scripts are never re-run — modules are re-mounted instead. Anything
- * unusual (other origin, non-HTML, another layout, network error) falls back to a normal page
- * load. The layout is the shell's data-wl-layout, or else the server's "layout" in wl-config.
+ * ([data-wl-head]). Scripts in swapped HTML are never run — modules are re-mounted instead.
+ * Anything unusual (other origin, non-HTML, a download, another layout, a script or stylesheet
+ * this document has not loaded, network error) falls back to a normal page load. The layout is the
+ * shell's data-wl-layout, or else the server's "layout" in wl-config.
+ *
+ * Nothing here writes to a Trusted Types sink except the parse of the fetched page, which goes
+ * through the client's `weblogic` policy.
  */
 import { parseConfig, readConfig } from './core.js';
 import { defuse, isExecutableScript, trustedHtml } from './dom.js';
@@ -45,18 +49,75 @@ export function sameLayout(shell, incoming, currentConfig, nextConfig) {
 }
 
 /**
+ * The absolute URLs of the executable scripts in root (`src` resolved against baseUrl).
+ * @param {ParentNode} root
+ * @param {string} baseUrl
+ */
+export function scriptUrls(root, baseUrl) {
+  return [...root.querySelectorAll('script[src]')].filter(isExecutableScript).map((script) => resolve(script.getAttribute('src'), baseUrl));
+}
+
+/**
+ * The absolute URLs of the stylesheets in head that the swap does not manage (no data-wl-head).
+ * @param {ParentNode} head
+ * @param {string} baseUrl
+ */
+export function stylesheetUrls(head, baseUrl) {
+  return [...head.querySelectorAll('link[rel~="stylesheet"][href]')]
+    .filter((link) => !link.hasAttribute('data-wl-head'))
+    .map((link) => resolve(link.getAttribute('href'), baseUrl));
+}
+
+function resolve(url, baseUrl) {
+  try {
+    return new URL(url, baseUrl).href;
+  } catch {
+    return String(url);
+  }
+}
+
+/**
+ * The CSP nonce a response was sent with, or null.
+ * @param {string | null | undefined} policy The Content-Security-Policy header(s).
+ */
+export function policyNonce(policy) {
+  const match = /'nonce-([A-Za-z0-9+/_=-]+)'/.exec(policy || '');
+  return match ? match[1] : null;
+}
+
+/**
+ * Re-labels the style blocks the fetched response authorised (its nonce) with this document's
+ * nonce, so the document's policy accepts them. Anything else keeps what it had and stays blocked.
+ * @param {ParentNode} root
+ * @param {string | null} from The fetched response's nonce.
+ * @param {string | null} to This document's nonce.
+ */
+export function adoptNonce(root, from, to) {
+  if (!from || !to) return;
+  for (const style of root.querySelectorAll('style[nonce]')) {
+    if (style.getAttribute('nonce') === from) style.setAttribute('nonce', to);
+  }
+}
+
+/**
  * @param {{ bus: any, ui: any, config: any, beforeSwap: (shell: Element) => void, afterSwap: (shell: Element) => void,
  *           onConfig: (config: object) => void }} services
  */
 export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onConfig }) {
   let enabled = false;
   let controller = null;
+  // What this document has run: a swapped-out <script> stays loaded.
+  const loaded = new Set();
+  let nonce = null;
 
   /** Enables navigation when the page has a shell. */
   function start() {
     if (enabled || config.navigation === false || !document.querySelector('[data-wl-shell]')) return;
     enabled = true;
-    document.addEventListener('click', (event) => {
+    for (const url of scriptUrls(document, document.baseURI)) loaded.add(url);
+    nonce = document.querySelector('script[nonce], style[nonce]')?.nonce || null;
+    // On window, so it runs after every handler on the page: their preventDefault() wins.
+    globalThis.addEventListener('click', (event) => {
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
       if (!shouldIntercept(link, event, globalThis.location)) return;
       event.preventDefault();
@@ -66,6 +127,19 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
       if (event.state && event.state.wl) navigate(globalThis.location.href, { history: 'none', scroll: false });
     });
     history.replaceState({ ...(history.state || {}), wl: true }, '');
+  }
+
+  /** A normal page load; a back/forward step must not add a history entry. */
+  function load(url, options) {
+    if (options.history === 'none') globalThis.location.replace(url);
+    else globalThis.location.assign(url);
+  }
+
+  /** True when the next page needs a script or stylesheet that only a page load would bring. */
+  function needsAssets(next, baseUrl) {
+    const scripts = new Set([...loaded, ...scriptUrls(document, document.baseURI)]);
+    const styles = new Set(stylesheetUrls(document.head, document.baseURI));
+    return scriptUrls(next, baseUrl).some((url) => !scripts.has(url)) || stylesheetUrls(next.head, baseUrl).some((url) => !styles.has(url));
   }
 
   /**
@@ -94,34 +168,41 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
         signal: controller.signal
       });
       const finalUrl = new URL(response.url || target.href);
-      if (!(response.headers.get('Content-Type') || '').includes('text/html') || finalUrl.origin !== globalThis.location.origin) {
-        globalThis.location.assign(finalUrl.href);
+      if (!(response.headers.get('Content-Type') || '').includes('text/html') || finalUrl.origin !== globalThis.location.origin
+        || /^\s*attachment/i.test(response.headers.get('Content-Disposition') || '')) {
+        load(finalUrl.href, options);
         return false;
       }
 
-      const next = defuse(new DOMParser().parseFromString(trustedHtml(await response.text()), 'text/html'));
+      const next = new DOMParser().parseFromString(trustedHtml(await response.text()), 'text/html');
+      const unloaded = needsAssets(next, finalUrl.href); // before defuse drops the scripts
+      defuse(next);
       const shell = document.querySelector('[data-wl-shell]');
       const incoming = next.querySelector('[data-wl-shell]');
-      if (!shell || !incoming || !sameLayout(shell, incoming, config, readConfig(next))) {
-        globalThis.location.assign(finalUrl.href);
+      if (unloaded || !shell || !incoming || !sameLayout(shell, incoming, config, readConfig(next))) {
+        load(finalUrl.href, options);
         return false;
       }
 
+      adoptNonce(next, policyNonce(response.headers.get('Content-Security-Policy')), nonce);
       beforeSwap(shell);
       updateHead(next);
-      shell.replaceChildren(...[...incoming.childNodes].map((node) => document.importNode(node, true)));
+      // Nodes are moved, never cloned: a cloned <script> data block loses its "parsed" text, and
+      // inserting it then counts as a Trusted Types violation. appendChild adopts them.
+      shell.replaceChildren(...incoming.childNodes);
 
       const address = finalUrl.pathname + finalUrl.search + (finalUrl.hash || target.hash);
       if (options.history !== 'none') history[options.replace ? 'replaceState' : 'pushState']({ wl: true }, '', address);
       afterSwap(shell);
       settle(shell, target.hash, options.scroll !== false);
-      bus.emit('navigate:end', { url: address, shell, status: response.status });
+      // document: the rest of the fetched page (inert; shell and head nodes have moved), for parts outside the shell.
+      bus.emit('navigate:end', { url: address, shell, status: response.status, document: next });
       return true;
     } catch (error) {
       if (error && error.name === 'AbortError') return false;
       failed = true;
       bus.emit('navigate:error', { url: target.href, error });
-      globalThis.location.assign(target.href);
+      load(target.href, options);
       return false;
     } finally {
       ui.progress.done(failed);
@@ -133,12 +214,13 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
     for (const node of document.head.querySelectorAll('[data-wl-head]')) node.remove();
     for (const node of next.head.querySelectorAll('[data-wl-head]')) {
       if (node.tagName === 'SCRIPT' && isExecutableScript(node)) continue;
-      document.head.append(document.importNode(node, true));
+      document.head.append(node);
     }
     const nextConfig = next.getElementById('wl-config');
     const currentConfig = document.getElementById('wl-config');
     if (nextConfig && currentConfig) {
-      currentConfig.textContent = nextConfig.textContent;
+      // The element is replaced: assigning a script's text is a Trusted Types sink.
+      currentConfig.replaceWith(nextConfig);
       onConfig(parseConfig(nextConfig.textContent));
     }
   }

@@ -12,6 +12,9 @@ public sealed record WebFileRules
     /// <summary>Maximum number of files (multiple uploads).</summary>
     public int MaxFiles { get; init; } = 1;
 
+    /// <summary>Maximum bytes of all files of the field together (null = no limit beyond the body limit).</summary>
+    public long? MaxTotalBytes { get; init; }
+
     /// <summary>Only images (PNG, JPEG, GIF, WebP, BMP — checked by content).</summary>
     public bool ImagesOnly { get; init; }
 

@@ -15,7 +15,7 @@ namespace CL.WebLogic.IntegrationTests.Forms;
 /// <summary>A host with form pages and handlers.</summary>
 internal static partial class FormsTestSite
 {
-    public static async Task<WebLogicTestHost> StartAsync(Action<WebLogicConfig>? configure = null)
+    public static async Task<WebLogicTestHost> StartAsync(Action<WebLogicConfig>? configure = null, Action<WebLogicBuilder>? builder = null)
     {
         var host = await SecurityTestSite.StartAsync(config =>
         {
@@ -30,6 +30,7 @@ internal static partial class FormsTestSite
                .AddFormOptions("countries", [new WebFieldOption("dk", "Denmark"), new WebFieldOption("se", "Sweden"), new WebFieldOption("no", "Norway")])
                .AddFormOptions("staff", [new WebFieldOption("u1", "Ada")], allowAnonymous: false)
                .AddContributor(new DelegateContributor(Routes), new WebContributorDescriptor { Id = "tests.forms", Name = "Forms" });
+            builder?.Invoke(web);
         });
         host.WriteContentFile("theme/layouts/main.html", "<!doctype html><html><head>{renderhead}</head><body>{renderbody}</body></html>");
         host.WriteContentFile("theme/templates/contact.html", "{layout:layouts/main}<h1>Contact</h1>{form:contact submit=\"Send it\"}");
