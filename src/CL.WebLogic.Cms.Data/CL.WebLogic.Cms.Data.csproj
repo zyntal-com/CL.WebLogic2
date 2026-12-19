@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Database store for the CMS on CodeLogic.Data. The app loads the database provider it wants. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>CL.WebLogic.Cms.Data</RootNamespace>
+    <AssemblyName>CL.WebLogic.Cms.Data</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageId>CodeLogic.WebLogic.Cms.Data</PackageId>
+    <Description>Database store for CodeLogic.WebLogic.Cms on CodeLogic.Data (MySQL, PostgreSQL, SQL Server or SQLite): entries, revisions and slug redirects, with atomic slug claims and version checks.</Description>
+    <PackageTags>codelogic;web;cms;database;mysql;postgresql;sqlserver;sqlite</PackageTags>
+    <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.nuget.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\CL.WebLogic.Cms\CL.WebLogic.Cms.csproj" />
+    <ProjectReference Include="..\CL.WebLogic.Data\CL.WebLogic.Data.csproj" />
+    <!-- For its source generator. Private: consumers get CodeLogic.Data through CodeLogic.WebLogic.Data, the only
+         package that may declare it (release pre-flight). -->
+    <PackageReference Include="CodeLogic.Data" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using CL.WebLogic.Auth.External;
+using CL.WebLogic.Security.Jose;
 using CodeLogic.Core.Results;
 
 namespace CL.WebLogic.ExternalLogins.OAuth;

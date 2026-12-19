@@ -10,6 +10,9 @@ namespace CL.WebLogic.Templates.Parsing;
 /// </summary>
 public static class TemplateSourceHash
 {
+    /// <summary>Hashes the exact source text, including line endings, for generated-code matching.</summary>
+    public static string ComputeExact(string source) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source ?? string.Empty)));
+
     /// <summary>Upper-case hex SHA-256 of the normalized source.</summary>
     public static string Compute(string source)
     {

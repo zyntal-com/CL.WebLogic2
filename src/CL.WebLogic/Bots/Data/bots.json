@@ -1,0 +1,41 @@
+{
+  "version": "2026-12-01",
+  "bots": [
+    { "name": "Googlebot", "category": "search", "userAgent": "Googlebot", "robotsToken": "Googlebot",
+      "ipRanges": ["https://developers.google.com/static/search/apis/ipranges/googlebot.json"], "reverseDns": ["googlebot.com", "google.com"] },
+    { "name": "Bingbot", "category": "search", "userAgent": "bingbot", "robotsToken": "bingbot",
+      "ipRanges": ["https://www.bing.com/toolbox/bingbot.json"], "reverseDns": ["search.msn.com"] },
+    { "name": "Applebot", "category": "search", "userAgent": "Applebot", "robotsToken": "Applebot",
+      "ipRanges": ["https://search.developer.apple.com/applebot.json"], "reverseDns": ["applebot.apple.com"] },
+    { "name": "DuckDuckBot", "category": "search", "userAgent": "DuckDuckBot", "robotsToken": "DuckDuckBot" },
+    { "name": "YandexBot", "category": "search", "userAgent": "YandexBot", "robotsToken": "Yandex",
+      "reverseDns": ["yandex.ru", "yandex.net", "yandex.com"] },
+    { "name": "Baiduspider", "category": "search", "userAgent": "Baiduspider", "robotsToken": "Baiduspider",
+      "reverseDns": ["baidu.com", "baidu.jp"] },
+
+    { "name": "OAI-SearchBot", "category": "ai-search", "userAgent": "OAI-SearchBot", "robotsToken": "OAI-SearchBot",
+      "ipRanges": ["https://openai.com/searchbot.json"] },
+    { "name": "Claude-SearchBot", "category": "ai-search", "userAgent": "Claude-SearchBot", "robotsToken": "Claude-SearchBot" },
+    { "name": "PerplexityBot", "category": "ai-search", "userAgent": "PerplexityBot", "robotsToken": "PerplexityBot",
+      "ipRanges": ["https://www.perplexity.ai/perplexitybot.json"] },
+
+    { "name": "ChatGPT-User", "category": "ai-user", "userAgent": "ChatGPT-User", "robotsToken": "ChatGPT-User",
+      "ipRanges": ["https://openai.com/chatgpt-user.json"] },
+    { "name": "Claude-User", "category": "ai-user", "userAgent": "Claude-User", "robotsToken": "Claude-User" },
+    { "name": "Perplexity-User", "category": "ai-user", "userAgent": "Perplexity-User", "robotsToken": "Perplexity-User",
+      "ipRanges": ["https://www.perplexity.ai/perplexity-user.json"] },
+
+    { "name": "GPTBot", "category": "ai-training", "userAgent": "GPTBot", "robotsToken": "GPTBot",
+      "ipRanges": ["https://openai.com/gptbot.json"] },
+    { "name": "ClaudeBot", "category": "ai-training", "userAgent": "ClaudeBot", "robotsToken": "ClaudeBot" },
+    { "name": "anthropic-ai", "category": "ai-training", "robotsToken": "anthropic-ai" },
+    { "name": "Google-Extended", "category": "ai-training", "robotsToken": "Google-Extended" },
+    { "name": "Applebot-Extended", "category": "ai-training", "robotsToken": "Applebot-Extended" },
+    { "name": "CCBot", "category": "ai-training", "userAgent": "CCBot", "robotsToken": "CCBot" },
+    { "name": "Meta-ExternalAgent", "category": "ai-training", "userAgent": "meta-externalagent", "robotsToken": "meta-externalagent" },
+    { "name": "Bytespider", "category": "ai-training", "userAgent": "Bytespider", "robotsToken": "Bytespider" },
+    { "name": "Amazonbot", "category": "ai-training", "userAgent": "Amazonbot", "robotsToken": "Amazonbot",
+      "reverseDns": ["crawl.amazonbot.amazon"] },
+    { "name": "cohere-training-data-crawler", "category": "ai-training", "userAgent": "cohere-training-data-crawler", "robotsToken": "cohere-training-data-crawler" }
+  ]
+}

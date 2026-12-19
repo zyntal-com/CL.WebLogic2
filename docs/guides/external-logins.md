@@ -102,5 +102,7 @@ web.AddOAuthLogin(WebOAuthPresets.Google(id, secret) with
 
 ## HTTP
 
-All providers use the named `HttpClient` `WebExternalLoginHttp.ClientName` (10-second timeout).
-Configure a proxy or handler with `services.AddHttpClient(WebExternalLoginHttp.ClientName)`.
+Token, user-info and Steam requests use the named `HttpClient` `WebExternalLoginHttp.ClientName`; discovery
+documents and key sets use `WebOidcMetadata.HttpClientName` (both with a 10-second timeout). Configure a proxy or
+handler on both with `services.AddHttpClient(name)`. The JWT and discovery code lives in the core
+(`CL.WebLogic.Security.Jose`), shared with `web.AddJwtBearer`.

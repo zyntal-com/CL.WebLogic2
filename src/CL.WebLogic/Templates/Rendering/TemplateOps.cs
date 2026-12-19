@@ -2,6 +2,7 @@ using CL.WebLogic.Runtime.Services;
 using CL.WebLogic.Templates.Ast;
 using CL.WebLogic.Templates.Escaping;
 using System.Text.Encodings.Web;
+using System.Collections.Frozen;
 
 namespace CL.WebLogic.Templates.Rendering;
 
@@ -57,6 +58,8 @@ public static class TemplateOps
         return condition switch
         {
             NotCondition not => !Test(context, not.Inner),
+            AndCondition and => All(context, and.Conditions),
+            OrCondition or => Any(context, or.Conditions),
             AuthCondition => user?.Identity?.IsAuthenticated == true,
             GroupCondition group => context.Services.Authorizer.IsInAnyGroup(context.HttpContext, group.Groups),
             PermissionCondition permission => context.Services.Authorizer.HasPermission(context.HttpContext, permission.Permission),
@@ -67,6 +70,22 @@ public static class TemplateOps
                 compare.Right.IsLiteral ? compare.Right.Literal : TemplateValueResolver.Resolve(context, compare.Right.Selector!)),
             _ => false
         };
+    }
+
+    private static bool All(TemplateRenderContext context, IReadOnlyList<TemplateCondition> conditions)
+    {
+        foreach (var condition in conditions)
+            if (!Test(context, condition))
+                return false;
+        return true;
+    }
+
+    private static bool Any(TemplateRenderContext context, IReadOnlyList<TemplateCondition> conditions)
+    {
+        foreach (var condition in conditions)
+            if (Test(context, condition))
+                return true;
+        return false;
     }
 
     /// <summary>True when the switch subject equals <paramref name="caseValue"/> (case-insensitive text comparison).</summary>
@@ -119,9 +138,14 @@ public static class TemplateOps
     /// <summary>Renders a partial with its arguments as <c>{param:…}</c> values. A partial's own layout is ignored.</summary>
     public static async ValueTask RenderPartialAsync(TemplateRenderContext context, string path, IReadOnlyList<PartialArgument> arguments)
     {
-        var parameters = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var argument in arguments)
-            parameters[argument.Name] = argument.IsLiteral ? argument.Literal : TemplateValueResolver.Resolve(context, argument.Selector!);
+        IReadOnlyDictionary<string, object?> parameters = FrozenDictionary<string, object?>.Empty;
+        if (arguments.Count > 0)
+        {
+            var values = new Dictionary<string, object?>(arguments.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var argument in arguments)
+                values[argument.Name] = argument.IsLiteral ? argument.Literal : TemplateValueResolver.Resolve(context, argument.Selector!);
+            parameters = values;
+        }
 
         var normalized = TemplatePath.Normalize(path, context.TemplatePath);
         var partial = await context.Services.Loader.LoadAsync(normalized, context.CancellationToken).ConfigureAwait(false);
@@ -234,6 +258,15 @@ public static class TemplateOps
                 if (nonce.Length > 0)
                     output.Append(" nonce=\"").Append(TemplateEncoder.Html.Encode(nonce)).Append('"');
                 break;
+            case TemplateKeyword.ThemeCss:
+                // Values were checked against their types (WebThemeSettingValues), so they are safe in a style block.
+                if (context.Globals.TryGetValue("weblogic.theme_css", out var css) && css is string { Length: > 0 } text)
+                {
+                    output.Append("<style");
+                    WriteKeyword(context, TemplateKeyword.NonceAttribute);
+                    output.Append('>').Append(text).Append("</style>");
+                }
+                break;
             case TemplateKeyword.WebLogicScripts:
                 output.Append(context.Services.Scripts.GetScriptTags(context.HttpContext, context.Nonce, context.DocumentTemplatePath));
                 break;
@@ -268,6 +301,7 @@ public static class TemplateOps
         var url = context.Services.Assets.GetUrl(path);
         if (url.StartsWith('/') && context.HttpContext?.Request.PathBase.HasValue == true)
             url = context.HttpContext.Request.PathBase.Value + url;
+        Performance.Services.WebPerformanceHeaders.RecordAsset(context.HttpContext, url);
         context.Output.Append(TemplateEncoder.Encode(url, encoding));
     }
 

@@ -6,7 +6,7 @@
  * load. The layout is the shell's data-wl-layout, or else the server's "layout" in wl-config.
  */
 import { parseConfig, readConfig } from './core.js';
-import { isExecutableScript } from './dom.js';
+import { defuse, isExecutableScript, trustedHtml } from './dom.js';
 
 /**
  * True when a click on link should be handled by partial navigation.
@@ -99,7 +99,7 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
         return false;
       }
 
-      const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const next = defuse(new DOMParser().parseFromString(trustedHtml(await response.text()), 'text/html'));
       const shell = document.querySelector('[data-wl-shell]');
       const incoming = next.querySelector('[data-wl-shell]');
       if (!shell || !incoming || !sameLayout(shell, incoming, config, readConfig(next))) {
@@ -109,9 +109,6 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
 
       beforeSwap(shell);
       updateHead(next);
-      for (const script of incoming.querySelectorAll('script')) {
-        if (isExecutableScript(script)) script.remove();
-      }
       shell.replaceChildren(...[...incoming.childNodes].map((node) => document.importNode(node, true)));
 
       const address = finalUrl.pathname + finalUrl.search + (finalUrl.hash || target.hash);

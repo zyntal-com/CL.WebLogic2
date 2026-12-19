@@ -19,6 +19,9 @@ public sealed class TemplateTestRenderer
     /// <summary>Template sources.</summary>
     public InMemoryTemplateLoader Templates { get; }
 
+    /// <summary>A loader to use instead of <see cref="Templates"/> (for example a <c>ThemeTemplateLoader</c> over a theme folder).</summary>
+    public ITemplateLoader? Loader { get; set; }
+
     /// <summary>Globals available to every template.</summary>
     public Dictionary<string, object?> Globals { get; } = new(StringComparer.OrdinalIgnoreCase) { ["site_name"] = "Test Site" };
 
@@ -59,7 +62,7 @@ public sealed class TemplateTestRenderer
     public Task<string> RenderAsync(string templatePath, object? model = null, HttpContext? httpContext = null, WebPageMeta? meta = null, bool ignoreLayout = false)
     {
         var services = new TemplateRenderServices(
-            Templates, new TemplateFilterRegistry(Filters), Csrf, Widgets, Scripts, Assets, Authorizer, Localizer, Nonce, Markdown, Sanitizer, Forms);
+            Loader ?? Templates, new TemplateFilterRegistry(Filters), Csrf, Widgets, Scripts, Assets, Authorizer, Localizer, Nonce, Markdown, Sanitizer, Forms);
         var renderer = new WebTemplateRenderer(services, [new DictionaryGlobals(Globals)]);
         return renderer.RenderAsync(new TemplateRenderRequest
         {

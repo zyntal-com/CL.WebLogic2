@@ -4,7 +4,8 @@ using CL.WebLogic.Configuration.Services;
 namespace CL.WebLogic.Theming.Services;
 
 /// <summary>
-/// Maps a request path to a file inside the theme's assets folder, refusing anything that
+/// Maps a request path to a file inside the assets folder of the request's theme, or of the first parent theme
+/// that has it (<see cref="WebActiveTheme"/>), refusing anything that
 /// could escape it: traversal segments, rooted or drive paths, backslashes, alternate data
 /// streams, dotfiles, symbolic links and extensions outside the allowlist. Results (including
 /// misses) are reused for <see cref="RecheckInterval"/>, and small files are kept in memory, so a
@@ -18,20 +19,30 @@ public sealed class ThemeAssetResolver
     /// <summary>Files up to this size are served from memory.</summary>
     public const int MaxCachedFileBytes = 256 * 1024;
 
+    /// <summary>Most bytes of file content kept in memory at once (the cache starts over beyond it).</summary>
+    public const long MaxCachedBytes = 64L * 1024 * 1024;
+
     private const int MaxEntries = 2048;
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     private readonly ConcurrentDictionary<string, Resolution> _resolutions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Content> _contents = new(StringComparer.Ordinal);
-    private readonly IWebThemeRoot _root;
+    private readonly WebActiveTheme _theme;
     private readonly WebLogicConfigHolder _config;
     private readonly TimeProvider _time;
+    private long _cachedBytes;
 
-    /// <summary>Creates the resolver.</summary>
+    /// <summary>Creates a resolver for one fixed theme folder (and its parents).</summary>
     public ThemeAssetResolver(IWebThemeRoot root, WebLogicConfigHolder config, TimeProvider? time = null)
+        : this(new WebActiveTheme(root, new WebThemeChain(config, time), []), config, time)
     {
-        _root = root ?? throw new ArgumentNullException(nameof(root));
+    }
+
+    /// <summary>Creates the resolver for the request's theme.</summary>
+    public ThemeAssetResolver(WebActiveTheme theme, WebLogicConfigHolder config, TimeProvider? time)
+    {
+        _theme = theme ?? throw new ArgumentNullException(nameof(theme));
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _time = time ?? TimeProvider.System;
     }
@@ -43,7 +54,8 @@ public sealed class ThemeAssetResolver
         if (!IsSafeRelativePath(relativePath))
             return false;
 
-        var key = _root.RootPath + "|" + relativePath;
+        var layers = _theme.Current;
+        var key = layers.Key + "\n" + relativePath;
         var now = _time.GetTimestamp();
         if (_resolutions.TryGetValue(key, out var cached) && _time.GetElapsedTime(cached.CheckedAt, now) < RecheckInterval)
         {
@@ -51,7 +63,7 @@ public sealed class ThemeAssetResolver
             return cached.File is not null;
         }
 
-        var resolved = Resolve(relativePath!);
+        var resolved = layers.Roots.Select(root => Resolve(root, relativePath!)).FirstOrDefault(f => f is not null);
         if (_resolutions.Count >= MaxEntries)
             _resolutions.Clear();
         _resolutions[key] = new Resolution(resolved, now);
@@ -68,7 +80,7 @@ public sealed class ThemeAssetResolver
         ArgumentNullException.ThrowIfNull(file);
         if (file.Length > MaxCachedFileBytes)
             return null;
-        if (_contents.TryGetValue(file.FullName, out var cached) && cached.LastWriteUtc == file.LastWriteTimeUtc && cached.Bytes.Length == file.Length)
+        if (_contents.TryGetValue(file.FullName, out var cached) && cached.LastWriteUtc == file.LastWriteTimeUtc && cached.SourceLength == file.Length)
             return cached.Bytes;
 
         byte[] bytes;
@@ -80,16 +92,64 @@ public sealed class ThemeAssetResolver
         {
             return null;
         }
-        if (_contents.Count >= MaxEntries)
+        // The count is approximate under races (Clear can interleave), which is fine for a memory bound.
+        var replaced = _contents.TryGetValue(file.FullName, out var old) ? old.Bytes.Length : 0;
+        if (_contents.Count >= MaxEntries || Interlocked.Read(ref _cachedBytes) - replaced + bytes.Length > ByteLimit)
+        {
             _contents.Clear();
-        _contents[file.FullName] = new Content(bytes, file.LastWriteTimeUtc);
+            Interlocked.Exchange(ref _cachedBytes, 0);
+            replaced = 0;
+        }
+        _contents[file.FullName] = new Content(bytes, file.LastWriteTimeUtc, file.Length);
+        Interlocked.Add(ref _cachedBytes, bytes.Length - replaced);
         return bytes;
     }
 
-    private FileInfo? Resolve(string relativePath)
+    /// <summary>
+    /// The <paramref name="encoding"/> (<c>br</c> or <c>gzip</c>) form of a small, compressible file (CSS, JavaScript, SVG,
+    /// JSON, text…), compressed once at the optimal level and kept with the file's bytes (inside <see cref="MaxCachedBytes"/>).
+    /// Null when the file is large, not compressible, or does not get at least 10% smaller.
+    /// </summary>
+    public byte[]? GetCompressedContent(FileInfo file, string encoding)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (encoding is not ("br" or "gzip") || !Compressible.Contains(file.Extension))
+            return null;
+        var key = file.FullName + "\n" + encoding;
+        if (_contents.TryGetValue(key, out var cached) && cached.LastWriteUtc == file.LastWriteTimeUtc && cached.SourceLength == file.Length)
+            return cached.Bytes.Length == 0 ? null : cached.Bytes;
+        if (GetSmallFileContent(file) is not { } source || Interlocked.Read(ref _cachedBytes) + source.Length / 2 > ByteLimit)
+            return null;
+
+        using var output = new MemoryStream();
+        using (Stream compressor = encoding == "br"
+            ? new System.IO.Compression.BrotliStream(output, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true)
+            : new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+            compressor.Write(source);
+        var compressed = output.Length < source.Length * 0.9 ? output.ToArray() : [];
+        var replaced = _contents.TryGetValue(key, out var old) ? old.Bytes.Length : 0;
+        if (Interlocked.Read(ref _cachedBytes) - replaced + compressed.Length > ByteLimit)
+            return null; // no room to keep it: serve uncompressed rather than compress on every request
+        _contents[key] = new Content(compressed, file.LastWriteTimeUtc, file.Length);
+        Interlocked.Add(ref _cachedBytes, compressed.Length - replaced);
+        return compressed.Length == 0 ? null : compressed;
+    }
+
+    private static readonly HashSet<string> Compressible = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".css", ".js", ".mjs", ".map", ".svg", ".json", ".txt", ".xml", ".html", ".htm", ".wasm", ".ico", ".webmanifest"
+    };
+
+    /// <summary>The byte bound in use (<see cref="MaxCachedBytes"/>; lower in tests).</summary>
+    internal long ByteLimit { get; init; } = MaxCachedBytes;
+
+    /// <summary>Bytes of file content currently held in memory.</summary>
+    public long CachedBytes => Interlocked.Read(ref _cachedBytes);
+
+    private FileInfo? Resolve(string themeRoot, string relativePath)
     {
         var theme = _config.Current.Theme;
-        var assetsRoot = Path.GetFullPath(Path.Combine(_root.RootPath, theme.AssetsFolder));
+        var assetsRoot = Path.GetFullPath(Path.Combine(themeRoot, theme.AssetsFolder));
         var assetsRootWithSeparator = assetsRoot.EndsWith(Path.DirectorySeparatorChar) ? assetsRoot : assetsRoot + Path.DirectorySeparatorChar;
 
         var fullPath = Path.GetFullPath(Path.Combine(assetsRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
@@ -101,7 +161,7 @@ public sealed class ThemeAssetResolver
             return null;
 
         var candidate = new FileInfo(fullPath);
-        if (!candidate.Exists || ThemeLinks.AnyBelow(_root.RootPath, candidate))
+        if (!candidate.Exists || ThemeLinks.AnyBelow(themeRoot, candidate))
             return null;
         return candidate;
     }
@@ -133,5 +193,5 @@ public sealed class ThemeAssetResolver
 
     private sealed record Resolution(FileInfo? File, long CheckedAt);
 
-    private sealed record Content(byte[] Bytes, DateTime LastWriteUtc);
+    private sealed record Content(byte[] Bytes, DateTime LastWriteUtc, long SourceLength);
 }

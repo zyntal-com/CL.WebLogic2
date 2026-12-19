@@ -6,11 +6,23 @@ using CL.WebLogic.Auth.Accounts;
 namespace CL.WebLogic.Auth.Users;
 
 /// <summary>Development user store (process memory). Supports every optional capability.</summary>
-public sealed class InMemoryWebUserStore : IWebUserStore, IWebUserLockoutStore, IWebUserEmailStore, IWebUserExternalLoginStore, IWebUserDeletionStore, IWebDevelopmentStore
+public sealed class InMemoryWebUserStore : IWebUserStore, IWebUserLockoutStore, IWebUserEmailStore, IWebUserTenantStore, IWebUserListStore, IWebUserExternalLoginStore, IWebUserDeletionStore, IWebDevelopmentStore
 {
     private readonly ConcurrentDictionary<string, WebUser> _users = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _externalLogins = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<WebUser>> ListAsync(string? tenantId, string? search, int skip, int take, CancellationToken cancellationToken)
+    {
+        var term = search?.Trim();
+        IReadOnlyList<WebUser> page = [.. _users.Values
+            .Where(u => SameScope(u, tenantId)
+                && (string.IsNullOrEmpty(term) || u.UserName.Contains(term, StringComparison.OrdinalIgnoreCase) || (u.Email?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)))
+            .OrderBy(u => u.UserName, StringComparer.OrdinalIgnoreCase)
+            .Skip(Math.Max(0, skip)).Take(Math.Clamp(take, 1, 500))];
+        return Task.FromResult(page);
+    }
 
     /// <inheritdoc/>
     public Task<WebUser?> FindByIdAsync(string userId, CancellationToken cancellationToken) =>
@@ -27,13 +39,24 @@ public sealed class InMemoryWebUserStore : IWebUserStore, IWebUserLockoutStore, 
         Task.FromResult(_users.Values.FirstOrDefault(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)));
 
     /// <inheritdoc/>
+    public Task<WebUser?> FindByLoginAsync(string? tenantId, string login, CancellationToken cancellationToken) =>
+        Task.FromResult(_users.Values.FirstOrDefault(u => SameScope(u, tenantId)
+            && (string.Equals(u.UserName, login, StringComparison.OrdinalIgnoreCase) || string.Equals(u.Email, login, StringComparison.OrdinalIgnoreCase))));
+
+    /// <inheritdoc/>
+    public Task<WebUser?> FindByEmailAsync(string? tenantId, string email, CancellationToken cancellationToken) =>
+        Task.FromResult(_users.Values.FirstOrDefault(u => SameScope(u, tenantId) && string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)));
+
+    private static bool SameScope(WebUser user, string? tenantId) => string.Equals(user.TenantId, tenantId, StringComparison.Ordinal);
+
+    /// <inheritdoc/>
     public Task<Result> CreateAsync(WebUser user, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
         lock (_lock)
         {
-            var taken = _users.Values.Any(u => string.Equals(u.UserName, user.UserName, StringComparison.OrdinalIgnoreCase)
-                || (user.Email is not null && string.Equals(u.Email, user.Email, StringComparison.OrdinalIgnoreCase)));
+            var taken = _users.Values.Any(u => SameScope(u, user.TenantId) && (string.Equals(u.UserName, user.UserName, StringComparison.OrdinalIgnoreCase)
+                || (user.Email is not null && string.Equals(u.Email, user.Email, StringComparison.OrdinalIgnoreCase))));
             if (taken || !_users.TryAdd(user.Id, user))
                 return Task.FromResult(Result.Failure(Error.Conflict(WebAuthErrorCodes.DuplicateUser, "The user name or e-mail address is already in use.")));
         }

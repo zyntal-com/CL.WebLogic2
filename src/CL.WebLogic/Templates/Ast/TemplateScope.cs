@@ -31,5 +31,8 @@ public enum TemplateScope
     User,
 
     /// <summary>A <c>{foreach … as alias}</c> name (see <see cref="TemplateSelector.Alias"/>).</summary>
-    Alias
+    Alias,
+
+    /// <summary>Theme settings (<c>{theme:primaryColor}</c>), declared in <c>theme.json</c>.</summary>
+    Theme
 }

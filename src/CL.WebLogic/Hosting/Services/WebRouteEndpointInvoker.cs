@@ -29,6 +29,8 @@ internal static class WebRouteEndpointInvoker
             var result = await pipeline(request, cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"Route '{route.Metadata.Pattern}' returned no result.");
 
+            if (route.Metadata.Api.IsDeprecated)
+                WebApiDeprecationHeaders.Write(httpContext.Response.Headers, route.Metadata.Api);
             await result.ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         }
 

@@ -13,18 +13,23 @@ FROM scratch AS codelogic-local
 
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build
 ARG SAMPLE=StarterWebsite
+ARG WEBLOGIC_COMPILE_THEME=true
 WORKDIR /src
 COPY . .
 COPY --from=codelogic-local / /codelogic-local/
 # A unique version per build, so the cached NuGet folder can never serve an older pack.
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages,sharing=locked \
-    VERSION="5.0.0-docker.$(date +%s)" \
+    VERSION="5.1.0-docker.$(date +%s)" \
  && LOCAL="" && if [ -f /codelogic-local/version.txt ]; then LOCAL="-p:CodeLogicLocal=true -p:CodeLogicLocalFeed=/codelogic-local"; fi \
  && dotnet pack src/CL.WebLogic/CL.WebLogic.csproj -c Release -o /feed -p:Version=$VERSION $LOCAL \
  && dotnet pack src/CL.WebLogic.Data/CL.WebLogic.Data.csproj -c Release -o /feed -p:Version=$VERSION $LOCAL \
  && dotnet pack src/CL.WebLogic.ExternalLogins/CL.WebLogic.ExternalLogins.csproj -c Release -o /feed -p:Version=$VERSION $LOCAL \
+ && dotnet pack src/CL.WebLogic.Identity/CL.WebLogic.Identity.csproj -c Release -o /feed -p:Version=$VERSION $LOCAL \
+ && dotnet pack src/CL.WebLogic.Cms/CL.WebLogic.Cms.csproj -c Release -o /feed -p:Version=$VERSION $LOCAL \
+ && dotnet pack src/CL.WebLogic.Cms.Data/CL.WebLogic.Cms.Data.csproj -c Release -o /feed -p:Version=$VERSION $LOCAL \
+ && COMPILE="" && if [ "$SAMPLE" = StarterWebsite ]; then COMPILE="-p:WebLogicCompileTheme=$WEBLOGIC_COMPILE_THEME"; fi \
  && dotnet publish samples/${SAMPLE}/${SAMPLE}.csproj -c Release -o /app $LOCAL \
-      -p:WebLogicFromPackage=true -p:WebLogicPackageVersion=$VERSION \
+      -p:WebLogicFromPackage=true -p:WebLogicPackageVersion=$VERSION $COMPILE \
       --source /feed --source https://api.nuget.org/v3/index.json
 
 FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION} AS runtime

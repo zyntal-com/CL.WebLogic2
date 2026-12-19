@@ -13,7 +13,8 @@ namespace CL.WebLogic.Localization.Services;
 /// <c>forms.required</c>; values that are not strings are ignored. Files are cached and re-checked
 /// at most every <c>Theme.TemplateChangeCheckSeconds</c> (timestamp and length), so theme
 /// updates are picked up without a restart. A file that does not parse keeps the last good texts.
-/// Paths are contained to the theme; links and files over 4 MiB are refused.
+/// Paths are contained to the theme; links and files over 4 MiB are refused. With parent themes, a key comes from the
+/// most derived theme that has it, so a child theme's file only needs the texts it changes.
 /// </summary>
 public sealed class ThemeJsonTextResources : IWebTextResources
 {
@@ -33,15 +34,21 @@ public sealed class ThemeJsonTextResources : IWebTextResources
     private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();
 
     private readonly ConcurrentDictionary<string, Entry> _cache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly IWebThemeRoot _root;
+    private readonly WebActiveTheme _theme;
     private readonly WebLogicConfigHolder _config;
     private readonly IWebLogicContext _context;
     private readonly TimeProvider _time;
 
-    /// <summary>Creates the resources.</summary>
+    /// <summary>Creates the resources for one fixed theme folder (and its parents).</summary>
     public ThemeJsonTextResources(IWebThemeRoot root, WebLogicConfigHolder config, IWebLogicContext context, TimeProvider? time = null)
+        : this(new WebActiveTheme(root, new WebThemeChain(config, time), []), config, context, time)
     {
-        _root = root ?? throw new ArgumentNullException(nameof(root));
+    }
+
+    /// <summary>Creates the resources for the request's theme.</summary>
+    public ThemeJsonTextResources(WebActiveTheme theme, WebLogicConfigHolder config, IWebLogicContext context, TimeProvider? time)
+    {
+        _theme = theme ?? throw new ArgumentNullException(nameof(theme));
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _time = time ?? TimeProvider.System;
@@ -52,29 +59,35 @@ public sealed class ThemeJsonTextResources : IWebTextResources
     {
         if (string.IsNullOrEmpty(key) || !IsCultureName(culture))
             return null;
-        return Load(culture).TryGetValue(key, out var text) ? text : null;
+        foreach (var root in _theme.Current.Roots)
+        {
+            if (Load(root, culture).TryGetValue(key, out var text))
+                return text;
+        }
+        return null;
     }
 
     /// <summary>Drops the cached texts so the next lookup reads the files again.</summary>
     public void Invalidate() => _cache.Clear();
 
-    private IReadOnlyDictionary<string, string> Load(string culture)
+    private IReadOnlyDictionary<string, string> Load(string themeRoot, string culture)
     {
         var now = _time.GetUtcNow();
         var checkSeconds = _config.Current.Theme.TemplateChangeCheckSeconds;
-        if (_cache.TryGetValue(culture, out var cached)
+        var key = themeRoot + "\n" + culture;
+        if (_cache.TryGetValue(key, out var cached)
             && (checkSeconds == 0 || now - cached.CheckedAt < TimeSpan.FromSeconds(checkSeconds)))
             return cached.Texts;
 
-        var file = Resolve(culture);
+        var file = Resolve(themeRoot, culture);
         if (file is null)
-            return Store(culture, new Entry(Empty, null, DateTime.MinValue, -1, now));
+            return Store(key, new Entry(Empty, null, DateTime.MinValue, -1, now));
 
         if (cached is not null && cached.FilePath == file.FullName && cached.LastWriteUtc == file.LastWriteTimeUtc && cached.Length == file.Length)
-            return Store(culture, cached with { CheckedAt = now });
+            return Store(key, cached with { CheckedAt = now });
 
         var texts = Read(file, cached is not null && cached.FilePath == file.FullName ? cached.Texts : Empty);
-        return Store(culture, new Entry(texts, file.FullName, file.LastWriteTimeUtc, file.Length, now));
+        return Store(key, new Entry(texts, file.FullName, file.LastWriteTimeUtc, file.Length, now));
     }
 
     private IReadOnlyDictionary<string, string> Store(string culture, Entry entry)
@@ -85,9 +98,9 @@ public sealed class ThemeJsonTextResources : IWebTextResources
         return entry.Texts;
     }
 
-    private FileInfo? Resolve(string culture)
+    private FileInfo? Resolve(string themeRoot, string culture)
     {
-        var root = Path.GetFullPath(_root.RootPath);
+        var root = Path.GetFullPath(themeRoot);
         var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
         var folder = _config.Current.Localization.ResourcesFolder.Replace('/', Path.DirectorySeparatorChar);
         var full = Path.GetFullPath(Path.Combine(root, folder, culture + ".json"));

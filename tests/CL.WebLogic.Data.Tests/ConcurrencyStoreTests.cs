@@ -2,6 +2,7 @@ using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Dashboard.Models;
 using CL.WebLogic.Data.Stores;
 using CL.WebLogic.Security.RateLimiting;
+using CL.WebLogic.Security.Sessions;
 using CL.WebLogic.Testing.Services;
 
 namespace CL.WebLogic.Data.Tests;
@@ -63,6 +64,31 @@ public sealed class ConcurrencyStoreTests(DataFixture fixture)
         Assert.True(refilled.Allowed);
         Assert.Equal(1, refilled.Remaining);
         Assert.True((await store.TryAcquireAsync("ip:" + Id(), rule, default)).Allowed); // another client
+    }
+
+    // MySQL locks the gap a new key falls into, so writers of different new keys can deadlock each other.
+    [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
+    public async Task Concurrent_writers_of_different_new_keys_all_succeed(string provider)
+    {
+        var db = fixture.Db(provider);
+        var oneTime = new DataWebOneTimeUseStore(db);
+        var sessions = new DataWebSessionStore(db);
+        var expires = DateTimeOffset.UtcNow.AddMinutes(5);
+
+        for (var round = 0; round < 5; round++)
+        {
+            var uses = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => oneTime.TryUseAsync(Id(), expires, default).AsTask()));
+            Assert.All(uses, Assert.True);
+
+            var records = Enumerable.Range(0, 20).Select(_ => new WebSessionRecord
+            {
+                IdHash = Guid.NewGuid().ToString("N"), CreatedAt = expires, LastSeenAt = expires,
+                AbsoluteExpiresAt = expires, ExpiresAt = expires, CsrfSecret = "secret"
+            }).ToList();
+            await Task.WhenAll(records.Select(r => sessions.SaveAsync(r, default)));
+            foreach (var record in records)
+                Assert.NotNull(await sessions.GetAsync(record.IdHash, default));
+        }
     }
 
     [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]

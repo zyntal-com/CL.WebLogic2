@@ -1,6 +1,7 @@
 using CL.WebLogic.Hosting.Models;
 using CL.WebLogic.Routing;
 using CL.WebLogic.Routing.Models;
+using CL.WebLogic.Templates.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -17,6 +18,13 @@ public sealed class WebLogicBuilder
 
     /// <summary>The application's service collection.</summary>
     public IServiceCollection Services { get; }
+
+    /// <summary>Adds a provider of templates compiled during the application's build.</summary>
+    public WebLogicBuilder AddCompiledTemplates<TProvider>() where TProvider : class, IWebCompiledTemplateProvider
+    {
+        Services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebCompiledTemplateProvider, TProvider>());
+        return this;
+    }
 
     /// <summary>Adds an application contributor resolved from DI (registered as a singleton).</summary>
     public WebLogicBuilder AddContributor<TContributor>(WebContributorDescriptor? descriptor = null)

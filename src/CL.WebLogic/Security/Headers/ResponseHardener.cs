@@ -77,6 +77,8 @@ public sealed class ResponseHardener
         {
             var value = csp.Replace(CspBuilder.NoncePlaceholder, _nonce.GetNonce(httpContext), StringComparison.Ordinal);
             headers[config.CspReportOnly ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy"] = value;
+            if (CspBuilder.TrustedTypesReportOnly(config) is { } trustedTypes)
+                headers["Content-Security-Policy-Report-Only"] = trustedTypes;
         }
 
         if (CspBuilder.ReportingEndpoints(config) is { } endpoints)
@@ -100,6 +102,14 @@ public sealed class ResponseHardener
         else
             headers.Remove("X-Frame-Options");
 
+        // Pages behind sign-in and WebLogic's own endpoints are never indexed, whatever the handler said; other routes
+        // get their WithRobots directives unless the handler set the header itself.
+        var route = security.Route;
+        if ((route is not null && RequiresSignIn(route)) || httpContext.Request.Path.StartsWithSegments("/_weblogic", StringComparison.OrdinalIgnoreCase))
+            headers["X-Robots-Tag"] = "noindex, nofollow";
+        else if (route?.Robots is { } robots && !headers.ContainsKey("X-Robots-Tag"))
+            headers["X-Robots-Tag"] = robots;
+
         // A page carrying a CSRF token is never cacheable, whatever the handler asked for: a shared
         // cache would hand one visitor's token (and pre-session cookie) to everyone.
         if (security.CsrfTokenIssued && headers.ContainsKey("Cache-Control")
@@ -118,6 +128,9 @@ public sealed class ResponseHardener
             else headers[name] = value;
         }
     }
+
+    private static bool RequiresSignIn(WebRouteMetadata route) =>
+        !route.AllowAnonymous || route.RequiredGroups.Count > 0 || route.RequiredPermissions.Count > 0 || route.Policies.Count > 0;
 
     private static void Set(IHeaderDictionary headers, string name, string value)
     {

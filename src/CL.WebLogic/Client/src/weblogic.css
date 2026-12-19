@@ -17,23 +17,24 @@
 .wl-overlay--success .wl-overlay__title { color: #166534; }
 
 .wl-invalid { border-color: #dc2626 !important; outline-color: #dc2626; }
-.wl-field-error { margin-top: .25rem; color: #b91c1c; font-size: .875em; }
-.wl-form-summary { margin-bottom: 1rem; padding: .75rem 1rem; border: 1px solid #fecaca; border-radius: .5rem; background: #fef2f2; color: #991b1b; }
+.wl-field-error { margin-top: .25rem; color: var(--wl-error, #b91c1c); font-size: .875em; }
+.wl-form-summary { margin-bottom: 1rem; padding: .75rem 1rem; border: 1px solid var(--wl-error-border, #fecaca); border-radius: .5rem; background: var(--wl-error-bg, #fef2f2); color: var(--wl-error-text, #991b1b); }
 
 .wl-progress { position: fixed; top: 0; left: 0; z-index: 1100; height: 3px; width: 0; background: #2563eb; opacity: 0; transition: width .3s ease, opacity .3s ease; pointer-events: none; }
 .wl-progress--active { width: 70%; opacity: 1; transition: width 8s cubic-bezier(.1, .7, .2, 1); }
 .wl-progress--done { width: 100%; opacity: 0; }
 .wl-progress--failed { width: 100%; opacity: 0; background: #dc2626; }
 
-/* Forms rendered by the plain renderer. */
+/* Forms rendered by the plain renderer. A theme restyles them (dark mode included) by setting --wl-input-bg, --wl-input-text,
+   --wl-input-border, --wl-border, --wl-muted, --wl-error, --wl-error-bg, --wl-error-border and --wl-error-text. */
 .wl-field, .wl-fieldset { margin: 0 0 1rem; }
 .wl-fieldset { border: 0; padding: 0; }
 .wl-label, .wl-legend { display: block; margin-bottom: .25rem; font-weight: 600; }
-.wl-input { box-sizing: border-box; width: 100%; padding: .5rem .625rem; border: 1px solid #9ca3af; border-radius: .375rem; font: inherit; background: #fff; color: inherit; }
+.wl-input { box-sizing: border-box; width: 100%; padding: .5rem .625rem; border: 1px solid var(--wl-input-border, #9ca3af); border-radius: .375rem; font: inherit; background: var(--wl-input-bg, #fff); color: var(--wl-input-text, inherit); }
 .wl-input:focus { outline: 2px solid #2563eb; outline-offset: 1px; }
 .wl-check { display: flex; align-items: center; gap: .5rem; margin: .25rem 0; }
-.wl-help { margin-top: .25rem; color: #4b5563; font-size: .875em; }
-.wl-repeater__item { margin-bottom: .5rem; padding: .75rem; border: 1px solid #d1d5db; border-radius: .5rem; }
+.wl-help { margin-top: .25rem; color: var(--wl-muted, #4b5563); font-size: .875em; }
+.wl-repeater__item { margin-bottom: .5rem; padding: .75rem; border: 1px solid var(--wl-border, #d1d5db); border-radius: .5rem; }
 .wl-steps { display: flex; gap: .5rem; margin: 0 0 1rem; padding: 0; list-style: none; }
 .wl-step { padding: .25rem .75rem; border-radius: 999px; background: #e5e7eb; color: #374151; }
 .wl-step--current { background: #2563eb; color: #fff; }

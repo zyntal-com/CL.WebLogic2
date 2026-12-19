@@ -65,7 +65,7 @@ var dataProtection = builder.Services.AddDataProtection()
     .PersistKeysToDatabase(application.Config.ConnectionName);
 if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MINIBLOG_KEYRING_SECRET")))
     dataProtection.ProtectKeysWithSecret("MINIBLOG_KEYRING_SECRET");
-builder.AddCodeLogicWebLogic(web => MiniBlogSetup.ConfigureWebLogic(web, application.Config));
+builder.AddCodeLogicWebLogic(web => MiniBlogSetup.ConfigureWebLogic(web, application.Config, paths));
 
 var app = builder.Build();
 app.UseCodeLogicWebLogic();

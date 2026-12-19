@@ -27,7 +27,7 @@ document.addEventListener('wl:ready', ({ detail: wl }) => {
 | `passkeys` | WebAuthn ceremonies from the server's JSON options: `data-wl-passkey="signin\|register\|verify\|autofill"` buttons, `signIn`, `register`, `verify`, `startAutofill` ([Passkeys](passkeys.md)) |
 | `commands` | Allowlisted server commands: toast, overlay, redirect/navigate (local URLs only), reload, replace, remove, addClass, removeClass |
 | `ui` | Toasts, overlays, field errors, progress bar, screen-reader announcements, through a UI adapter |
-| `dom` | Safe builders (`el`, `append`, `swap`, `readJson`); untrusted strings are never assigned to `innerHTML` |
+| `dom` | Safe builders (`el`, `append`, `swap`, `readJson`); untrusted strings are never assigned to `innerHTML`. `parseHtml`/`swap` go through the `weblogic` Trusted Types policy and remove scripts, `on*` handlers and `javascript:` URLs |
 
 ## Requests
 

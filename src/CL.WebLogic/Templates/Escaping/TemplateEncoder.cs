@@ -62,20 +62,16 @@ public static class TemplateEncoder
         if (string.IsNullOrEmpty(value))
             return string.Empty;
 
-        var builder = new StringBuilder(value.Length);
         foreach (var c in value)
         {
-            if (char.IsLetterOrDigit(c) || c is ' ' or '#' or '%' or '.' or ',' or '(' or ')' or '+' or '-' or '_' or '/')
-                builder.Append(c);
-            else
+            if (!(char.IsLetterOrDigit(c) || c is ' ' or '#' or '%' or '.' or ',' or '(' or ')' or '+' or '-' or '_' or '/'))
                 return string.Empty;
         }
 
-        var result = builder.ToString();
-        return result.Contains("url(", StringComparison.OrdinalIgnoreCase)
-            || result.Contains("expression(", StringComparison.OrdinalIgnoreCase)
-            || result.Contains("image-set(", StringComparison.OrdinalIgnoreCase)
+        return value.Contains("url(", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("expression(", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("image-set(", StringComparison.OrdinalIgnoreCase)
             ? string.Empty
-            : result;
+            : value;
     }
 }

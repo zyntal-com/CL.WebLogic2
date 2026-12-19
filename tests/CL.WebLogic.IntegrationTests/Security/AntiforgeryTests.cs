@@ -1,4 +1,11 @@
 using System.Net;
+using CL.WebLogic.Configuration.Models;
+using CL.WebLogic.Hosting.Services;
+using CL.WebLogic.Results;
+using CL.WebLogic.Routing.Models;
+using CL.WebLogic.Routing.Services;
+using CL.WebLogic.Testing.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CL.WebLogic.IntegrationTests.Security;
 
@@ -101,16 +108,81 @@ public sealed class AntiforgeryTests
     }
 
     [Fact]
-    public async Task TrustedOrigin_IsAccepted()
+    public async Task SiteOrigin_IsAccepted()
     {
-        await using var host = await SecurityTestSite.StartAsync(c => c.Security.Csrf.TrustedOrigins.Add("https://admin.example.test"));
+        await using var host = await SecurityTestSite.StartAsync(c => c.SiteOrigins.Add("https://admin.example.test"));
         var token = await SecurityTestSite.GetCsrfTokenAsync(host.Client);
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "/submit") { Content = new StringContent("{}") };
-        request.Headers.Add("X-CSRF-Token", token);
-        request.Headers.Add("Origin", "https://admin.example.test");
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(host, "/submit", token, "https://admin.example.test")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(host, "/submit", token, "https://evil.example.test")).StatusCode);
+    }
 
-        Assert.Equal(HttpStatusCode.OK, (await host.Client.SendAsync(request)).StatusCode);
+    [Fact]
+    public async Task PublicBaseUrl_IsASiteOrigin()
+    {
+        await using var host = await SecurityTestSite.StartAsync(c => c.PublicBaseUrl = "https://www.example.test");
+        var token = await SecurityTestSite.GetCsrfTokenAsync(host.Client);
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(host, "/submit", token, "https://www.example.test")).StatusCode);
+    }
+
+    [Fact]
+    public async Task CredentialedCorsOrigins_AreTrusted_OnlyOnTheirRoutes()
+    {
+        await using var host = await SecurityTestSite.StartAsync(web: w => w
+            .AddCorsPolicy("spa", p => p.WithOrigins("https://app.example.test").AllowCredentials().WithMethods("POST"))
+            .AddContributor(new DelegateContributor(b => b.MapApi("/spa/save", (_, _) => new ValueTask<WebResult>(WebResult.Text("saved")), "POST")
+                .AllowAnonymous().WithCors("spa")), new WebContributorDescriptor { Id = "tests.cors", Name = "CORS" }));
+        var token = await SecurityTestSite.GetCsrfTokenAsync(host.Client);
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(host, "/spa/save", token, "https://app.example.test", crossSite: true)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(host, "/submit", token, "https://app.example.test", crossSite: true)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(host, "/spa/save", "wrong", "https://app.example.test", crossSite: true)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_route_naming_an_unknown_cors_policy_stops_startup()
+    {
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => SecurityTestSite.StartAsync(web: w => w.AddContributor(
+            new DelegateContributor(b => b.MapApi("/x", (_, _) => new ValueTask<WebResult>(WebResult.Text("x"))).AllowAnonymous().WithCors("typo")),
+            new WebContributorDescriptor { Id = "tests.cors-typo", Name = "CORS typo" })));
+        Assert.Contains("typo", error.ToString());
+    }
+
+    [Fact]
+    public void Unsafe_credentialed_cors_policies_are_refused()
+    {
+        var web = new WebLogicBuilder(new ServiceCollection());
+        Assert.Throws<InvalidOperationException>(() => web.AddCorsPolicy("a", p => p.SetIsOriginAllowed(_ => true).AllowCredentials()));
+        Assert.Throws<InvalidOperationException>(() => web.AddCorsPolicy("b", p => p.WithOrigins("http://app.example.test").AllowCredentials()));
+        web.AddCorsPolicy("c", p => p.WithOrigins("https://app.example.test").AllowCredentials());
+        Assert.Throws<InvalidOperationException>(() => web.AddCorsPolicy("c", p => p.WithOrigins("https://other.example.test")));
+    }
+
+    [Fact]
+    public void The_removed_trusted_origins_setting_names_its_replacement()
+    {
+        var config = new WebLogicConfig();
+#pragma warning disable CS0618
+        config.Security.Csrf.TrustedOrigins.Add("https://admin.example.test");
+#pragma warning restore CS0618
+        Assert.Contains(config.Validate().Errors, e => e.Contains("SiteOrigins", StringComparison.Ordinal));
+
+        var origins = new WebLogicConfig { SiteOrigins = ["http://admin.example.test", "https://ok.example.test/path", "http://localhost:5173"] };
+        var errors = origins.Validate().Errors;
+        Assert.Contains(errors, e => e.Contains("http://admin.example.test", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("/path", StringComparison.Ordinal));
+        Assert.DoesNotContain(errors, e => e.Contains("'http://localhost:5173'", StringComparison.Ordinal));
+    }
+
+    private static async Task<HttpResponseMessage> PostAsync(WebLogicTestHost host, string path, string token, string origin, bool crossSite = false)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent("{}") };
+        request.Headers.Add("X-CSRF-Token", token);
+        request.Headers.Add("Origin", origin);
+        if (crossSite)
+            request.Headers.Add("Sec-Fetch-Site", "cross-site");
+        return await host.Client.SendAsync(request);
     }
 
     [Fact]

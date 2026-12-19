@@ -3,7 +3,7 @@ import { swap } from '../dom.js';
 import { createModules } from '../modules.js';
 import { createUi } from '../ui.js';
 import { shouldIntercept } from '../navigation.js';
-import { assert, test, tick } from './testkit.js';
+import { assert, test, tick, setHtml } from './testkit.js';
 
 test('modules mount once and unmount with cleanup', (fixture) => {
   const modules = createModules({});
@@ -14,7 +14,7 @@ test('modules mount once and unmount with cleanup', (fixture) => {
     element.dataset.mounted = '1';
     return () => unmounts++;
   });
-  fixture.innerHTML = '<div data-wl-module="counter unknown"></div>';
+  setHtml(fixture, '<div data-wl-module="counter unknown"></div>');
   modules.mount(fixture);
   modules.mount(fixture);
   assert.equal(mounts, 1);
@@ -24,7 +24,7 @@ test('modules mount once and unmount with cleanup', (fixture) => {
 });
 
 test('commands: classes, remove, replace; external redirects ignored', (fixture) => {
-  fixture.innerHTML = '<p id="a"></p><p id="b"></p><div id="c">old</div>';
+  setHtml(fixture, '<p id="a"></p><p id="b"></p><div id="c">old</div>');
   const assigned = [];
   const enhanced = [];
   const commands = createCommands({
@@ -62,7 +62,7 @@ test('toasts render text only', async () => {
 });
 
 test('field errors are linked with aria-describedby and cleared', (fixture) => {
-  fixture.innerHTML = '<form><div data-wl-field><input name="email"></div></form>';
+  setHtml(fixture, '<form><div data-wl-field><input name="email"></div></form>');
   const form = fixture.querySelector('form');
   const ui = createUi();
   ui.showErrors(form, { email: ['Bad <address>'], other: ['Unplaced'] }, 'Fix the errors');
@@ -77,8 +77,8 @@ test('field errors are linked with aria-describedby and cleared', (fixture) => {
 });
 
 test('navigation intercepts only plain same-origin clicks', (fixture) => {
-  fixture.innerHTML = '<a id="in" href="/page">in</a><a id="out" href="https://evil.test/">out</a><a id="blank" href="/x" target="_blank">b</a>'
-    + '<a id="dl" href="/f" download>d</a><div data-wl-nav="off"><a id="off" href="/y">o</a></div><a id="hash" href="#top">h</a>';
+  setHtml(fixture, '<a id="in" href="/page">in</a><a id="out" href="https://evil.test/">out</a><a id="blank" href="/x" target="_blank">b</a>'
+    + '<a id="dl" href="/f" download>d</a><div data-wl-nav="off"><a id="off" href="/y">o</a></div><a id="hash" href="#top">h</a>');
   const click = (extra = {}) => ({ defaultPrevented: false, button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...extra });
   const loc = { origin: location.origin, pathname: '/somewhere-else', search: '' };
   assert.ok(shouldIntercept(fixture.querySelector('#in'), click(), loc));

@@ -7,10 +7,10 @@ What WebLogic protects, with what, and where your application has to take over.
 | Threat | Default protection |
 |---|---|
 | Forgotten authorization | Every route requires sign-in unless `AllowAnonymous()`; unknown policy names deny |
-| CSRF | Synchronizer token on every unsafe request, plus Fetch Metadata and Origin checks |
+| CSRF | Synchronizer token on every unsafe request, plus Fetch Metadata and Origin checks (this site's origins, and a credentialed CORS policy's origins on its own routes only) |
 | XSS in templates | Context-aware encoding decided at parse time; dangerous contexts rejected; URL scheme policy |
 | XSS in user HTML / Markdown | Own allowlist sanitizer and Markdown renderer; raw HTML encoded |
-| XSS in the client | No untrusted `innerHTML`; swapped scripts do not run; strict CSP with nonce |
+| XSS in the client | No untrusted `innerHTML`; swapped scripts and inline handlers do not run; strict CSP with nonce; Trusted Types enforced |
 | Session fixation / theft | `__Host-` cookies, HttpOnly, SameSite=Lax, Secure; id rotated on sign-in/out; tokens stored hashed |
 | Credential stuffing | PBKDF2 600k, per-login back-off, lockout, per-IP cap, one attempt at a time per login, generic errors |
 | Account enumeration | Constant work for unknown users; reset/magic-link requests answer the same |
@@ -43,14 +43,23 @@ What WebLogic protects, with what, and where your application has to take over.
 
 ## Known limits
 
+- Build-time compiled templates are executable application code and should come only from trusted
+  build inputs. The active theme source must still be present and match exactly; changed source is
+  rendered by the runtime compiler. Compiling a template does not make an untrusted theme safe.
+
 These are documented trade-offs, not open bugs:
+
+- **Crawler verification.** robots.txt and `Content-Signal` are requests that well-behaved crawlers follow. Crawlers
+  without published ranges or reverse DNS (ClaudeBot, CCBot…) cannot be verified and count as ordinary visitors;
+  only a crawler User-Agent from a public address that is provably someone else's is refused. Reverse DNS that times
+  out or is over the lookup cap leaves the request unverified, never refused.
 
 - **Endpoints outside WebLogic.** Minimal APIs or controllers you map yourself pass the request-level
   stages and get hardened responses, but WebLogic's authorization and CSRF stages only know WebLogic
   routes. Protect them with ASP.NET authorization (the `WebLogic` scheme carries the identity) or map
   them through a contributor.
-- **Realtime tickets** are valid for `realtime.ticketSeconds` (60 s) and can be reused inside that
-  window. Keep the window short and do not log tickets.
+- **Realtime tickets** are valid for `realtime.ticketSeconds` (60 s) and open one connection each; do not
+  log them while they are unused.
 - **`|js`** only encodes for a `'…'` or `"…"` JavaScript string; outside quotes, and anywhere inside a
   `` `…` `` template literal, the template is rejected. The quote tracker skips `//` and `/* */`
   comments but not regex literals, so keep quotes out of a regex that comes before a `|js` value. For
@@ -69,13 +78,15 @@ These are documented trade-offs, not open bugs:
   (`auth.requireConfirmedEmail`), word the verification mail "ignore this if you did not sign up", or
   register password-less and let the magic link (which drops any earlier password) prove the address.
 - **Bearer-token realtime connections.** Session and API-key connections close when the session ends or
-  the key is revoked. Identities from a custom bearer validator are not re-checked until
-  `realtime.maxConnectionMinutes`; keep that short if such tokens can be revoked.
-- **Sanitized HTML keeps `class`.** User HTML may use any of the site's CSS classes, so with a CSS
-  framework a comment can lay a full-page overlay or a stretched link over the page. Remove `class` from
-  `WebHtmlSanitizerOptions` (or prefix-filter it) where untrusted users write HTML.
+  the key is revoked, every connection of a user closes when their security stamp changes (password, e-mail,
+  passkey, two-factor), and connections opened with a token of the identity provider add-on close when its grant is
+  revoked (`WebGrantRevokedEvent`). Identities from another custom bearer validator are not re-checked until
+  `realtime.maxConnectionMinutes`, unless it sets the `grant_id` claim and publishes that event.
+- **Sanitizer class prefixes.** `|sanitize` drops `class` except names with an allowed prefix (`language-` by
+  default). Do not allow a prefix your CSS framework uses (`btn`, `position-`, `stretched-`).
 - **Country allow-lists fail open** when GeoIP is missing or a lookup fails, unless
-  `security.ipRules.refuseUnknownCountry` is on.
+  `security.ipRules.refuseUnknownCountry` is on. Readiness reports unhealthy while country rules are configured
+  and GeoIP is missing.
 - **Compression and ETags** skip personal responses. `AllowPersonalCompression()` is an explicit BREACH
   trade-off for that route. ETags hash the uncompressed body and are weak (`W/"…"`), so one tag
   honestly covers the Brotli, gzip and identity forms of a response.

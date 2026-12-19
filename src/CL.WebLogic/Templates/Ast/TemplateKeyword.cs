@@ -19,5 +19,8 @@ public enum TemplateKeyword
     /// Inserted by the parser into static <c>&lt;script&gt;</c> / <c>&lt;style&gt;</c> tags that have
     /// no nonce: writes <c> nonce="…"</c>, or nothing outside a request.
     /// </summary>
-    NonceAttribute
+    NonceAttribute,
+
+    /// <summary><c>{theme_css}</c>: a nonced style block with the theme settings as CSS custom properties.</summary>
+    ThemeCss
 }

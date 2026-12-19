@@ -53,6 +53,9 @@ public sealed class TemplateInterpreter : ITemplateCompiler
                 case RenderSectionNode section:
                     TemplateOps.WriteSection(context, section.Name);
                     break;
+                case BlockNode block:
+                    await RenderAsync(context, block.Body).ConfigureAwait(false);
+                    break;
                 case IfNode ifNode:
                     await RenderIfAsync(context, ifNode).ConfigureAwait(false);
                     break;

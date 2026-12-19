@@ -1,10 +1,10 @@
 import { createForms } from '../forms.js';
 import { Bus } from '../core.js';
 import { createUi } from '../ui.js';
-import { assert, test } from './testkit.js';
+import { assert, test, setHtml } from './testkit.js';
 
 function setup(fixture, html, responder) {
-  fixture.innerHTML = html;
+  setHtml(fixture, html);
   const requests = [];
   const navigated = [];
   const http = {
@@ -47,7 +47,7 @@ test('server errors are shown; success redirects locally only', async (fixture) 
 
 test('commands only run when this site answered the form', async (fixture) => {
   // Security review: a cross-origin form response could run commands (and swap HTML in).
-  fixture.innerHTML = '<form data-wl-form action="/save"><input name="name" value="x"></form>';
+  setHtml(fixture, '<form data-wl-form action="/save"><input name="name" value="x"></form>');
   const ran = [];
   let answeredBy = globalThis.location.origin + '/save';
   const http = {
