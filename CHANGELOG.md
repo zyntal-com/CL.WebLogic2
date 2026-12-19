@@ -1,16 +1,21 @@
 # Changelog
 
-## Unreleased (5.1)
+## 5.1 (2026-12-19)
 
 5.1 breaks several 5.0 APIs and defaults on purpose. Read [Upgrading to 5.1](docs/guides/upgrading-to-5.1.md);
 pin `5.0.*` until you have. Startup names the replacement of every removed setting.
 
 ### Dependencies
 
-- CodeLogic.Data and its providers `5.0.142`, CodeLogic.Storage `5.0.139`, CodeLogic.Mail `5.0.142`. CodeLogic stays at
+- CodeLogic.Data and its providers `5.0.145`, CodeLogic.Storage `5.0.139`, CodeLogic.Mail `5.0.142`. CodeLogic stays at
   `5.0.37` and the other CodeLogic.Libs at `5.0.132` (their latest). Tests use Microsoft.NET.Test.Sdk `18.13.0`.
 
 ### Added
+
+- **Upload limits per request and per field total.** `[WebFile]` limits were compile-time constants and limited single
+  files only. `IWebUploadRules` (`web.UseUploadRules<T>()`) decides a file field's rules per request (per tenant, plan or
+  quota), and `WebFileRules.MaxTotalBytes` / `[WebFile(MaxTotalBytes = …)]` limits all files of a field together
+  (message key `forms.filesTooLarge`). Without them nothing changes.
 
 - **CMS: who can read an entry.** `IWebCmsEntryAccess` (`web.UseCmsEntryAccess<T>()`) lets an app keep published
   entries for signed-in readers or staff. It applies to pages, Markdown copies, listings, the delivery API, the sitemap
@@ -27,6 +32,13 @@ pin `5.0.*` until you have. Startup names the replacement of every removed setti
 - **User listing for admin screens.** `IWebUserListStore.ListAsync(tenantId, search, skip, take)` lists the users of one tenant scope (in-memory and data stores).
 
 ### Fixed
+
+- **Partial navigation never swapped under Trusted Types.** The client assigned the text of the `wl-config` script,
+  which `require-trusted-types-for 'script'` blocks, so every navigation fell back to a full load. Nodes of the fetched
+  page are now moved into the document (cloned JSON data blocks were violations too), and `<style>` blocks get the
+  document's nonce. Partial navigation also now: loads in full a page that needs a script or stylesheet the document
+  has not loaded, or a download; lets any `preventDefault()` on the page win (the handler is on `window`); does not add
+  a history entry when a back/forward step falls back; and passes the fetched `document` in `navigate:end`.
 
 - **E-mailed account links on multi-tenant sites.** Verification, password-reset, e-mail-change and magic-link e-mails always
   linked to the single `PublicBaseUrl`, so a tenant with its own host got links to another host. `IWebAccountLinkBase`
