@@ -183,6 +183,12 @@ confirms a never-confirmed address also drops any password set at registration (
 pre-hijacking). Changing password, e-mail or 2FA changes the security stamp, which ends the user's
 other sessions at their next check (`auth.securityStampCheckMinutes`).
 
+Links use `PublicBaseUrl`. A site where each tenant has its own host registers an `IWebAccountLinkBase`
+(`web.UseAccountLinkBase<T>()`); its `BaseUrlFor(tenantId)` gives the address for a user of that tenant, so a reset
+mail for `globex.example.com` does not point at another tenant's host. Take the address from your own tenant data,
+never from the request's Host header. A value that is not a plain `http(s)` origin (user info, path, query, fragment)
+is ignored and `PublicBaseUrl` is used.
+
 ## API keys
 
 ```csharp
@@ -200,6 +206,12 @@ disabled or deleted. API-key requests are not "ambient", so they need no CSRF to
 
 ## Bearer tokens, ASP.NET schemes, trusted headers
 
+- `web.AddJwtBearer(new WebJwtBearerOptions { Authority = ..., Audience = ... })`: JWT access tokens from an
+  OpenID Connect issuer, checked in-house against the issuer's JWKS (refreshed on an unknown key id, at most every
+  30 seconds). The token must be typed `at+jwt` (RFC 9068), so ID tokens are never accepted as access tokens;
+  issuers that type access tokens `JWT` (Entra, Auth0, Keycloak) need `AllowedTypes = ["at+jwt", "JWT"]`. `scope`/`scp`
+  become scopes, `groups` and `permissions` become groups and permissions (`MapIdentity` adjusts or refuses the
+  identity). Test such APIs with `WebTestTokenIssuer` from `CodeLogic.WebLogic.Testing`.
 - `web.AddBearerTokens<TValidator>()`: you validate the token (JWT or opaque) in `IWebBearerTokenValidator`
   and return a `WebIdentity`.
 - `web.AddAspNetAuthenticationScheme("Negotiate", ambient: true)`: reuse an ASP.NET handler (Windows
@@ -246,3 +258,14 @@ stores only need to pick the right factory, for example `Error.Conflict(...)` fo
 or your own `IWebTenantResolver`. The tenant flows into the identity, rate-limit partitions, output
 cache keys, realtime delivery, API-key checks and `RequireSameTenant()`. Users with a tenant cannot
 sign in on another tenant.
+
+By default user names and e-mail addresses are unique across the whole store. A multi-tenant app whose tenants
+share people (the same customer in two tenants) implements `IWebUserTenantStore` next to `IWebUserStore`
+(`CodeLogic.WebLogic.Data` does): names and e-mail addresses are then unique per tenant, and sign-in, registration,
+e-mail change, password reset (`RequestPasswordResetAsync(email, tenantId, ct)`) and magic links
+(`RequestMagicLinkAsync(email, tenantId, ct)`) look inside the request's tenant first. A user without a tenant
+is found on every tenant; give such users a name that no tenant user needs.
+
+### Listing users
+
+Admin screens can list the users of one tenant with the optional `IWebUserListStore` (implemented by the in-memory and data stores): `ListAsync(tenantId, search, skip, take)`, ordered by user name; `null` lists the users without a tenant.

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using CL.WebLogic.Auth.External;
-using CL.WebLogic.ExternalLogins.Jwt;
+using CL.WebLogic.Security.Jose;
 using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Runtime.Models;
 using CodeLogic.Core.Results;

@@ -28,6 +28,16 @@ public sealed class WebLogicConfig : ConfigModelBase
         Placeholder = "https://example.com", Group = "General", Order = 1)]
     public string PublicBaseUrl { get; set; } = "";
 
+    /// <summary>
+    /// Other origins that are this same site (<c>https://www.example.com</c>, an admin subdomain, an old
+    /// domain during a move). With <c>PublicBaseUrl</c>'s origin they are trusted for CSRF, passkeys and
+    /// realtime. Other applications get a CORS policy instead.
+    /// </summary>
+    [ConfigField(Label = "Site Origins",
+        Description = "Other origins of this same site (www, admin subdomain). Trusted for CSRF, passkeys and realtime. https only; http://localhost only in Development.",
+        Group = "General", Order = 2)]
+    public List<string> SiteOrigins { get; set; } = [];
+
     /// <summary>Theme location and static asset serving.</summary>
     public ThemeConfig Theme { get; set; } = new();
 
@@ -52,6 +62,15 @@ public sealed class WebLogicConfig : ConfigModelBase
     /// <summary>Response compression (off by default).</summary>
     public CompressionConfig Compression { get; set; } = new();
 
+    /// <summary>Browser and CDN speed features (speculation rules, preload hints, CDN cache tags).</summary>
+    public PerformanceConfig Performance { get; set; } = new();
+
+    /// <summary>Crawlers and AI agents: robots.txt presets, verification, rate limit, Markdown alternates.</summary>
+    public BotsConfig Bots { get; set; } = new();
+
+    /// <summary>Server-to-server notifications: queue, retries, circuit breaker.</summary>
+    public OutboundConfig Outbound { get; set; } = new();
+
     /// <summary>Request cultures and localized texts (off by default).</summary>
     public LocalizationConfig Localization { get; set; } = new();
 
@@ -74,6 +93,18 @@ public sealed class WebLogicConfig : ConfigModelBase
             && (!Uri.TryCreate(PublicBaseUrl, UriKind.Absolute, out var uri)
                 || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
             errors.Add("PublicBaseUrl must be an absolute http(s) URL");
+
+        foreach (var origin in SiteOrigins)
+        {
+            if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri) || originUri.AbsolutePath != "/" || originUri.Query.Length > 0
+                || !(originUri.Scheme == Uri.UriSchemeHttps || (originUri.Scheme == Uri.UriSchemeHttp && originUri.IsLoopback)))
+                errors.Add($"SiteOrigins: '{origin}' must be an https origin such as https://www.example.com (http only for localhost)");
+        }
+
+#pragma warning disable CS0618 // the removed setting is read only to point at its replacement
+        if (Security.Csrf.TrustedOrigins.Count > 0)
+            errors.Add("Security.Csrf.TrustedOrigins was removed in 5.1: move your own origins to SiteOrigins, and give other applications a CORS policy (web.AddCorsPolicy)");
+#pragma warning restore CS0618
 
         if (string.IsNullOrWhiteSpace(Theme.AssetsFolder) || Theme.AssetsFolder.Contains("..", StringComparison.Ordinal))
             errors.Add("Theme.AssetsFolder must be a folder name inside the theme");
@@ -120,6 +151,22 @@ public sealed class WebLogicConfig : ConfigModelBase
             if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri) || originUri.Scheme is not ("http" or "https") || originUri.AbsolutePath != "/")
                 errors.Add($"Realtime.AllowedOrigins: '{origin}' must be an origin such as https://app.example.com");
         }
+
+        foreach (var (name, value) in new[] { ("AiTraining", Bots.AiTraining), ("AiSearch", Bots.AiSearch), ("AiUserFetch", Bots.AiUserFetch) })
+        {
+            if (value is not ("allow" or "disallow"))
+                errors.Add($"Bots.{name} must be allow or disallow");
+        }
+        if (Performance.SpeculationRules is not ("prefetch" or "prerender" or "off"))
+            errors.Add("Performance.SpeculationRules must be prefetch, prerender or off");
+        if (Performance.SpeculationEagerness is not ("conservative" or "moderate" or "eager"))
+            errors.Add("Performance.SpeculationEagerness must be conservative, moderate or eager");
+        foreach (var pattern in Performance.SpeculationExclude.Where(p => !p.StartsWith('/') || p.Any(c => char.IsControl(c) || c is '"' or '\\')))
+            errors.Add($"Performance.SpeculationExclude entry '{pattern}' must be a site path pattern starting with '/'");
+        if (Security.Headers.TrustedTypes is not ("enforce" or "report-only" or "off"))
+            errors.Add("Security.Headers.TrustedTypes must be enforce, report-only or off");
+        foreach (var policy in Security.Headers.TrustedTypesPolicies.Where(p => !global::CL.WebLogic.Security.Models.CspBuilder.IsPolicyName(p)))
+            errors.Add($"Security.Headers.TrustedTypesPolicies: '{policy}' may only contain letters, digits, '-' and '_'");
 
         if (Realtime.ClientTransport is not ("sse" or "ws"))
             errors.Add("Realtime.ClientTransport must be sse or ws");

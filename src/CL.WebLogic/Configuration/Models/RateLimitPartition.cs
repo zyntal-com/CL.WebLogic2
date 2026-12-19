@@ -16,5 +16,8 @@ public enum RateLimitPartition
     Route,
 
     /// <summary>The tenant (falls back to the IP).</summary>
-    Tenant
+    Tenant,
+
+    /// <summary>A verified crawler: one bucket per crawler, whatever its address (falls back to the IP).</summary>
+    Bot
 }

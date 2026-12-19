@@ -7,6 +7,7 @@ using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Results;
 using CL.WebLogic.Routing.Models;
 using CL.WebLogic.Routing.Services;
+using CL.WebLogic.Security.Jose;
 using CL.WebLogic.Testing.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -46,6 +47,8 @@ public sealed class OAuthLoginTests : IDisposable
             {
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(_clock));
                 services.AddHttpClient(WebExternalLoginHttp.ClientName).ConfigurePrimaryHttpMessageHandler(() => _idp)
+                    .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+                services.AddHttpClient(WebOidcMetadata.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _idp)
                     .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
             }
         });

@@ -1,11 +1,13 @@
 using System.Text;
 using CL.WebLogic.Templates.Parsing;
+using CL.WebLogic.Templates.Rendering;
 using CL.WebLogic.Theming.Models;
 
 namespace CL.WebLogic.Theming.Services;
 
 /// <summary>
-/// Parses every template of a theme folder and reports the ones the engine would refuse (unsafe
+/// Checks a theme: its <c>theme.json</c> chain (parents, settings), every template's syntax and every <c>{extends}</c>
+/// chain (missing parents, cycles, blocks that replace nothing). Templates the engine would refuse are reported (unsafe
 /// constructs such as inline <c>on*</c> handlers, unquoted attribute values, script values without
 /// <c>|json</c>, and syntax errors), with file, line and column. Use it before switching a theme,
 /// in a test (<c>Assert.Empty(WebThemeChecker.Check("theme"))</c>) or with the
@@ -24,15 +26,56 @@ public static class WebThemeChecker
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException($"Theme folder '{themeFolder}' does not exist.");
 
-        var assets = Path.GetFullPath(Path.Combine(root, assetsFolder)) + Path.DirectorySeparatorChar;
         var issues = new List<WebThemeIssue>();
-        foreach (var file in Directory.EnumerateFiles(root, "*.html", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        IReadOnlyList<string> roots = [root];
+        try
         {
-            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-            if (file.StartsWith(assets, StringComparison.OrdinalIgnoreCase) || relative.Split('/').Any(s => s.StartsWith('.')))
-                continue;
-            if (CheckSource(File.ReadAllText(file, Encoding.UTF8), relative) is { } issue)
+            roots = WebThemeLayerLoader.Load(root).Roots;
+        }
+        catch (InvalidDataException ex)
+        {
+            issues.Add(new WebThemeIssue(WebThemeManifestReader.FileName, 1, 1, ex.Message));
+        }
+
+        // Every layer's templates, as the loader sees them: layer 0 is this theme, then each parent.
+        var layers = new List<Dictionary<string, string>>();
+        foreach (var layerRoot in roots)
+        {
+            var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var assets = Path.GetFullPath(Path.Combine(layerRoot, assetsFolder)) + Path.DirectorySeparatorChar;
+            foreach (var file in Directory.EnumerateFiles(layerRoot, "*.html", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            {
+                var relative = Path.GetRelativePath(layerRoot, file).Replace('\\', '/');
+                if (file.StartsWith(assets, StringComparison.OrdinalIgnoreCase) || relative.Split('/').Any(s => s.StartsWith('.')))
+                    continue;
+                sources[relative] = File.ReadAllText(file, Encoding.UTF8);
+            }
+            layers.Add(sources);
+        }
+
+        var broken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (relative, source) in layers[0])
+        {
+            if (CheckSource(source, relative) is { } issue)
+            {
                 issues.Add(issue);
+                broken.Add(relative);
+            }
+        }
+
+        // {extends} chains: a missing parent, a cycle or a block that replaces nothing only shows when resolved.
+        foreach (var (relative, source) in layers[0].OrderBy(l => l.Key, StringComparer.Ordinal))
+        {
+            if (broken.Contains(relative) || !source.Contains("{extends:", StringComparison.OrdinalIgnoreCase))
+                continue;
+            try
+            {
+                TemplateInheritance.Resolve(relative, layers);
+            }
+            catch (Exception ex) when (ex is TemplateRenderException or TemplateParseException)
+            {
+                issues.Add(new WebThemeIssue(relative, 1, 1, ex.Message));
+            }
         }
         return issues;
     }

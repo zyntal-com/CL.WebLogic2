@@ -52,6 +52,7 @@ internal static class WebLogicAuthRegistration
         services.TryAddSingleton<IWebCredentialValidator, WebCredentialValidator>();
         services.TryAddSingleton<WebTwoFactorService>();
         services.TryAddSingleton<WebPasskeyService>();
+        services.TryAddSingleton<IWebAccountLinkBase, WebPublicBaseLinkBase>();
         services.TryAddSingleton<WebAccountService>();
         services.TryAddSingleton<Auth.Sessions.WebSessionDevices>();
         services.TryAddSingleton<WebAuthService>();

@@ -75,7 +75,8 @@ jobs:
   samples:
     # The deployable demo, end to end: the toolkit is packed and both sample images are built
     # against the package (samples/docker/Dockerfile), the stack runs in Production with MySQL and
-    # Mailpit, and smoke.py drives every flow (forms, 2FA, API keys, SSE, caching, the admin plugin).
+    # Mailpit, and smoke.py drives every flow (forms, 2FA, API keys, SSE, caching, the admin plugin,
+    # CMS publish and preview, sitemap index, robots.txt and llms.txt, sign-in through the OpenID Connect provider).
     # Then everything restarts and the checks run again against the persisted state.
     runs-on: ubuntu-latest
     env:

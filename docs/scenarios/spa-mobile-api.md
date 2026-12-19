@@ -59,18 +59,19 @@ WebLogic client, `GET /_weblogic/csrf` returns a token to send in `X-CSRF-Token`
 ## Cross-origin
 
 ```csharp
-builder.Services.AddCors(o => o.AddPolicy("app", p => p
-    .WithOrigins("https://app.example.com").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+web.AddCorsPolicy("app", p => p
+    .WithOrigins("https://app.example.com").AllowAnyHeader().AllowAnyMethod().AllowCredentials());
 
 api.WithCors("app");
 ```
 
-```json
-"security": { "csrf": { "trustedOrigins": ["https://app.example.com"] } }
-```
+One registration does both jobs: the browser gets the CORS headers, and because the policy allows
+credentials, the CSRF check trusts `https://app.example.com` on the routes that use the policy (and nowhere
+else). The CSRF token is still required. If `app.example.com` is part of the same site rather than another
+application, list it in `siteOrigins` instead.
 
-Realtime from another origin: get a ticket from `/_weblogic/realtime/ticket`, then connect with it;
-add the origin to `realtime.allowedOrigins`.
+Realtime from another origin: get a ticket from `/_weblogic/realtime/ticket`, then connect with it (one
+ticket per connection); add the origin to `realtime.allowedOrigins`.
 
 ## Bearer tokens
 
@@ -86,9 +87,13 @@ public sealed class MyTokenValidator(TokenService tokens) : IWebBearerTokenValid
 }
 ```
 
-How you issue tokens (your own signed tokens, an identity provider's JWTs validated by an ASP.NET
-handler via `AddAspNetAuthenticationScheme`) is up to you; tokens beginning with `wl_` are treated as
-API keys.
+Tokens from an OpenID Connect provider (Entra, Keycloak, Auth0, your own) need no validator of your own:
+
+```csharp
+web.AddJwtBearer(new WebJwtBearerOptions { Authority = "https://login.example.com", Audience = "https://api.example.com" });
+```
+
+Tokens beginning with `wl_` are treated as API keys.
 
 ## Discovering the API
 

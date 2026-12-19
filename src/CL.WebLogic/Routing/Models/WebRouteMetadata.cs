@@ -18,6 +18,9 @@ public sealed class WebRouteMetadata
     /// <summary>Contributor that registered the route.</summary>
     public required WebContributorDescriptor Contributor { get; init; }
 
+    /// <summary>OpenAPI documentation and versioning (request/response types, version, deprecation).</summary>
+    public WebApiDescription Api { get; init; } = new();
+
     /// <summary>Route name, or empty.</summary>
     public string Name { get; init; } = string.Empty;
 
@@ -60,6 +63,12 @@ public sealed class WebRouteMetadata
     /// <summary>Unsafe methods may come from cross-site origins.</summary>
     public bool AllowCrossSitePost { get; init; }
 
+    /// <summary><c>X-Robots-Tag</c> value set with <c>WithRobots</c>, or null.</summary>
+    public string? Robots { get; init; }
+
+    /// <summary>A Markdown version is served at <c>{path}.md</c> (<c>WithMarkdown</c>).</summary>
+    public bool Markdown { get; init; }
+
     /// <summary>Layout for page templates that declare none, or null.</summary>
     public string? Layout { get; init; }
 
@@ -100,11 +109,14 @@ public sealed class WebRouteMetadata
         OutputCachePolicy = settings.OutputCachePolicy,
         Compression = settings.Compression,
         ETag = settings.ETag,
+        Robots = settings.Robots,
+        Markdown = settings.Markdown ?? false,
         AllowCrossSitePost = settings.AllowCrossSitePost,
         LoginPath = settings.LoginPath,
         Layout = settings.Layout,
         AccessDeniedPath = settings.AccessDeniedPath,
         RecentSignIn = settings.RecentSignInMaxAge is { } maxAge ? new Security.Authorization.RecentSignInRequirement(maxAge, [.. settings.RecentSignInAlternatives]) : null,
-        CspAdditions = settings.Csp.Sources
+        CspAdditions = settings.Csp.Sources,
+        Api = settings.Api.Clone()
     };
 }

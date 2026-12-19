@@ -25,11 +25,22 @@ public sealed class WebHtmlSanitizerOptions
         "svg", "math", "textarea", "select", "option", "title", "head", "xmp", "noembed", "noframes", "plaintext"
     };
 
-    /// <summary>Attributes allowed on every kept element.</summary>
+    /// <summary>
+    /// Attributes allowed on every kept element. <c>class</c> is not among them by default: with a CSS
+    /// framework, user HTML could lay a full-page overlay or a stretched link over the page. Adding
+    /// <c>class</c> here keeps every class; <see cref="AllowedClassPrefixes"/> keeps only some.
+    /// </summary>
     public ISet<string> GlobalAttributes { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "title", "lang", "dir", "class"
+        "title", "lang", "dir"
     };
+
+    /// <summary>
+    /// Class names kept when <c>class</c> is not a global attribute: only names that start with one of
+    /// these prefixes (and consist of letters, digits, '-' and '_'). The default keeps <c>language-*</c>
+    /// for code blocks; give your editor's classes a prefix of their own (<c>ugc-</c>).
+    /// </summary>
+    public ISet<string> AllowedClassPrefixes { get; init; } = new HashSet<string>(StringComparer.Ordinal) { "language-" };
 
     /// <summary>Additional attributes per element.</summary>
     public IDictionary<string, ISet<string>> ElementAttributes { get; init; } = new Dictionary<string, ISet<string>>(StringComparer.OrdinalIgnoreCase)

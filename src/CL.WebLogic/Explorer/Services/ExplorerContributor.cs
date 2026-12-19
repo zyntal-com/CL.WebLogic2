@@ -1,11 +1,13 @@
 using System.Reflection;
 using CL.WebLogic.Configuration.Services;
+using CL.WebLogic.OpenApi.Services;
 using CL.WebLogic.Results;
 using CL.WebLogic.Routing;
 using CL.WebLogic.Routing.Models;
 using CL.WebLogic.Routing.Services;
 using CL.WebLogic.Security.Headers;
 using CL.WebLogic.Templates.Escaping;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 
 namespace CL.WebLogic.Explorer.Services;
@@ -26,10 +28,12 @@ public sealed class ExplorerContributor : IWebContributor
     private readonly WebLogicConfigHolder _config;
     private readonly IHostEnvironment _environment;
     private readonly ICspNonceProvider _nonces;
+    private readonly WebOpenApiDocumentBuilder _openApi;
 
     /// <summary>Creates the contributor.</summary>
-    public ExplorerContributor(ExplorerModelBuilder model, WebLogicConfigHolder config, IHostEnvironment environment, ICspNonceProvider nonces)
+    public ExplorerContributor(ExplorerModelBuilder model, WebLogicConfigHolder config, IHostEnvironment environment, ICspNonceProvider nonces, WebOpenApiDocumentBuilder openApi)
     {
+        _openApi = openApi ?? throw new ArgumentNullException(nameof(openApi));
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _environment = environment ?? throw new ArgumentNullException(nameof(environment));
@@ -75,8 +79,20 @@ public sealed class ExplorerContributor : IWebContributor
         group.MapApi("/explorer.json", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Json(_model.Build())))
             .WithName("weblogic.explorer.json")
             .WithDescription("API explorer data");
+
+        group.MapApi("/openapi.json", (_, _) => ValueTask.FromResult(OpenApi(null)))
+            .WithName("weblogic.openapi")
+            .WithDescription("OpenAPI 3.1 document of every API route");
+        group.MapApi("/openapi/{version}.json", (request, _) => ValueTask.FromResult(OpenApi(request.GetRouteValue("version"))))
+            .WithName("weblogic.openapi.version")
+            .WithDescription("OpenAPI 3.1 document of one API version");
         return Task.CompletedTask;
     }
+
+    private WebResult OpenApi(string? version) =>
+        _openApi.Build(version) is { } document
+            ? WebResult.Bytes(document, "application/json")
+            : WebResult.Problem(StatusCodes.Status404NotFound, "Unknown API version");
 
     private static (string, string, string) Load() =>
         (Read("explorer.html"), Read("explorer.js"), Read("explorer.css"));

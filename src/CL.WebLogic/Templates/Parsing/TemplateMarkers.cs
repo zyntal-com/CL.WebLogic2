@@ -10,7 +10,8 @@ internal enum TemplateStopKind
     IfNotBody,
     SwitchBody,
     CaseBody,
-    DefaultBody
+    DefaultBody,
+    Block
 }
 
 /// <summary>Block markers (<c>{/if}</c>, <c>{else}</c>, <c>{case:…}</c>…) and which block owns them.</summary>
@@ -19,7 +20,7 @@ internal static class TemplateMarkers
     /// <summary>True for any block marker.</summary>
     public static bool IsMarker(string body) =>
         Eq(body, "/foreach") || Eq(body, "/if") || Eq(body, "/ifnot") || Eq(body, "/switch") ||
-        Eq(body, "/section") || Eq(body, "/case") || Eq(body, "/default") ||
+        Eq(body, "/section") || Eq(body, "/block") || Eq(body, "/case") || Eq(body, "/default") ||
         Eq(body, "else") || Eq(body, "default") || Eq(body, "empty") ||
         StartsWith(body, "elseif:") || StartsWith(body, "case:");
 
@@ -28,6 +29,7 @@ internal static class TemplateMarkers
     {
         TemplateStopKind.Foreach => Eq(body, "/foreach") || Eq(body, "empty"),
         TemplateStopKind.Section => Eq(body, "/section"),
+        TemplateStopKind.Block => Eq(body, "/block"),
         TemplateStopKind.IfBody => Eq(body, "/if") || Eq(body, "else") || StartsWith(body, "elseif:"),
         TemplateStopKind.IfNotBody => Eq(body, "/ifnot") || Eq(body, "else") || StartsWith(body, "elseif:"),
         TemplateStopKind.SwitchBody => Eq(body, "/switch") || Eq(body, "default") || StartsWith(body, "case:"),
@@ -41,6 +43,7 @@ internal static class TemplateMarkers
     {
         TemplateStopKind.Foreach => "{/foreach}",
         TemplateStopKind.Section => "{/section}",
+        TemplateStopKind.Block => "{/block}",
         TemplateStopKind.IfBody => "{/if}",
         TemplateStopKind.IfNotBody => "{/ifnot}",
         _ => "{/switch}"

@@ -9,6 +9,7 @@ public sealed class TemplateSelector
         Scope = scope;
         Key = key ?? string.Empty;
         Alias = alias;
+        Segments = Key.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     /// <summary>The scope.</summary>
@@ -16,6 +17,8 @@ public sealed class TemplateSelector
 
     /// <summary>The (dotted) path after the scope prefix.</summary>
     public string Key { get; }
+
+    internal string[] Segments { get; }
 
     /// <summary>The loop alias name when <see cref="Scope"/> is <see cref="TemplateScope.Alias"/>.</summary>
     public string? Alias { get; }

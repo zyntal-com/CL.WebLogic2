@@ -13,6 +13,25 @@ public sealed class TemplateRenderingTests
 
     public static TheoryData<string> Engines => ["closure", "interpreter"];
 
+    [Theory]
+    [InlineData("rgb(10, 20, 30)", "rgb(10, 20, 30)")]
+    [InlineData("URL(/secret)", "")]
+    [InlineData("expression(alert(1))", "")]
+    [InlineData("image-set(x)", "")]
+    [InlineData("red;display:none", "")]
+    public void CssSanitizationPreservesAllowedValues(string value, string expected) =>
+        Assert.Equal(expected, TemplateEncoder.SanitizeCssValue(value));
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task ArgumentFreePartialDoesNotInheritOuterParameters(string engine)
+    {
+        var renderer = Renderer(engine);
+        renderer.Templates.Add("partials/outer", "{param:name}[{partial:/partials/inner}]{param:name}");
+        renderer.Templates.Add("partials/inner", "{param:name}");
+        Assert.Equal("outside[]outside", await renderer.RenderSourceAsync(
+            "{partial:/partials/outer name='outside'}", null));
+    }
+
     private static TemplateTestRenderer Renderer(string engine) =>
         new(engine == "closure" ? new ClosureTemplateCompiler() : new TemplateInterpreter());
 

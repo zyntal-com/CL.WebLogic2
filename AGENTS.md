@@ -193,7 +193,8 @@ widgets/realtime, samples, hardening.
   on SQLite always and on MySQL, PostgreSQL and SQL Server in CI.
 - Every assembly is strong-named with the shared CodeLogic key (`build/StrongName.*`); releases are
   fully signed from `CL_STRONG_NAME_KEY` and verified before anything is pushed.
-- Add-on packages (`CL.WebLogic.Data`, `CL.WebLogic.ExternalLogins`) follow the same rules as the
+- Add-on packages (`CL.WebLogic.Data`, `CL.WebLogic.ExternalLogins`, `CL.WebLogic.Identity`, `CL.WebLogic.Cms`,
+  `CL.WebLogic.Cms.Data`) follow the same rules as the
   core: in-house security code, `CodeLogic*` dependencies only, same code style. They implement core
   contracts; the core never references them.
 - Development only: `build/pack-local-codelogic.ps1` packs the sibling `CodeLogic` / `CodeLogic.Libs`

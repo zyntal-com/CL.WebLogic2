@@ -19,6 +19,7 @@ internal static class SelectorSyntax
         "param" => TemplateScope.Param,
         "loop" => TemplateScope.Loop,
         "user" => TemplateScope.User,
+        "theme" => TemplateScope.Theme,
         _ => null
     };
 
@@ -66,12 +67,86 @@ internal static class SelectorSyntax
     }
 
     /// <summary>
-    /// Parses a condition: <c>auth</c>, <c>group:a,b</c> (or <c>accessgroup:a,b</c>), <c>permission:x</c>, a comparison
-    /// (<c>lhs op rhs</c>) or plain selector truthiness. Returns null for an unknown scope.
+    /// Parses a condition: terms joined by <c>or</c> and <c>and</c> (<c>and</c> binds tighter), each optionally
+    /// preceded by <c>not</c>. A term is <c>auth</c>, <c>group:a,b</c> (or <c>accessgroup:a,b</c>), <c>permission:x</c>,
+    /// a comparison (<c>lhs op rhs</c>) or plain selector truthiness. Returns null when any term has an unknown scope
+    /// or is empty (<c>a and</c>).
     /// </summary>
     public static TemplateCondition? TryParseCondition(string expression, Func<string, bool> isAlias)
     {
         var expr = (expression ?? string.Empty).Trim();
+        var words = Words(expr);
+        if (!words.Any(w => IsWord(expr, w, "and") || IsWord(expr, w, "or") || IsWord(expr, w, "not")))
+            return TryParseTerm(expr, isAlias);
+
+        var alternatives = new List<TemplateCondition>();
+        foreach (var orPart in Split(words, w => IsWord(expr, w, "or")))
+        {
+            var all = new List<TemplateCondition>();
+            foreach (var andPart in Split(orPart, w => IsWord(expr, w, "and")))
+            {
+                var negations = 0;
+                while (andPart.Count > negations && IsWord(expr, andPart[negations], "not"))
+                    negations++;
+                if (negations == andPart.Count)
+                    return null;
+                var first = andPart[negations];
+                var last = andPart[^1];
+                if (TryParseTerm(expr.Substring(first.Start, last.Start + last.Length - first.Start), isAlias) is not { } term)
+                    return null;
+                for (var n = 0; n < negations; n++)
+                    term = new NotCondition(term);
+                all.Add(term);
+            }
+            alternatives.Add(all.Count == 1 ? all[0] : new AndCondition(all));
+        }
+        return alternatives.Count == 1 ? alternatives[0] : new OrCondition(alternatives);
+    }
+
+    // Whitespace-separated words of a condition, keeping quoted literals ('a b') whole.
+    private static List<(int Start, int Length)> Words(string expr)
+    {
+        var words = new List<(int, int)>();
+        var i = 0;
+        while (i < expr.Length)
+        {
+            while (i < expr.Length && char.IsWhiteSpace(expr[i])) i++;
+            if (i >= expr.Length) break;
+            var start = i;
+            var quote = '\0';
+            while (i < expr.Length && (quote != '\0' || !char.IsWhiteSpace(expr[i])))
+            {
+                if (quote == '\0' && expr[i] is '"' or '\'')
+                    quote = expr[i];
+                else if (expr[i] == quote)
+                    quote = '\0';
+                i++;
+            }
+            words.Add((start, i - start));
+        }
+        return words;
+    }
+
+    private static bool IsWord(string expr, (int Start, int Length) word, string keyword) =>
+        word.Length == keyword.Length && string.Compare(expr, word.Start, keyword, 0, keyword.Length, StringComparison.OrdinalIgnoreCase) == 0;
+
+    private static List<List<(int Start, int Length)>> Split(List<(int Start, int Length)> words, Func<(int Start, int Length), bool> separator)
+    {
+        var parts = new List<List<(int, int)>> { new() };
+        foreach (var word in words)
+        {
+            if (separator(word))
+                parts.Add([]);
+            else
+                parts[^1].Add(word);
+        }
+        return parts;
+    }
+
+    private static TemplateCondition? TryParseTerm(string expr, Func<string, bool> isAlias)
+    {
+        if (expr.Length == 0)
+            return null;
 
         if (string.Equals(expr, "auth", StringComparison.OrdinalIgnoreCase))
             return new AuthCondition();
@@ -86,7 +161,7 @@ internal static class SelectorSyntax
         if (expr.StartsWith("permission:", StringComparison.OrdinalIgnoreCase))
             return new PermissionCondition(expr.Substring("permission:".Length).Trim());
 
-        var parts = expr.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var parts = Words(expr).Select(w => expr.Substring(w.Start, w.Length)).ToArray(); // quoted values may contain spaces
         if (parts.Length == 3 && TryParseOp(parts[1], out var op))
         {
             var left = TryParseSelector(parts[0], isAlias);

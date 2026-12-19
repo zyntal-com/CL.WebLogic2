@@ -158,6 +158,18 @@ public sealed partial class WebRealtimeHub : IDisposable
         return closed;
     }
 
+    /// <summary>Closes every connection opened with a token of grant <paramref name="grantId"/> (revocation).</summary>
+    public int CloseGrant(string grantId)
+    {
+        var closed = 0;
+        foreach (var connection in _connections.Values.Where(c => string.Equals(c.Identity.GrantId, grantId, StringComparison.Ordinal)))
+        {
+            Disconnect(connection);
+            closed++;
+        }
+        return closed;
+    }
+
     /// <summary>Closes every connection (shutdown); clients reconnect elsewhere or later.</summary>
     public void CloseAll()
     {

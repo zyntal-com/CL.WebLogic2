@@ -58,12 +58,16 @@ resumes from `Last-Event-ID`; the replay buffer only replays events the connecti
   `realtime.sessionCheckSeconds` (30) on every other node, which look the session up in the shared
   session store. Tickets carry the session too.
 - A connection opened with an API key (or a ticket minted from one) closes when the key is revoked.
+- A changed security stamp (password, e-mail, passkey or two-factor change) closes all of the user's connections
+  (`SecurityStampChangedEvent`). A connection opened with an OAuth token whose identity has a `grant_id` claim (the
+  identity provider add-on sets it) closes when that grant is revoked (`WebGrantRevokedEvent`).
 - `realtime.maxConnectionsPerClient` counts IPv6 clients per network prefix
   (`security.rateLimits.ipv6PrefixLength`, a /64 by default), like the rate limits.
-- WebSocket upgrades check `Origin` against the site and `realtime.allowedOrigins`.
+- WebSocket upgrades check `Origin` against the site's origins (`PublicBaseUrl`, `siteOrigins`) and
+  `realtime.allowedOrigins`.
 - Cross-origin clients get a short-lived ticket from `/_weblogic/realtime/ticket` (60 s by default,
-  `realtime.ticketSeconds`). A ticket can be used more than once inside that window, so keep it short
-  and do not log it.
+  `realtime.ticketSeconds`). A ticket opens one connection: fetch a new one for every connection, reconnects
+  included. Tickets are spent through `IWebOneTimeUseStore` (shared in a cluster).
 - Limits: total connections, connections per client, per-connection queue (slow consumers are dropped),
   maximum connection time.
 - `realtime.broadcastRequests` (off by default) streams request summaries to the `Internal` audience,

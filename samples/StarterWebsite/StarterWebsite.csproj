@@ -8,11 +8,15 @@
     <UsesWebLogic>true</UsesWebLogic>
     <UsesWebLogicExternalLogins>true</UsesWebLogicExternalLogins>
     <UsesSampleHosting>true</UsesSampleHosting>
+    <WebLogicCompileTheme Condition="'$(WebLogicCompileTheme)' == ''">true</WebLogicCompileTheme>
+    <WebLogicTemplateCompilerCommand>dotnet &quot;$(MSBuildThisFileDirectory)../../tools/CL.WebLogic.TemplateCompiler/bin/$(Configuration)/net11.0/CL.WebLogic.TemplateCompiler.dll&quot;</WebLogicTemplateCompilerCommand>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="CodeLogic" />
+    <ProjectReference Include="../../tools/CL.WebLogic.TemplateCompiler/CL.WebLogic.TemplateCompiler.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
+  <Import Project="../../build/CodeLogic.WebLogic.targets" Condition="'$(WebLogicFromPackage)' != 'true'" />
 
   <!-- The theme is read from the content root: the project folder under `dotnet run`, the app folder when published. -->
   <ItemGroup>

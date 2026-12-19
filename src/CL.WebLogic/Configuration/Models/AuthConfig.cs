@@ -5,9 +5,13 @@ namespace CL.WebLogic.Configuration.Models;
 /// <summary>Sign-in, account lifecycle and API authentication.</summary>
 public sealed class AuthConfig
 {
-    /// <summary>Refuse sign-in until the e-mail address is confirmed.</summary>
+    /// <summary>
+    /// Refuse password sign-in until the account's e-mail address is confirmed (on by default since 5.1:
+    /// it stops someone who registers another person's address from keeping a working password). Accounts
+    /// without an e-mail address are not affected.
+    /// </summary>
     [ConfigField(Label = "Require Confirmed E-mail", Group = "Auth", Order = 1)]
-    public bool RequireConfirmedEmail { get; set; }
+    public bool RequireConfirmedEmail { get; set; } = true;
 
     /// <summary>Minutes between checks that a signed-in user's security stamp (password, 2FA…) is unchanged.</summary>
     [ConfigField(Label = "Stamp Check (min)", Description = "How often active sessions are re-validated against the user store (0 = never).",

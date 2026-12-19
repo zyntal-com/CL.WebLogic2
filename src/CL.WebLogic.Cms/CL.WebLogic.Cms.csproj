@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Content management for WebLogic sites: entries, revisions, publishing and delivery.
+    Stores are pluggable: in memory by default, CodeLogic.WebLogic.Cms.Data for databases.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>CL.WebLogic.Cms</RootNamespace>
+    <AssemblyName>CL.WebLogic.Cms</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageId>CodeLogic.WebLogic.Cms</PackageId>
+    <Description>Content management for CodeLogic.WebLogic: entries with revisions, drafts and publishing, slug history with flattened redirects, signed preview links, theme rendering, sitemap and IndexNow, a delivery and management API, and signed webhooks.</Description>
+    <PackageTags>codelogic;web;cms;content;publishing</PackageTags>
+    <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.nuget.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\CL.WebLogic\CL.WebLogic.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CL.WebLogic.Cms.Tests" />
+    <InternalsVisibleTo Include="CL.WebLogic.Cms.Data" />
+  </ItemGroup>
+</Project>

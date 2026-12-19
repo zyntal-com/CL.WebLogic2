@@ -122,8 +122,20 @@ public sealed class ThemeConfig
         Group = "Templates", Order = 20, Collapsed = true)]
     public TemplateEngineKind TemplateEngine { get; set; } = TemplateEngineKind.Closure;
 
+    /// <summary>Application-defined identity matched against build-time compiled templates.</summary>
+    [ConfigField(Label = "Compiled Theme ID", Description = "Identifies the theme for build-time compiled templates; must match the ID used at build time.", Group = "Templates", Order = 22, Collapsed = true)]
+    public string CompiledTemplateId { get; set; } = "";
+
     /// <summary>How often a cached template's file is re-checked for changes, in seconds (0 = never).</summary>
     [ConfigField(Label = "Template Change Check (s)", Description = "Minimum seconds between checks of a cached template's file. 0 disables re-checking (production with immutable themes).",
         Min = 0, Max = 3600, Group = "Templates", Order = 21, Collapsed = true)]
     public int TemplateChangeCheckSeconds { get; set; } = 2;
+
+    /// <summary>Values for the theme's settings (declared in <c>theme.json</c>); invalid values are refused at startup and on reload.</summary>
+    [ConfigField(Label = "Theme Settings", Description = "Values for the settings the theme declares in theme.json.", Group = "Theme", Collapsed = true)]
+    public Dictionary<string, string> Settings { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Permission that lets a signed-in user preview another theme.</summary>
+    [ConfigField(Label = "Preview Permission", Group = "Theme", Collapsed = true)]
+    public string PreviewPermission { get; set; } = "weblogic.theme.preview";
 }

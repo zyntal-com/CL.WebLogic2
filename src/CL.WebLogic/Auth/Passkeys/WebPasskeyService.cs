@@ -10,7 +10,9 @@ using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Security.Audit;
+using CL.WebLogic.Security.Models;
 using CL.WebLogic.Security.Pipeline;
+using CL.WebLogic.Security.Services;
 using CodeLogic.Core.Results;
 using Microsoft.AspNetCore.DataProtection;
 
@@ -34,12 +36,14 @@ public sealed partial class WebPasskeyService
     private readonly IWebAuditLog _audit;
     private readonly IDataProtector _state;
     private readonly WebLogicConfigHolder _config;
+    private readonly IWebSiteOrigins _origins;
     private readonly IWebLogicContext _context;
     private readonly TimeProvider _time;
 
     /// <summary>Creates the service.</summary>
     public WebPasskeyService(IWebPasskeyStore store, IWebUserStore users, IWebOneTimeUseStore oneTime, WebNotificationDispatcher notifications,
-        IWebAuditLog audit, IDataProtectionProvider protection, WebLogicConfigHolder config, IWebLogicContext context, TimeProvider? time = null)
+        IWebAuditLog audit, IDataProtectionProvider protection, WebLogicConfigHolder config, IWebLogicContext context, IWebSiteOrigins origins,
+        TimeProvider? time = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _users = users ?? throw new ArgumentNullException(nameof(users));
@@ -48,6 +52,7 @@ public sealed partial class WebPasskeyService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _state = (protection ?? throw new ArgumentNullException(nameof(protection))).CreateProtector(StatePurpose);
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        _origins = origins ?? throw new ArgumentNullException(nameof(origins));
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _time = time ?? TimeProvider.System;
     }
@@ -77,7 +82,10 @@ public sealed partial class WebPasskeyService
         if (passkey is null || passkey.UserId != user.Id || !await _store.DeleteAsync(user.Id, passkey.CredentialId, cancellationToken).ConfigureAwait(false))
             return false;
         if (await _users.FindByIdAsync(user.Id, cancellationToken).ConfigureAwait(false) is { } current)
+        {
             await _users.UpdateAsync(current with { SecurityStamp = WebUser.NewStamp() }, cancellationToken).ConfigureAwait(false);
+            _context.Events.Publish(new SecurityStampChangedEvent(user.Id));
+        }
         _context.Events.Publish(new PasskeyChangedEvent(user.Id, passkey.CredentialId, Added: false));
         _notifications.Enqueue(user, WebSecurityNotificationKind.PasskeyRemoved, values: new Dictionary<string, string> { ["name"] = passkey.Name });
         _audit.Record(security, "auth.passkey", "removed", data: new Dictionary<string, string> { ["user"] = user.Id });
@@ -94,16 +102,14 @@ public sealed partial class WebPasskeyService
         return security.HttpContext.Request.Host.Host.ToLowerInvariant();
     }
 
-    /// <summary>Origins allowed to run ceremonies: configured, else PublicBaseUrl's, else this request's.</summary>
-    private IEnumerable<string> Origins(WebSecurityContext security)
-    {
-        if (Settings.Origins.Count > 0)
-            return Settings.Origins.Select(o => o.TrimEnd('/'));
-        if (Uri.TryCreate(_config.Current.PublicBaseUrl, UriKind.Absolute, out var publicUrl))
-            return [publicUrl.GetLeftPart(UriPartial.Authority)];
-        var request = security.HttpContext.Request;
-        return [request.Scheme + "://" + request.Host.Value];
-    }
+    /// <summary>
+    /// Origins allowed to run ceremonies: this site's (<see cref="IWebSiteOrigins"/>: the request's,
+    /// PublicBaseUrl's and SiteOrigins) plus <c>Auth.Passkeys.Origins</c>.
+    /// </summary>
+    internal IEnumerable<string> Origins(WebSecurityContext security) =>
+        _origins.GetOrigins(security.HttpContext)
+            .Concat(Settings.Origins.Select(WebSecuritySettings.NormalizeOrigin).Where(o => o.Length > 0))
+            .Distinct(StringComparer.Ordinal);
 
     private string RelyingPartyName() =>
         Settings.RelyingPartyName.Length > 0 ? Settings.RelyingPartyName : _config.Current.SiteName;
@@ -147,7 +153,7 @@ public sealed partial class WebPasskeyService
             return "wrong challenge";
         if (clientData.CrossOrigin)
             return "cross-origin ceremony";
-        return Origins(security).Contains(clientData.Origin, StringComparer.Ordinal) ? null : "origin " + clientData.Origin + " is not allowed";
+        return Origins(security).Contains(WebSecuritySettings.NormalizeOrigin(clientData.Origin), StringComparer.Ordinal) ? null : "origin " + clientData.Origin + " is not allowed";
     }
 
     /// <summary>Checks the RP id hash and flags; null when they are acceptable, else the reason.</summary>

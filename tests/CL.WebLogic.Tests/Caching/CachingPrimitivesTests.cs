@@ -70,4 +70,51 @@ public sealed class CachingPrimitivesTests
         Assert.False(WebLogicOutputCachePolicy.IsStorable(Http(r => r.Headers.CacheControl = "private")));
         Assert.False(WebLogicOutputCachePolicy.IsStorable(Http(r => r.Headers.CacheControl = "no-store")));
     }
+
+    [Fact]
+    public async Task A_stale_fragment_is_served_while_one_background_call_refreshes_it()
+    {
+        var time = new CL.WebLogic.Testing.Services.ManualTimeProvider();
+        using var cache = new MemoryFragmentCache(new WebLogicConfigHolder(new WebLogicConfig()), time);
+        var options = new WebFragmentCacheOptions { Duration = TimeSpan.FromMinutes(1), StaleFor = TimeSpan.FromMinutes(10), Tags = ["menu"] };
+        var calls = 0;
+        var release = new TaskCompletionSource();
+        async ValueTask<string> Factory(CancellationToken _)
+        {
+            var n = Interlocked.Increment(ref calls);
+            if (n > 1)
+                await release.Task;
+            return "v" + n;
+        }
+
+        Assert.Equal("v1", await cache.GetOrAddAsync("menu", Factory, options, CancellationToken.None));
+        time.Advance(TimeSpan.FromMinutes(2));
+
+        // Stale: every caller gets the old value at once, and only one refresh runs.
+        for (var i = 0; i < 5; i++)
+            Assert.Equal("v1", await cache.GetOrAddAsync("menu", Factory, options, CancellationToken.None));
+        Assert.Equal(2, calls);
+
+        release.SetResult();
+        for (var i = 0; i < 50 && await cache.GetOrAddAsync("menu", Factory, options, CancellationToken.None) != "v2"; i++)
+            await Task.Delay(10);
+        Assert.Equal("v2", await cache.GetOrAddAsync("menu", Factory, options, CancellationToken.None));
+
+        // Evicting the tag drops the value: the next caller waits for a fresh one instead of seeing stale content.
+        cache.EvictTags(["menu"]);
+        Assert.Equal("v3", await cache.GetOrAddAsync("menu", Factory, options, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_failed_background_refresh_keeps_the_stale_value()
+    {
+        var time = new CL.WebLogic.Testing.Services.ManualTimeProvider();
+        using var cache = new MemoryFragmentCache(new WebLogicConfigHolder(new WebLogicConfig()), time);
+        var options = new WebFragmentCacheOptions { Duration = TimeSpan.FromMinutes(1), StaleFor = TimeSpan.FromMinutes(10) };
+        Assert.Equal("ok", await cache.GetOrAddAsync("k", _ => ValueTask.FromResult("ok"), options, CancellationToken.None));
+        time.Advance(TimeSpan.FromMinutes(2));
+
+        Assert.Equal("ok", await cache.GetOrAddAsync<string>("k", _ => throw new InvalidOperationException("down"), options, CancellationToken.None));
+        Assert.Equal("ok", await cache.GetOrAddAsync<string>("k", _ => ValueTask.FromResult("new"), options, CancellationToken.None));
+    }
 }

@@ -1,0 +1,10 @@
+{if:auth}signed{elseif:model:flag}flag{else}none{/if}
+{ifnot:model:flag}off{/ifnot}
+{if:group:admin,editor}group{/if}{if:permission:posts.edit}permission{/if}
+{if:model:count gte 2}two{/if}{if:model:count eq model:other}same{/if}
+{switch:model:kind}{case:a}A{/case}{case:b}B{/case}{default}other{/default}{/switch}
+{foreach:model:rows as r}{r:name}{if:loop:last}.{else},{/if}{empty}empty{/foreach}
+{partial:/partials/compiler-inner name=model:title fixed="literal"}
+{widget:example value="{model:title}"}{form:example value="{model:title}"}{widgetarea:sidebar}
+{asset:css/site.css}{t:hello}{csrf}{csrf_token}{csrf_meta}{verbatim}{ignored:content}{/verbatim}
+<p>Literal "quotes", backslash \ and Unicode æ 漢字 🐈</p>

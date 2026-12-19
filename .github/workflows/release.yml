@@ -81,7 +81,10 @@ jobs:
           v='${{ steps.version.outputs.version }}'
           mkdir -p artifacts
           for proj in src/CL.WebLogic/CL.WebLogic.csproj src/CL.WebLogic.Testing/CL.WebLogic.Testing.csproj \
-                      src/CL.WebLogic.Data/CL.WebLogic.Data.csproj src/CL.WebLogic.ExternalLogins/CL.WebLogic.ExternalLogins.csproj; do
+                      src/CL.WebLogic.Data/CL.WebLogic.Data.csproj src/CL.WebLogic.ExternalLogins/CL.WebLogic.ExternalLogins.csproj \
+                      src/CL.WebLogic.Identity/CL.WebLogic.Identity.csproj \
+                      src/CL.WebLogic.Cms/CL.WebLogic.Cms.csproj src/CL.WebLogic.Cms.Data/CL.WebLogic.Cms.Data.csproj \
+                      tools/CL.WebLogic.TemplateCompiler/CL.WebLogic.TemplateCompiler.csproj; do
             dotnet pack "$proj" --configuration Release --output artifacts \
               -p:ContinuousIntegrationBuild=true \
               -p:PackageVersion="$v" -p:Version="$v" -p:InformationalVersion="$v" \
@@ -161,9 +164,13 @@ jobs:
             fi
             # The core package must carry the embedded client runtime.
             if [ "${name#CodeLogic.WebLogic.[0-9]}" != "$name" ]; then
-              if ! unzip -p "$pkg" 'lib/net11.0/CL.WebLogic.dll' | grep -aq 'CL.WebLogic.Client.weblogic.esm.js'; then
+              # Through a file: grep -q stops at the first match, which kills a piped unzip and fails under pipefail.
+              dll=$(mktemp)
+              unzip -p "$pkg" 'lib/net11.0/CL.WebLogic.dll' > "$dll"
+              if ! grep -aq 'CL.WebLogic.Client.weblogic.esm.js' "$dll"; then
                 echo "::error::$name: the client runtime is not embedded in CL.WebLogic.dll"; fail=1
               fi
+              rm -f "$dll"
             fi
           done
           if [ "$fail" -ne 0 ]; then

@@ -107,4 +107,21 @@ public sealed class WebHtmlSanitizerTests
     [InlineData("<td colspan=\"2\" rowspan=\"x\">c</td>", "<td colspan=\"2\">c</td>")]
     [InlineData("<a href=\"/local\" target=\"_top\">x</a>", "<a href=\"/local\" rel=\"nofollow ugc noopener noreferrer\">x</a>")]
     public void AttributeValues_AreValidated(string input, string expected) => Assert.Equal(expected, Clean(input));
+
+    [Fact]
+    public void Classes_are_dropped_unless_they_have_an_allowed_prefix()
+    {
+        // A CSS framework class could turn user HTML into a full-page overlay or a stretched link.
+        Assert.Equal("<div>x</div>", Clean("<div class=\"position-fixed top-0 start-0 w-100 h-100\">x</div>"));
+        Assert.Equal("<a rel=\"nofollow ugc noopener noreferrer\">x</a>", Clean("<a class=\"stretched-link\">x</a>"));
+        Assert.Equal("<code class=\"language-cs\">x</code>", Clean("<code class=\"language-cs evil language-\">x</code>"));
+        Assert.Equal("<code>x</code>", Clean("<code class=\"language-c&quot;s\">x</code>"));
+
+        var prefixed = new WebHtmlSanitizer(new CL.WebLogic.Content.Models.WebHtmlSanitizerOptions { AllowedClassPrefixes = new HashSet<string> { "ugc-" } });
+        Assert.Equal("<p class=\"ugc-note\">x</p>", prefixed.Sanitize("<p class=\"ugc-note btn\">x</p>").Html);
+
+        var everything = new CL.WebLogic.Content.Models.WebHtmlSanitizerOptions();
+        everything.GlobalAttributes.Add("class");
+        Assert.Equal("<p class=\"btn\">x</p>", new WebHtmlSanitizer(everything).Sanitize("<p class=\"btn\">x</p>").Html);
+    }
 }

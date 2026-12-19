@@ -85,6 +85,7 @@ public sealed class RealtimeTests
         Assert.Equal("for-u1", (await stream.NextAsync())!.Value.Data.GetProperty("type").GetString());
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await cookieless.GetAsync(Sse + "?ticket=forged")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await cookieless.GetAsync(Sse + "?ticket=" + Uri.EscapeDataString(ticket))).StatusCode); // spent
         Assert.Equal(HttpStatusCode.Unauthorized, (await host.CreateClient().PostAsync("/_weblogic/realtime/ticket", null)).StatusCode);
     }
 
@@ -97,6 +98,21 @@ public sealed class RealtimeTests
         await using var bystander = await SseStream.OpenAsync(host.CreateClient(), Sse);
 
         await host.Context.Events.PublishAsync(new UserSignedOutEvent("u1", false));
+
+        Assert.Null(await stream.NextAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(1, Hub(host).ConnectionCount);
+    }
+
+    [Fact]
+    public async Task Regression_A_security_stamp_change_closes_the_users_connections()
+    {
+        // Known limit closed in 5.1: a password, e-mail, passkey or two-factor change ends open connections too.
+        await using var host = await SecurityTestSite.StartAsync();
+        await host.Client.GetAsync("/signin?user=u1");
+        await using var stream = await SseStream.OpenAsync(host.Client, Sse);
+        await using var bystander = await SseStream.OpenAsync(host.CreateClient(), Sse);
+
+        await host.Context.Events.PublishAsync(new SecurityStampChangedEvent("u1"));
 
         Assert.Null(await stream.NextAsync(TimeSpan.FromSeconds(3)));
         Assert.Equal(1, Hub(host).ConnectionCount);

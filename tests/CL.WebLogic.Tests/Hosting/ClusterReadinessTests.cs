@@ -3,6 +3,7 @@ using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Security.RateLimiting;
+using CL.WebLogic.Security.Services;
 using CL.WebLogic.Security.Sessions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,6 +52,22 @@ public sealed class ClusterReadinessTests
         var report = Check().Evaluate();
         Assert.True(report.IsReady, string.Join("; ", report.Errors));
         Assert.Empty(report.Warnings);
+    }
+
+    private interface IAddOnStore;
+
+    private sealed class LocalAddOnStore : IAddOnStore, IWebNodeLocalStore;
+
+    [Fact]
+    public void Add_ons_can_declare_contracts_that_must_be_shared()
+    {
+        var report = Check(s =>
+        {
+            s.AddSingleton<IAddOnStore, LocalAddOnStore>();
+            s.AddSingleton(new CL.WebLogic.Hosting.Models.WebClusterContract(typeof(IAddOnStore), "tokens would work twice"));
+        }).Evaluate();
+        Assert.False(report.IsReady);
+        Assert.Contains(report.Errors, e => e.StartsWith("IAddOnStore → LocalAddOnStore: tokens would work twice", StringComparison.Ordinal));
     }
 
     [Fact]

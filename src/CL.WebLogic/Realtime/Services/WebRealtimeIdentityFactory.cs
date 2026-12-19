@@ -32,6 +32,7 @@ public sealed class WebRealtimeIdentityFactory
             UserId = identity.UserId,
             SessionId = SessionIdHash(security),
             ApiKeyId = identity.Scheme == WebAuthenticationSchemes.ApiKey && identity.Claims.TryGetValue(WebIdentityClaims.KeyId, out var keyId) ? keyId : null,
+            GrantId = identity.Claims.TryGetValue(WebIdentityClaims.GrantId, out var grantId) ? grantId : null,
             TenantId = identity.TenantId ?? security.TenantId,
             Groups = identity.Groups,
             Permissions = permissions,

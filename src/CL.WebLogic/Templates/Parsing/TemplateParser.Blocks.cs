@@ -12,7 +12,7 @@ public sealed partial class TemplateParser
     private static readonly HashSet<string> ReservedAliases = new(StringComparer.OrdinalIgnoreCase)
     {
         "section", "rendersection", "foreach", "if", "ifnot", "elseif", "switch", "case", "widgetarea", "form", "widget",
-        "partial", "asset", "t", "raw", "model", "page", "query", "route", "item", "param", "loop", "user"
+        "partial", "asset", "t", "raw", "model", "page", "query", "route", "item", "param", "loop", "user", "block", "extends", "theme"
     };
 
     private ForeachNode ParseForeach(string rest, int start)
@@ -30,6 +30,7 @@ public sealed partial class TemplateParser
 
         var selector = SelectorSyntax.TryParseSelector(source, IsAlias) ?? throw Error($"Unknown scope in {{foreach:{rest}}}.", start);
         if (alias is not null) _aliases.Add(alias);
+        _nesting++;
         try
         {
             var body = ParseNodes(TemplateStopKind.Foreach, out var term);
@@ -40,15 +41,42 @@ public sealed partial class TemplateParser
         }
         finally
         {
+            _nesting--;
             if (alias is not null) _aliases.RemoveAt(_aliases.Count - 1);
         }
     }
 
     private void ParseSection(string name)
     {
+        _nesting++;
         var body = ParseNodes(TemplateStopKind.Section, out _);
+        _nesting--;
         _sections.Add(new SectionDefinition(name, body));
     }
+
+    // Blocks sit at the top level or inside other blocks, in element text, and end in element text: a replacing
+    // block is parsed in that context, so the parent's context must match.
+    private BlockNode ParseBlock(string name, int start)
+    {
+        if (name.Length == 0 || !char.IsAsciiLetter(name[0]) || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
+            throw Error($"Block name '{name}' must start with a letter and use only letters, digits, '-', '_' and '.'.", start);
+        if (_nesting > 0)
+            throw Error($"{{block:{name}}} must be at the top level or inside another {{block}}, not inside foreach, if, switch or section.", start);
+        if (!_blockNames.Add(name))
+            throw Error($"Block '{name}' is defined twice.", start);
+
+        _blockDepth++;
+        var body = ParseNodes(TemplateStopKind.Block, out _);
+        _blockDepth--;
+        if (TemplateContextRules.ValidateMarkupDirective(_html.Current, "/block") is { } error)
+            throw Error($"Block '{name}' must end in element text: {error}", start);
+        return new BlockNode(name, body);
+    }
+
+    private ParentNode ParentInBlock(int start) =>
+        _extends is not null && _blockDepth > 0
+            ? ParentNode.Instance
+            : throw Error("{parent} only works inside a {block} of a template that {extends} another.", start);
 
     private IfNode ParseIf(string rest, bool negate, int start)
     {
@@ -56,6 +84,19 @@ public sealed partial class TemplateParser
         if (negate) condition = new NotCondition(condition);
 
         var stop = negate ? TemplateStopKind.IfNotBody : TemplateStopKind.IfBody;
+        _nesting++;
+        try
+        {
+            return ParseIfBranches(condition, stop, start);
+        }
+        finally
+        {
+            _nesting--;
+        }
+    }
+
+    private IfNode ParseIfBranches(TemplateCondition condition, TemplateStopKind stop, int start)
+    {
         var branches = new List<ConditionalBranch> { new(condition, ParseNodes(stop, out var term)) };
         IReadOnlyList<TemplateNode>? elseBody = null;
 
@@ -74,6 +115,19 @@ public sealed partial class TemplateParser
     private SwitchNode ParseSwitch(string rest, int start)
     {
         var subject = SelectorSyntax.TryParseSelector(rest.Trim(), IsAlias) ?? throw Error($"Unknown scope in {{switch:{rest}}}.", start);
+        _nesting++;
+        try
+        {
+            return ParseSwitchBody(subject, start);
+        }
+        finally
+        {
+            _nesting--;
+        }
+    }
+
+    private SwitchNode ParseSwitchBody(TemplateSelector subject, int start)
+    {
         var cases = new List<SwitchCase>();
         IReadOnlyList<TemplateNode>? defaultBody = null;
 

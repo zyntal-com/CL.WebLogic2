@@ -28,7 +28,8 @@ public sealed class ClosureTemplateCompiler : ITemplateCompiler
         var steps = new List<TemplateBlock>(nodes.Count);
         var pending = new System.Text.StringBuilder();
 
-        foreach (var node in nodes)
+        // Blocks render their content where they stand, so their nodes join this sequence (and its literals merge).
+        foreach (var node in TemplateInheritance.Inline(nodes))
         {
             if (node is LiteralNode or VerbatimNode)
             {

@@ -50,6 +50,9 @@ public sealed class WebSecurityContext
     /// <summary>True when an exempt IP rule matched: country rules and the reputation check are skipped.</summary>
     public bool IpExempt { get; internal set; }
 
+    /// <summary>The crawler the request's User-Agent (or signature) names, and whether it was verified; null for other visitors.</summary>
+    public Bots.Models.WebBotIdentity? Bot { get; internal set; }
+
     /// <summary>True once a CSRF token was handed out (the response must not be cached).</summary>
     public bool CsrfTokenIssued { get; internal set; }
 

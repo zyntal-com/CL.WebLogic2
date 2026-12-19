@@ -2,6 +2,7 @@ using CL.WebLogic.Auth.External;
 using CL.WebLogic.ExternalLogins.OAuth;
 using CL.WebLogic.ExternalLogins.Steam;
 using CL.WebLogic.Hosting.Services;
+using CL.WebLogic.Security.Jose;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -54,9 +55,12 @@ public static class WebLogicExternalLoginsBuilderExtensions
 
     private static void AddShared(IServiceCollection services)
     {
-        if (!services.Any(d => d.ServiceType == typeof(WebOidcMetadata)))
+        if (!services.Any(d => d.ServiceType == typeof(ExternalLoginsMarker)))
+        {
+            services.AddSingleton<ExternalLoginsMarker>();
             services.AddHttpClient(WebExternalLoginHttp.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
-        services.TryAddSingleton<WebOidcMetadata>();
+        }
+        services.AddWebOidcMetadata();
     }
 
     private static void Reserve(IServiceCollection services, string name)
@@ -67,4 +71,6 @@ public static class WebLogicExternalLoginsBuilderExtensions
     }
 
     private sealed record ProviderName(string Name);
+
+    private sealed class ExternalLoginsMarker;
 }
