@@ -8,6 +8,9 @@
   nonced styles, so the browser's XML viewer could not style its tree. `application/xml`, `text/xml` and other `+xml`
   types (RSS, Atom; not XHTML or SVG) now get `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors …; sandbox`:
   the viewer works and no script can run in them. Crawlers never cared; this only changes what a browser shows.
+- **IndexNow could split one `Submit` call across two posts** when `IndexNowDelaySeconds` is 0: the sender read the
+  queue while the call was still writing it, posted the first URL, then posted it again with the rest. A call is now
+  always posted whole.
 
 ## 5.1.26 (2026-12-19)
 
