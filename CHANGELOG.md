@@ -67,7 +67,8 @@ pin `5.0.*` until you have. Startup names the replacement of every removed setti
   `security.headers.trustedTypes` (`enforce`, `report-only`, `off`) and `trustedTypesPolicies` for app scripts.
 - **Realtime tickets are single-use** (spent through `IWebOneTimeUseStore`).
 - **The HTML sanitizer drops `class`** except names with an allowed prefix (`AllowedClassPrefixes`, default
-  `language-`).
+  `language-`) or listed by name (`AllowedClasses`, empty by default; a prefix only matches longer names, so exact
+  names such as `small` or `bi` could not be kept before 5.1.26).
 - **`auth.requireConfirmedEmail` defaults to `true`** (accounts without an e-mail address are not affected).
 - **JOSE code moved to the core** (`CL.WebLogic.Security.Jose`): `WebJwt`, `WebJsonWebKey`, `WebJwtValidator`,
   `WebOidcMetadata`. ID token validation refuses `at+jwt` tokens; discovery uses the `weblogic-oidc` HTTP client.

@@ -28,7 +28,7 @@ public sealed class WebHtmlSanitizerOptions
     /// <summary>
     /// Attributes allowed on every kept element. <c>class</c> is not among them by default: with a CSS
     /// framework, user HTML could lay a full-page overlay or a stretched link over the page. Adding
-    /// <c>class</c> here keeps every class; <see cref="AllowedClassPrefixes"/> keeps only some.
+    /// <c>class</c> here keeps every class; <see cref="AllowedClasses"/> and <see cref="AllowedClassPrefixes"/> keep only some.
     /// </summary>
     public ISet<string> GlobalAttributes { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -41,6 +41,13 @@ public sealed class WebHtmlSanitizerOptions
     /// for code blocks; give your editor's classes a prefix of their own (<c>ugc-</c>).
     /// </summary>
     public ISet<string> AllowedClassPrefixes { get; init; } = new HashSet<string>(StringComparer.Ordinal) { "language-" };
+
+    /// <summary>
+    /// Exact class names kept when <c>class</c> is not a global attribute, next to <see cref="AllowedClassPrefixes"/>:
+    /// for the few framework or icon classes an editor writes as they are (<c>small</c>, <c>bi</c>) without allowing
+    /// every class that starts the same way. Matched case-sensitively, like CSS class selectors.
+    /// </summary>
+    public ISet<string> AllowedClasses { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>Additional attributes per element.</summary>
     public IDictionary<string, ISet<string>> ElementAttributes { get; init; } = new Dictionary<string, ISet<string>>(StringComparer.OrdinalIgnoreCase)

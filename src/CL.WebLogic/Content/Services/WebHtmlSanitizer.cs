@@ -126,14 +126,15 @@ public sealed class WebHtmlSanitizer : IWebHtmlSanitizer
         output.Append('>');
     }
 
-    /// <summary>The class names of <paramref name="value"/> that start with an allowed prefix, space-separated.</summary>
+    /// <summary>The class names of <paramref name="value"/> that are allowed by name or start with an allowed prefix, space-separated.</summary>
     private string AllowedClasses(string value)
     {
-        if (_options.AllowedClassPrefixes.Count == 0 || value.Length > 512)
+        if ((_options.AllowedClassPrefixes.Count == 0 && _options.AllowedClasses.Count == 0) || value.Length > 512)
             return string.Empty;
         return string.Join(' ', value.Split((char[])[' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries)
             .Where(c => c.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
-                && _options.AllowedClassPrefixes.Any(p => c.Length > p.Length && c.StartsWith(p, StringComparison.Ordinal)))
+                && (_options.AllowedClasses.Contains(c)
+                    || _options.AllowedClassPrefixes.Any(p => c.Length > p.Length && c.StartsWith(p, StringComparison.Ordinal))))
             .Distinct(StringComparer.Ordinal));
     }
 
