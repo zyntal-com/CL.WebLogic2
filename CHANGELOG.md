@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.1.28 (2026-12-19)
+
+### Fixed
+
+- **Concurrent writes of different new keys could deadlock on MySQL** (one-time-use keys, rate-limit buckets, sessions and
+  the other upsert-backed stores): CodeLogic.Data 5.0.146 inserts first and treats a duplicate key as "already there",
+  instead of a `SELECT … FOR UPDATE` that gap-locked the range where a new key would go. A burst of sign-ins or new
+  sessions no longer risks an occasional 503 after the deadlock retries ran out.
+
+### Changed
+
+- CodeLogic.Data 5.0.146 (from 5.0.145).
+
 ## 5.1.27 (2026-12-19)
 
 ### Fixed
