@@ -76,6 +76,19 @@ public sealed class ResponseHeadersConfig
     [ConfigField(Label = "Allow Inline Style Attributes", Group = "Headers", Order = 109, Collapsed = true)]
     public bool AllowInlineStyleAttributes { get; set; }
 
+    /// <summary>
+    /// Trusted Types for DOM XSS sinks (<c>innerHTML</c>, <c>DOMParser</c>…): <c>enforce</c> (default) adds
+    /// <c>require-trusted-types-for 'script'</c> to the policy, <c>report-only</c> sends it in a separate
+    /// <c>Content-Security-Policy-Report-Only</c> header, <c>off</c> leaves it out. The WebLogic client uses the
+    /// <c>weblogic</c> policy; list your own scripts' policies in <see cref="TrustedTypesPolicies"/>.
+    /// </summary>
+    [ConfigField(Label = "Trusted Types", Description = "enforce, report-only or off.", Group = "Headers", Order = 121, Collapsed = true)]
+    public string TrustedTypes { get; set; } = "enforce";
+
+    /// <summary>Names of the app's own Trusted Types policies (letters, digits, '-' and '_').</summary>
+    [ConfigField(Label = "Trusted Types Policies", Group = "Headers", Order = 122, Collapsed = true)]
+    public List<string> TrustedTypesPolicies { get; set; } = [];
+
     /// <summary>Origins allowed to frame the site (<c>frame-ancestors</c>); empty = none.</summary>
     [ConfigField(Label = "Frame Ancestors", Group = "Headers", Order = 110, Collapsed = true)]
     public List<string> FrameAncestors { get; set; } = [];

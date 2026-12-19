@@ -43,6 +43,7 @@ public sealed class WebSecurityMiddleware
         var security = new WebSecurityContext(httpContext, _settings.Current);
         httpContext.Features.Set(security);
         _hardener.Register(security);
+        (httpContext.RequestServices.GetService(typeof(Performance.Services.WebPerformanceHeaders)) as Performance.Services.WebPerformanceHeaders)?.Register(httpContext);
 
         var cancellationToken = httpContext.RequestAborted;
         using (var activity = _metrics?.StartSecurityPhase(WebSecurityPhase.PreRouting))

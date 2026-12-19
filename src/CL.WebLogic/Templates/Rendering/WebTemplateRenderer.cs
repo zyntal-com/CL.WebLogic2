@@ -107,6 +107,21 @@ public sealed class WebTemplateRenderer : IWebTemplateRenderer
     {
         var current = template;
         var pageLayout = template.LayoutPath ?? (string.IsNullOrWhiteSpace(defaultLayout) ? null : "/" + defaultLayout.TrimStart('/'));
+        if (pageLayout is null)
+        {
+            TemplateOps.Enter(context, template.Path);
+            try
+            {
+                context.TemplatePath = template.Path;
+                context.DocumentTemplatePath = template.Path;
+                await template.Body(context).ConfigureAwait(false);
+            }
+            finally
+            {
+                TemplateOps.Leave(context, template.Path);
+            }
+            return;
+        }
         var sections = new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase);
         var bodies = new List<StringBuilder>();
         var visited = new List<string>();

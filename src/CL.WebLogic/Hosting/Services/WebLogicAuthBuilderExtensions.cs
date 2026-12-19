@@ -1,3 +1,4 @@
+using CL.WebLogic.Auth.Accounts;
 using CL.WebLogic.Auth.ApiKeys;
 using CL.WebLogic.Auth.External;
 using CL.WebLogic.Auth.Handlers;
@@ -10,6 +11,7 @@ using CL.WebLogic.Auth.Passkeys;
 using CL.WebLogic.Auth.TwoFactor;
 using CL.WebLogic.Auth.Users;
 using CL.WebLogic.Security.Identity;
+using CL.WebLogic.Security.Jose;
 using CL.WebLogic.Security.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -63,6 +65,10 @@ public static class WebLogicAuthBuilderExtensions
     public static WebLogicBuilder UseCredentialValidator<TValidator>(this WebLogicBuilder builder) where TValidator : class, IWebCredentialValidator =>
         Replace<IWebCredentialValidator, TValidator>(builder);
 
+    /// <summary>Chooses per tenant the address that account e-mails link to (see <see cref="IWebAccountLinkBase"/>).</summary>
+    public static WebLogicBuilder UseAccountLinkBase<TBase>(this WebLogicBuilder builder) where TBase : class, IWebAccountLinkBase =>
+        Replace<IWebAccountLinkBase, TBase>(builder);
+
     /// <summary>Uses another TOTP implementation.</summary>
     public static WebLogicBuilder UseTotpProvider<TProvider>(this WebLogicBuilder builder) where TProvider : class, IWebTotpProvider =>
         Replace<IWebTotpProvider, TProvider>(builder);
@@ -110,6 +116,22 @@ public static class WebLogicAuthBuilderExtensions
         builder.Services.Replace(ServiceDescriptor.Singleton<IWebBearerTokenValidator, TValidator>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebAuthenticationHandler, BearerTokenAuthenticationHandler>());
         return builder;
+    }
+
+    /// <summary>
+    /// Accepts JWT access tokens (<c>Authorization: Bearer</c>) from an OpenID Connect issuer, checked
+    /// with WebLogic's own JOSE code: signature against the issuer's JWKS, <c>typ</c> (RFC 9068
+    /// <c>at+jwt</c> by default), <c>iss</c>, <c>aud</c> and lifetime. Replaces any other
+    /// <see cref="IWebBearerTokenValidator"/>.
+    /// </summary>
+    public static WebLogicBuilder AddJwtBearer(this WebLogicBuilder builder, WebJwtBearerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        builder.Services.AddWebOidcMetadata();
+        builder.Services.Replace(ServiceDescriptor.Singleton(options));
+        return builder.AddBearerTokens<JwtBearerTokenValidator>();
     }
 
     /// <summary>

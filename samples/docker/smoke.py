@@ -3,7 +3,7 @@
 End-to-end smoke test for the WebLogic sample sites (Python standard library only).
 
   python smoke.py starter  http://localhost:5080 --mailpit http://localhost:8025 --admin-password ...
-  python smoke.py miniblog http://localhost:5081 --admin-password ...
+  python smoke.py miniblog http://localhost:5081 --admin-password ...   (also: CMS, sitemap, llms.txt, OpenID Connect)
 
 It drives the sites the way a browser does: real forms (CSRF field, honeypot, signed timestamp),
 cookies, redirects, e-mailed links (through Mailpit), TOTP codes, API keys, server-sent events.
@@ -295,7 +295,7 @@ def miniblog(args):
         check("post page renders markdown", post.status == 200 and "<article" in post.text, post.status)
     feed = c.get("/feed.xml")
     check("RSS feed", feed.status == 200 and "<rss" in feed.text and "xml" in feed.headers.get("Content-Type", ""), feed.status)
-    check("sitemap", "<urlset" in c.get("/sitemap.xml").text)
+    seo(c, posts)
     check("tag page", c.get("/tags/weblogic").status == 200)
     check("admin requires sign-in", c.get("/admin").status == 302)
 
@@ -312,6 +312,166 @@ def miniblog(args):
         if check("new post has a slug", slug is not None):
             body = Client(args.base).get(slug.group(1)).text
             check("markdown rendered and script removed", "<strong>smoke</strong>" in body and "<script>alert(1)</script>" not in body)
+        cms(c, args)
+        oidc(args)
+
+
+def sitemap_urls(client):
+    """Every <loc> in /sitemap.xml, following a sitemap index into its files."""
+    first = client.get("/sitemap.xml")
+    if "<sitemapindex" not in first.text:
+        return first, re.findall(r"<loc>([^<]+)</loc>", first.text)
+    urls = []
+    for child in re.findall(r"<loc>([^<]+)</loc>", first.text):
+        urls += re.findall(r"<loc>([^<]+)</loc>", client.get(urllib.parse.urlparse(child).path).text)
+    return first, urls
+
+
+def seo(c, posts):
+    print("[miniblog] sitemap, robots, llms.txt")
+    first, urls = sitemap_urls(c)
+    check("sitemap answers", first.status == 200 and "xml" in first.headers.get("Content-Type", ""), first.status)
+    check("sitemap is an index once there are more URLs than fit one file", "<sitemapindex" in first.text or len(urls) <= 3, len(urls))
+    check("sitemap lists the posts", all(any(u.endswith(p) for u in urls) for p in posts[:3]), urls[:10])
+    check("sitemap leaves out sign-in pages", not any(u.endswith("/login") for u in urls))
+    gz = c.get("/sitemap.xml", {"Accept-Encoding": "gzip"})
+    check("sitemap is gzipped on request", gz.headers.get("Content-Encoding") == "gzip", gz.headers.get("Content-Encoding"))
+    robots = c.get("/robots.txt").text
+    check("robots.txt names the sitemap", "Sitemap: " in robots and "/sitemap.xml" in robots, robots[:200])
+    llms = c.get("/llms.txt")
+    check("llms.txt lists the content", llms.status == 200 and llms.text.startswith("# ") and "/posts/" in llms.text, llms.text[:200])
+    if posts:
+        md = c.get(posts[0] + ".md")
+        check("posts have a Markdown copy", md.status == 200 and "markdown" in md.headers.get("Content-Type", ""), md.status)
+
+
+def cms(c, args):
+    print("[miniblog] CMS")
+    api = "/api/cms/v1"
+    headers = {"X-CSRF-Token": c.csrf()}
+    title = "Smoke page " + secrets.token_hex(3)
+    slug = "smoke-" + secrets.token_hex(3)
+    r = c.post_json(api + "/entries", {"type": "page", "slug": slug, "title": title, "summary": "From the smoke test",
+                                        "body": "<p>Hello <b>CMS</b><script>alert(1)</script></p>"}, headers)
+    if not check("page is created as a draft", r.status == 201, f"{r.status} {r.text[:300]}"):
+        return
+    entry = r.json()
+    anon = Client(args.base)
+    check("drafts are not public", anon.get("/pages/" + slug).status == 404)
+
+    link = c.post_json(f"{api}/entries/{entry['id']}/preview", {}, headers)
+    if check("preview link", link.status == 200, f"{link.status} {link.text[:200]}"):
+        preview = anon.get(link.json()["url"])
+        check("preview shows the draft to anyone with the link", preview.status == 200 and title in preview.text, preview.status)
+        check("preview is never cached", "no-store" in preview.headers.get("Cache-Control", ""), preview.headers.get("Cache-Control"))
+        check("preview is not indexed", "noindex" in preview.headers.get("X-Robots-Tag", ""), preview.headers.get("X-Robots-Tag"))
+        check("preview sends no referrer", preview.headers.get("Referrer-Policy") == "no-referrer", preview.headers.get("Referrer-Policy"))
+        check("a changed preview token is refused", anon.get(link.json()["url"] + "x").status == 404)
+
+    r = c.post_json(f"{api}/entries/{entry['id']}/publish", {"version": entry["version"]}, headers)
+    if not check("page is published", r.status == 200, f"{r.status} {r.text[:300]}"):
+        return
+    entry = r.json()
+    stale = c.post_json(f"{api}/entries/{entry['id']}/unpublish", {"version": entry["version"] - 1}, headers)
+    check("a stale version is a conflict", stale.status == 409, stale.status)
+    page = anon.get("/pages/" + slug)
+    check("published page renders in the theme", page.status == 200 and title in page.text and "<b>CMS</b>" in page.text, page.status)
+    check("script was removed on save", "<script>alert(1)</script>" not in page.text)
+    check("page is listed", title in anon.get("/pages").text)
+    check("page is in the sitemap", any(u.endswith("/pages/" + slug) for u in sitemap_urls(anon)[1]))
+    check("page is in llms.txt", "/pages/" + slug in anon.get("/llms.txt").text)
+    check("page has a Markdown copy", anon.get("/pages/" + slug + ".md").status == 200)
+
+    renamed = slug + "-new"
+    r = c.post_json(f"{api}/entries/{entry['id']}/slug", {"slug": renamed, "version": entry["version"]}, headers)
+    if check("slug is changed", r.status == 200, f"{r.status} {r.text[:200]}"):
+        old = anon.get("/pages/" + slug)
+        check("old slug redirects permanently", old.status == 301 and old.location.endswith("/pages/" + renamed), f"{old.status} {old.location}")
+        entry = r.json()
+        anon.get("/pages/" + renamed)  # now in the output cache
+        saved = c.post_json(f"{api}/entries/{entry['id']}", {"title": title + " v2", "body": "<p>v2</p>", "version": entry["version"]}, headers, method="PUT")
+        if check("a new revision is saved", saved.status == 200, f"{saved.status} {saved.text[:200]}"):
+            check("drafts leave the live page alone", title + " v2" not in anon.get("/pages/" + renamed).text)
+            published = c.post_json(f"{api}/entries/{entry['id']}/publish", {"version": saved.json()["version"]}, headers)
+            check("publishing replaces the cached page at once", published.status == 200 and title + " v2" in anon.get("/pages/" + renamed).text, published.status)
+    check("anonymous visitors cannot use the management API", anon.get(api + "/entries").status in (401, 403))
+    return entry
+
+
+def oidc(args):
+    print("[miniblog] OpenID Connect provider")
+    if not args.oidc_secret:
+        print("  skip (no --oidc-secret)")
+        return
+    c = Client(args.base)
+    discovery = c.get("/.well-known/openid-configuration")
+    if not check("discovery document", discovery.status == 200, discovery.status):
+        return
+    meta = discovery.json()
+    check("issuer is the public URL", meta["issuer"] == args.base.rstrip("/"), meta["issuer"])
+    check("PKCE S256 only", meta.get("code_challenge_methods_supported") == ["S256"], meta.get("code_challenge_methods_supported"))
+    jwks = c.get(urllib.parse.urlparse(meta["jwks_uri"]).path).json()
+    check("JWKS has an ES256 key", any(k.get("alg") == "ES256" for k in jwks["keys"]), jwks)
+
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    state, nonce = secrets.token_urlsafe(12), secrets.token_urlsafe(12)
+    query = urllib.parse.urlencode({"client_id": "demo-app", "response_type": "code", "redirect_uri": args.oidc_redirect,
+                                    "scope": "openid profile email offline_access cms:write", "state": state, "nonce": nonce,
+                                    "code_challenge": challenge, "code_challenge_method": "S256"})
+    authorize_path = urllib.parse.urlparse(meta["authorization_endpoint"]).path
+    r = c.get(authorize_path + "?" + query)
+    check("authorize sends visitors to sign in", r.status == 302 and "/login" in r.location, f"{r.status} {r.location}")
+    login_page = urllib.parse.urlparse(r.location)
+    r = c.submit(login_page.path + "?" + login_page.query, "login", {"Login": "admin", "Password": args.admin_password})
+    check("signs in at the provider", r.status == 303, f"{r.status} {r.text[:200]}")
+    r = c.get(r.location)
+    if r.status == 200:  # the first time: the consent page (remembered afterwards)
+        consent = re.search(r'<form method="post" action="([^"]+)">(.*?)</form>', r.text, re.S)
+        if not check("asks for consent", consent is not None and "Edit the site" in r.text, r.text[:300]):
+            return
+        fields = {html.unescape(n): html.unescape(v) for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', consent.group(2))}
+        r = c.post(html.unescape(consent.group(1)), {**fields, "decision": "allow"})
+    callback = urllib.parse.urlparse(r.location)
+    params = dict(urllib.parse.parse_qsl(callback.query))
+    check("redirects back with a code", r.status in (302, 303) and r.location.startswith(args.oidc_redirect) and "code" in params, f"{r.status} {r.location}")
+    check("state and iss come back", params.get("state") == state and params.get("iss") == meta["issuer"], params)
+    if "code" not in params:
+        return
+
+    basic = "Basic " + base64.b64encode(f"demo-app:{args.oidc_secret}".encode()).decode()
+    token_path = urllib.parse.urlparse(meta["token_endpoint"]).path
+    app = Client(args.base)
+    r = app.post(token_path, {"grant_type": "authorization_code", "code": params["code"], "redirect_uri": args.oidc_redirect,
+                              "code_verifier": verifier}, {"Authorization": basic})
+    if not check("code is exchanged for tokens", r.status == 200, f"{r.status} {r.text[:300]}"):
+        return
+    tokens = r.json()
+    check("tokens: access, id and refresh", all(k in tokens for k in ("access_token", "id_token", "refresh_token")), list(tokens))
+    claims = json.loads(base64.urlsafe_b64decode(tokens["id_token"].split(".")[1] + "=="))
+    check("ID token carries the nonce", claims.get("nonce") == nonce and claims.get("aud") == "demo-app", claims)
+    bearer = {"Authorization": "Bearer " + tokens["access_token"]}
+    userinfo = urllib.parse.urlparse(meta["userinfo_endpoint"]).path
+    info = app.get(userinfo, bearer)
+    check("userinfo", info.status == 200 and info.json().get("sub") == claims.get("sub"), info.status)
+    title = "Written by the app " + secrets.token_hex(3)
+    created = app.post_json("/api/cms/v1/entries", {"type": "page", "title": title, "body": "<p>via OIDC</p>"}, bearer)
+    check("the token edits pages through the CMS API (cms:write)", created.status == 201, f"{created.status} {created.text[:300]}")
+
+    r = app.post(token_path, {"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]}, {"Authorization": basic})
+    rotated = r.json() if r.status == 200 else {}
+    check("refresh token rotates", rotated.get("refresh_token") not in (None, tokens["refresh_token"]), f"{r.status} {r.text[:200]}")
+    if not rotated:
+        return
+    fresh = {"Authorization": "Bearer " + rotated["access_token"]}
+    check("the new access token works", app.get(userinfo, fresh).status == 200)
+    revoke = app.post(urllib.parse.urlparse(meta["revocation_endpoint"]).path, {"token": rotated["refresh_token"]}, {"Authorization": basic})
+    check("revocation", revoke.status == 200, revoke.status)
+    check("tokens of a revoked grant stop working", app.get(userinfo, fresh).status == 401)
+    # Last: a second use of the code is refused (and would revoke everything it issued).
+    again = app.post(token_path, {"grant_type": "authorization_code", "code": params["code"], "redirect_uri": args.oidc_redirect,
+                                  "code_verifier": verifier}, {"Authorization": basic})
+    check("a code works only once", again.status == 400, again.status)
 
 
 def main():
@@ -320,6 +480,8 @@ def main():
     parser.add_argument("base")
     parser.add_argument("--mailpit")
     parser.add_argument("--admin-password")
+    parser.add_argument("--oidc-secret", default="miniblog-demo-oidc-client-secret-change-me")
+    parser.add_argument("--oidc-redirect", default="http://127.0.0.1:5099/callback")
     args = parser.parse_args()
     try:
         (starter if args.site == "starter" else miniblog)(args)

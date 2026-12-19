@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <None Include="README.nuget.md" Pack="true" PackagePath="/" />
+    <None Include="../../build/CodeLogic.WebLogic.targets" Pack="true" PackagePath="buildTransitive/CodeLogic.WebLogic.targets" />
   </ItemGroup>
 
   <!--
@@ -36,6 +37,7 @@
                       ReferenceOutputAssembly="false" PrivateAssets="all" SkipGetTargetFrameworkProperties="true" />
     <ClientSource Include="Client\src\**\*" />
     <EmbeddedResource Include="Explorer\Assets\*" LogicalName="CL.WebLogic.Explorer.%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="Bots\Data\bots.json" LogicalName="CL.WebLogic.Bots.bots.json" WithCulture="false" />
     <None Remove="Client\src\**\*" />
     <None Include="Client\weblogic.d.ts" Pack="true" PackagePath="client/weblogic.d.ts" />
   </ItemGroup>

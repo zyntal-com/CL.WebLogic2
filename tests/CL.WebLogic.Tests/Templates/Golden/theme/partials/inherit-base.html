@@ -1,0 +1,5 @@
+{layout:layouts/test-main}
+{section:head}<meta name="base" content="{model:title}">{/section}
+<header>{block:header}<h1>{model:title}</h1>{/block}</header>
+<main>{block:main}<p>base main</p>{block:note}<em>base note</em>{/block}{/block}</main>
+<footer>{block:footer}{if:model:count gt 2 and not auth}BASE-MANY{/if}{/block}</footer>

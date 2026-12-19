@@ -10,7 +10,7 @@ public static class StageOrderValidator
     /// <summary>The canonical order of built-in stages (phase-major).</summary>
     public static IReadOnlyList<string> CanonicalOrder { get; } =
     [
-        "forwarded-headers", "host-filter", "https", "tenant", "ip-rules", "reputation", "global-rate-limit", "authentication",
+        "forwarded-headers", "host-filter", "https", "tenant", "ip-rules", "reputation", "bot-verification", "global-rate-limit", "authentication",
         "request-limits", "route-rate-limit", "authorization", "antiforgery"
     ];
 

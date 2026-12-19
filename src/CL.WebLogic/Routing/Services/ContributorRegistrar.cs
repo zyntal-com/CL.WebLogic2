@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Routing.Events;
 using CL.WebLogic.Routing.Models;
+using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace CL.WebLogic.Routing.Services;
 
@@ -52,6 +55,7 @@ public sealed class ContributorRegistrar : IDisposable
             await contributor.ContributeAsync(builder, cancellationToken).ConfigureAwait(false);
 
             var routes = builder.Build();
+            CheckCorsPolicies(descriptor, routes);
             _routes.Add(descriptor.Id, routes);
             try
             {
@@ -130,6 +134,19 @@ public sealed class ContributorRegistrar : IDisposable
 
     /// <inheritdoc/>
     public void Dispose() => _gate.Dispose();
+
+    /// <summary>A route that names an unknown CORS policy would silently get no CORS at all: refuse it.</summary>
+    private void CheckCorsPolicies(WebContributorDescriptor descriptor, IReadOnlyList<WebRouteDefinition> routes)
+    {
+        if (_services.GetService<IOptions<CorsOptions>>()?.Value is not { } cors)
+            return; // no CORS in this container (bare unit-test hosts)
+        foreach (var route in routes)
+        {
+            if (route.Metadata.CorsPolicy is { } name && cors.GetPolicy(name) is null)
+                throw new InvalidOperationException(
+                    $"Route {route.Metadata.Pattern} of contributor '{descriptor.Id}' uses CORS policy '{name}', which is not registered (web.AddCorsPolicy).");
+        }
+    }
 
     private void LogRegistration(WebContributorDescriptor descriptor, IReadOnlyList<WebRouteDefinition> routes)
     {

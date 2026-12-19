@@ -8,6 +8,8 @@ using CL.WebLogic.Routing;
 using CL.WebLogic.Routing.Models;
 using CL.WebLogic.Routing.Services;
 using CL.WebLogic.Runtime.Models;
+using CL.WebLogic.Security.Models;
+using CL.WebLogic.Security.Services;
 using Microsoft.AspNetCore.Http;
 
 namespace CL.WebLogic.Realtime.Services;
@@ -113,9 +115,9 @@ public sealed class RealtimeContributor : IWebContributor
         var ticket = request.GetQuery("ticket");
         if (ticket is not null)
         {
-            var fromTicket = _tickets.Read(ticket);
+            var fromTicket = await _tickets.RedeemAsync(ticket, cancellationToken).ConfigureAwait(false);
             if (fromTicket is null)
-                return (null, Reject("ticket", transport, StatusCodes.Status401Unauthorized, "The ticket is invalid or expired"));
+                return (null, Reject("ticket", transport, StatusCodes.Status401Unauthorized, "The ticket is invalid, expired or already used"));
             identity = fromTicket;
         }
         else
@@ -147,13 +149,9 @@ public sealed class RealtimeContributor : IWebContributor
         var origin = request.HttpContext.Request.Headers.Origin.ToString();
         if (origin.Length == 0)
             return true; // not a browser: cross-site WebSocket hijacking needs one
-        var http = request.HttpContext.Request;
-        var own = http.Scheme + "://" + http.Host.Value;
-        var config = _config.Current;
-        return string.Equals(origin, own, StringComparison.OrdinalIgnoreCase)
-            || (!string.IsNullOrEmpty(config.PublicBaseUrl) && Uri.TryCreate(config.PublicBaseUrl, UriKind.Absolute, out var site)
-                && string.Equals(origin, site.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
-            || config.Realtime.AllowedOrigins.Any(o => string.Equals(o.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase));
+        // This site's origins (request, PublicBaseUrl, SiteOrigins) plus Realtime.AllowedOrigins.
+        return request.GetRequiredService<IWebSiteOrigins>().IsSiteOrigin(request.HttpContext, origin)
+            || _config.Current.Realtime.AllowedOrigins.Any(o => WebSecuritySettings.NormalizeOrigin(o) == WebSecuritySettings.NormalizeOrigin(origin));
     }
 
     private static string? LastEventId(WebRequestContext request)

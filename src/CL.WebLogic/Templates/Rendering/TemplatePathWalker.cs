@@ -19,8 +19,13 @@ public static class TemplatePathWalker
         if (source is null || string.IsNullOrWhiteSpace(path))
             return string.IsNullOrWhiteSpace(path) ? source : null;
 
+        return Resolve(source, path.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    internal static object? Resolve(object? source, string[] segments)
+    {
         var current = source;
-        foreach (var segment in path.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var segment in segments)
         {
             if (current is null)
                 return null;

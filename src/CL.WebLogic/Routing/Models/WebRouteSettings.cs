@@ -56,6 +56,12 @@ public sealed class WebRouteSettings
     /// <summary>Allow unsafe methods from cross-site origins (skips the Origin / Sec-Fetch-Site check).</summary>
     public bool AllowCrossSitePost { get; set; }
 
+    /// <summary><c>X-Robots-Tag</c> value (<c>noindex</c>, <c>noai, noimageai</c>…); null = none (protected routes always get <c>noindex</c>).</summary>
+    public string? Robots { get; set; }
+
+    /// <summary>Serve a Markdown version of the page at <c>{path}.md</c> (and for <c>Accept: text/markdown</c> when enabled).</summary>
+    public bool? Markdown { get; set; }
+
     /// <summary>Route-scoped middleware, run in order after the security pipeline.</summary>
     public List<IWebMiddleware> Middleware { get; } = [];
 
@@ -80,6 +86,9 @@ public sealed class WebRouteSettings
     /// <summary>Extra Content-Security-Policy sources for these routes.</summary>
     public Security.Models.WebCspAdditions Csp { get; } = new();
 
+    /// <summary>OpenAPI documentation and versioning.</summary>
+    public WebApiDescription Api { get; } = new();
+
     /// <summary>Copies every value from <paramref name="source"/> into this instance (used for group inheritance).</summary>
     public void InheritFrom(WebRouteSettings source)
     {
@@ -91,6 +100,8 @@ public sealed class WebRouteSettings
         OutputCachePolicy ??= source.OutputCachePolicy;
         Compression ??= source.Compression;
         ETag ??= source.ETag;
+        Robots ??= source.Robots;
+        Markdown ??= source.Markdown;
         AllowCrossSitePost |= source.AllowCrossSitePost;
         Tags.InsertRange(0, source.Tags.Except(Tags, StringComparer.OrdinalIgnoreCase));
         RequiredGroups.InsertRange(0, source.RequiredGroups.Except(RequiredGroups, StringComparer.OrdinalIgnoreCase));
@@ -107,5 +118,6 @@ public sealed class WebRouteSettings
             RecentSignInAlternatives.AddRange(source.RecentSignInAlternatives);
         }
         Csp.MergeFrom(source.Csp);
+        Api.InheritFrom(source.Api);
     }
 }

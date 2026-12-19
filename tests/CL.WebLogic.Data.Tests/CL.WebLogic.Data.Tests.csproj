@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CL.WebLogic.Data\CL.WebLogic.Data.csproj" />
+    <ProjectReference Include="..\..\src\CL.WebLogic.Cms.Data\CL.WebLogic.Cms.Data.csproj" />
     <ProjectReference Include="..\..\src\CL.WebLogic.Testing\CL.WebLogic.Testing.csproj" />
   </ItemGroup>
 </Project>

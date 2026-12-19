@@ -39,7 +39,13 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDataProtection()
     .SetApplicationName("StarterWebsite")
     .PersistKeysToFileSystem(new DirectoryInfo(paths.KeysFolder));
-builder.AddCodeLogicWebLogic(web => StarterSetup.ConfigureWebLogic(web, application.Config, paths));
+builder.AddCodeLogicWebLogic(web =>
+{
+#if WEBLOGIC_COMPILED_TEMPLATES
+    web.AddCompiledTemplates<CL.WebLogic.Generated.WebCompiledTemplates>();
+#endif
+    StarterSetup.ConfigureWebLogic(web, application.Config, paths);
+});
 
 var app = builder.Build();
 app.UseCodeLogicWebLogic();

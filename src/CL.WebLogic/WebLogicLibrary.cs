@@ -1,6 +1,7 @@
 using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Hosting.Services;
+using CodeLogic;
 using CodeLogic.Core.Configuration;
 using CodeLogic.Framework.Libraries;
 
@@ -131,6 +132,11 @@ public sealed class WebLogicLibrary : ILibrary, IConfigReloadable
 
         if (_configApplier?.RestartPending == true)
             return Task.FromResult(HealthStatus.Degraded($"{Manifest.Name} has config changes that require a restart"));
+
+        // Country rules without GeoIP do nothing (an allow-list lets everyone in): readiness must say so.
+        var ipRules = _config.Current.Security.IpRules;
+        if ((ipRules.AllowCountries.Count > 0 || ipRules.DenyCountries.Count > 0) && Libraries.Get<CL.NetUtils.NetUtilsLibrary>()?.HasGeoIp != true)
+            return Task.FromResult(HealthStatus.Unhealthy($"{Manifest.Name} has country rules, but CL.NetUtils GeoIP is not available"));
 
         return Task.FromResult(HealthStatus.Healthy($"{Manifest.Name} is running"));
     }

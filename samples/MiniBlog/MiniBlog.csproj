@@ -7,6 +7,8 @@
     <RootNamespace>MiniBlog</RootNamespace>
     <UsesWebLogic>true</UsesWebLogic>
     <UsesWebLogicData>true</UsesWebLogicData>
+    <UsesWebLogicCms>true</UsesWebLogicCms>
+    <UsesWebLogicIdentity>true</UsesWebLogicIdentity>
     <UsesSampleHosting>true</UsesSampleHosting>
   </PropertyGroup>
 

@@ -4,8 +4,9 @@ using CL.WebLogic.Runtime.Models;
 namespace CL.WebLogic.Caching.Services;
 
 /// <summary>
-/// The fragment cache for the current request (<c>request.Cache</c>); keys are scoped to the tenant
-/// and, when localization is enabled, to the request culture.
+/// The fragment cache for the current request (<c>request.Cache</c>); keys are scoped to the tenant,
+/// to the theme when a selector (or a preview) picked another than the configured one, and, when localization is
+/// enabled, to the request culture.
 /// </summary>
 public sealed class WebRequestCache
 {
@@ -24,6 +25,10 @@ public sealed class WebRequestCache
     public ValueTask<T> GetOrAddAsync<T>(string key, Func<CancellationToken, ValueTask<T>> factory, TimeSpan? duration = null, IReadOnlyList<string>? tags = null, CancellationToken cancellationToken = default) =>
         _cache.GetOrAddAsync(Scoped(key), factory, new WebFragmentCacheOptions { Duration = duration, Tags = tags ?? [] }, Token(cancellationToken));
 
+    /// <summary>The cached value for <paramref name="key"/>, or the factory's result, with full options (such as <see cref="WebFragmentCacheOptions.StaleFor"/>).</summary>
+    public ValueTask<T> GetOrAddAsync<T>(string key, Func<CancellationToken, ValueTask<T>> factory, WebFragmentCacheOptions options, CancellationToken cancellationToken = default) =>
+        _cache.GetOrAddAsync(Scoped(key), factory, options, Token(cancellationToken));
+
     /// <summary>Removes one key.</summary>
     public void Remove(string key) => _cache.Remove(Scoped(key));
 
@@ -34,7 +39,15 @@ public sealed class WebRequestCache
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
         var culture = Localization.Models.WebRequestCulture.Get(_request.HttpContext);
-        return "t:" + (_request.Security.TenantId ?? "") + "|" + (culture is null ? "" : "c:" + culture.Name + "|") + key;
+        return "t:" + (_request.Security.TenantId ?? "") + "|" + Theme() + (culture is null ? "" : "c:" + culture.Name + "|") + key;
+    }
+
+    private string Theme()
+    {
+        if (_request.HttpContext.RequestServices?.GetService(typeof(Theming.Services.WebActiveTheme)) is not Theming.Services.WebActiveTheme active)
+            return string.Empty;
+        var selected = active.For(_request.HttpContext).RootPath;
+        return string.Equals(selected, active.Configured.RootPath, StringComparison.OrdinalIgnoreCase) ? string.Empty : "th:" + Path.GetFileName(selected) + "|";
     }
 
     private CancellationToken Token(CancellationToken cancellationToken) =>

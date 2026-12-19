@@ -8,6 +8,9 @@ public static class CspBuilder
     /// <summary>The placeholder replaced with the per-request nonce.</summary>
     public const string NoncePlaceholder = "{nonce}";
 
+    /// <summary>The Trusted Types policy the WebLogic client creates.</summary>
+    public const string ClientTrustedTypesPolicy = "weblogic";
+
     /// <summary>The <c>Reporting-Endpoints</c> name used by <c>report-to</c>.</summary>
     public const string ReportEndpointName = "csp-endpoint";
 
@@ -46,6 +49,8 @@ public static class CspBuilder
         directives.Add(Directive("form-action", ["'self'"], Extra("form-action", headers.FormActions)));
         directives.Add(NoneUnless("frame-ancestors", headers.FrameAncestors));
 
+        if (headers.TrustedTypes == "enforce" || (headers.CspReportOnly && headers.TrustedTypes == "report-only"))
+            directives.AddRange(TrustedTypesDirectives(headers));
         if (headers.AllowInlineStyleAttributes)
             directives.Add("style-src-attr 'unsafe-inline'");
         if (!string.IsNullOrWhiteSpace(headers.CspReportUri))
@@ -55,6 +60,33 @@ public static class CspBuilder
 
         return string.Join("; ", directives);
     }
+
+    /// <summary>
+    /// The separate <c>Content-Security-Policy-Report-Only</c> value for <c>TrustedTypes = report-only</c>
+    /// (while the main policy is enforced), or null.
+    /// </summary>
+    public static string? TrustedTypesReportOnly(ResponseHeadersConfig headers)
+    {
+        ArgumentNullException.ThrowIfNull(headers);
+        if (!headers.CspEnabled || headers.CspReportOnly || headers.TrustedTypes != "report-only")
+            return null;
+        var directives = TrustedTypesDirectives(headers).ToList();
+        if (!string.IsNullOrWhiteSpace(headers.CspReportUri))
+            directives.Add("report-uri " + Clean(headers.CspReportUri));
+        if (!string.IsNullOrWhiteSpace(headers.CspReportTo))
+            directives.Add("report-to " + ReportEndpointName);
+        return string.Join("; ", directives);
+    }
+
+    /// <summary>True when <paramref name="name"/> is usable as a Trusted Types policy name here.</summary>
+    public static bool IsPolicyName(string name) =>
+        name.Length is > 0 and <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') && name != "none";
+
+    private static IEnumerable<string> TrustedTypesDirectives(ResponseHeadersConfig headers) =>
+    [
+        "require-trusted-types-for 'script'",
+        "trusted-types " + string.Join(' ', headers.TrustedTypesPolicies.Where(IsPolicyName).Prepend(ClientTrustedTypesPolicy).Distinct(StringComparer.Ordinal))
+    ];
 
     /// <summary>The <c>Reporting-Endpoints</c> header value, or null when <c>CspReportTo</c> is not set.</summary>
     public static string? ReportingEndpoints(ResponseHeadersConfig headers)

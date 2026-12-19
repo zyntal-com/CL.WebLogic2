@@ -1,0 +1,10 @@
+{layout:layouts/main}
+<h1>Pages</h1>
+{if:model:entries}
+<ul class="pages">
+  {foreach:model:entries as p}<li><a href="{p:url}">{p:title}</a>{if:p:summary} &middot; {p:summary}{/if}</li>{/foreach}
+</ul>
+{else}
+<p>No pages yet.</p>
+{/if}
+<p>{if:model:previous}<a href="/pages?page={model:previous}">Newer</a>{/if} {if:model:next}<a href="/pages?page={model:next}">Older</a>{/if}</p>

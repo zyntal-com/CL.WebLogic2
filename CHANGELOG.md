@@ -1,6 +1,105 @@
 # Changelog
 
-## Unreleased
+## Unreleased (5.1)
+
+5.1 breaks several 5.0 APIs and defaults on purpose. Read [Upgrading to 5.1](docs/guides/upgrading-to-5.1.md);
+pin `5.0.*` until you have. Startup names the replacement of every removed setting.
+
+### Dependencies
+
+- CodeLogic.Data and its providers `5.0.142`, CodeLogic.Storage `5.0.139`, CodeLogic.Mail `5.0.142`. CodeLogic stays at
+  `5.0.37` and the other CodeLogic.Libs at `5.0.132` (their latest). Tests use Microsoft.NET.Test.Sdk `18.13.0`.
+
+### Added
+
+- **CMS: who can read an entry.** `IWebCmsEntryAccess` (`web.UseCmsEntryAccess<T>()`) lets an app keep published
+  entries for signed-in readers or staff. It applies to pages, Markdown copies, listings, the delivery API, the sitemap
+  and `llms.txt`; the default keeps everything public.
+
+- **Identity provider for multi-tenant sites.** Clients came only from `AddClient` and there was one issuer, so a site
+  whose tenants each have a host could not give each tenant its own apps. `IWebOidcClientStore`
+  (`web.UseOidcClientStore<T>()`) serves clients created at run time; clients that fail the checks of registered ones
+  are ignored. `WebOidcClient.TenantId` binds a client to a tenant: on any other tenant's host it is unknown (authorize,
+  token, revoke, introspect, end-session). `IWebOidcIssuerResolver` (`web.UseOidcIssuerResolver<T>()`) gives each tenant
+  its own issuer, so discovery, `iss`, `aud`, logout tokens and token checks follow the host and a token from one
+  tenant is not valid at another. With an issuer resolver, `PublicBaseUrl` is no longer required at startup, and an issuer may use `http` on a `*.localhost` name (development). Without them nothing changes.
+
+- **User listing for admin screens.** `IWebUserListStore.ListAsync(tenantId, search, skip, take)` lists the users of one tenant scope (in-memory and data stores).
+
+### Fixed
+
+- **E-mailed account links on multi-tenant sites.** Verification, password-reset, e-mail-change and magic-link e-mails always
+  linked to the single `PublicBaseUrl`, so a tenant with its own host got links to another host. `IWebAccountLinkBase`
+  (`web.UseAccountLinkBase<T>()`) chooses the address per tenant; `WebAccountService.BuildLink` takes an optional tenant id.
+  The default keeps `PublicBaseUrl`.
+
+- **Plain forms in dark themes.** `weblogic.css` hard-coded a white `.wl-input` background (and light-mode error/help/border colours), so a dark theme got white inputs. The colours are now CSS custom properties with the old values as defaults (`--wl-input-bg`, `--wl-input-text`, `--wl-input-border`, `--wl-border`, `--wl-muted`, `--wl-error`, `--wl-error-bg`, `--wl-error-border`, `--wl-error-text`).
+
+- **One person can have an account in two tenants.** User names and e-mail addresses were unique across the whole
+  user store and sign-in looked a user up without the tenant. The new optional `IWebUserTenantStore` makes both
+  unique per tenant and sign-in, registration, e-mail change, password reset and magic links look inside the
+  request's tenant (a user without a tenant still works on every tenant). `DataWebUserStore` and
+  `InMemoryWebUserStore` implement it; `wl_users` gains `tenant_scope` with unique indexes on (scope, name) and
+  (scope, e-mail) in place of the two global ones. Existing 5.1 preview databases: drop the old unique indexes
+  `normalized_user_name` and `normalized_email` after the schema sync. New overloads
+  `RequestPasswordResetAsync(email, tenantId, ct)` and `RequestMagicLinkAsync(email, tenantId, ct)`.
+
+### Breaking
+
+- **`siteOrigins` replaces `security.csrf.trustedOrigins`.** One list of this site's own origins (with
+  `PublicBaseUrl`'s), trusted for CSRF, passkeys and realtime. Other applications get a CORS policy:
+  `web.AddCorsPolicy(name, ...)` registers it with ASP.NET and, when it allows credentials, trusts its origins
+  for CSRF on the routes that use it only. A route naming an unregistered CORS policy stops startup.
+- **Trusted Types enforced.** The CSP requires Trusted Types (`trusted-types weblogic`); the client parses
+  server HTML through its `weblogic` policy and now also strips `on*` handlers and script URLs.
+  `security.headers.trustedTypes` (`enforce`, `report-only`, `off`) and `trustedTypesPolicies` for app scripts.
+- **Realtime tickets are single-use** (spent through `IWebOneTimeUseStore`).
+- **The HTML sanitizer drops `class`** except names with an allowed prefix (`AllowedClassPrefixes`, default
+  `language-`).
+- **`auth.requireConfirmedEmail` defaults to `true`** (accounts without an e-mail address are not affected).
+- **JOSE code moved to the core** (`CL.WebLogic.Security.Jose`): `WebJwt`, `WebJsonWebKey`, `WebJwtValidator`,
+  `WebOidcMetadata`. ID token validation refuses `at+jwt` tokens; discovery uses the `weblogic-oidc` HTTP client.
+
+### New
+
+- `web.AddJwtBearer(...)`: JWT access tokens from any OpenID Connect issuer, validated in-house (RFC 9068 `typ`,
+  JWKS rotation with a refresh limit). `WebTestTokenIssuer` in the testing package fakes an issuer.
+- `IWebSiteOrigins` / `web.UseSiteOrigins<T>()` for per-tenant origins.
+- **OpenAPI 3.1**: `/_weblogic/openapi.json` and `/_weblogic/openapi/{version}.json` (the explorer's access rule),
+  with schemas from `JsonSchemaExporter`. Routes describe themselves with `Accepts<T>()`, `Produces<T>()`,
+  `ProducesProblem(...)`, `WithQueryParameter(...)` and `ExcludeFromOpenApi()`.
+- **Sitemaps**: streamed writing, a sitemap index with `/sitemap-{n}.xml` files past `MaxEntries`, several providers
+  (`AddSitemapProvider<T>()`) with `IWebSitemapProvider.StreamEntriesAsync` and per-tenant `WebSitemapRequest`,
+  hreflang alternates and images, gzip, an HTML sitemap (`ServeHtml`, optionally themed), and IndexNow
+  (`IndexNowKey`, `IWebIndexNow`, `/{key}.txt`).
+- **Crawlers and AI agents** ([guide](docs/guides/bots.md)): robots.txt presets for AI training, AI search and AI
+  assistant fetches from an updatable bot catalog, `Content-Signal`; `WithRobots(...)` for `X-Robots-Tag`;
+  `web.AddLlmsTxt(...)`; `WithMarkdown()` serves pages as Markdown at `{path}.md` (and optionally for
+  `Accept: text/markdown`); crawler verification by published IP ranges and forward-confirmed reverse DNS, with
+  `request.Security.Bot`, a rate-limit bucket per verified crawler, `RateLimitPartition.Bot` and
+  `IWebBotSignatureVerifier` for signed (RFC 9421) requests. `WebSitemapService.GetEntriesAsync` and
+  `WebSitemapEntry.Title`/`Description`.
+- **Speed**: Speculation Rules (`performance.speculationRules`, served from `/_weblogic/speculation-rules.json`),
+  preload `Link` headers for a page's stylesheets and fonts (CDNs send them as 103 Early Hints), precompressed
+  (Brotli/gzip) theme assets, CDN `Cache-Tag`/`Surrogate-Key` headers with `IWebCdnPurger`
+  (`web.AddCdnPurger<T>()`), `stale-while-revalidate` for public responses and in the fragment cache
+  (`WebFragmentCacheOptions.StaleFor`), and `WebStaticExporter` for static pre-rendering with hash-based CSP and a
+  `_headers` manifest. The output cache now also varies by the selected theme.
+- **Template inheritance**: `{extends:path}`, `{block:name}…{/block}` and `{parent}`, resolved at load time for
+  every engine (build-time compiled themes included).
+- **Derived themes**: `theme.json` with `"parent": "base"`; templates, assets and texts fall back through the chain,
+  and `{extends:parent}` extends the parent theme's version of the same template.
+- **Theme settings**: typed settings in `theme.json` (color, length, number, font, url, text, boolean, choice),
+  values in `theme.settings`, `{theme:name}` and `{theme_css}` (CSS custom properties in a nonced style block).
+- **Theme selection and preview**: `IWebThemeSelector` per request; `/_weblogic/theme/preview` lets users with
+  `weblogic.theme.preview` preview a theme in their own session.
+- **Conditions** combine with `and`, `or` and `not`; quoted comparison values may contain spaces.
+- `WebThemeChecker` also checks `theme.json` chains and `{extends}` chains; `TemplateTestRenderer.Loader` renders
+  through any loader.
+- **API versions**: `MapApiVersion("v1")` groups routes under `/api/v1`; `.Deprecated(since, sunset, link)` sends
+  `Deprecation`, `Sunset` and `Link: rel="deprecation"` headers.
+- The output cache varies by `Origin`; the theme asset memory cache is bounded to 64 MB; readiness is unhealthy
+  when country rules have no GeoIP.
 
 - **Faster rendering, much less garbage.** A page renders through pooled `StringBuilder`s, a layout appends the page
   body and sections builder to builder instead of through an intermediate string per layer, forms and their controls
@@ -15,6 +114,39 @@
   once, and a form field's `Pattern` is parsed once per validator instead of per request. Form field override templates
   no longer allocate their path on every field.
 - Version labels in the docs, README, package description and sample theme now say 5.0.
+
+- **OpenID Connect provider** (new add-on `CodeLogic.WebLogic.Identity`): `web.AddIdentityProvider(...)` lets other apps
+  sign in with the site's accounts. It supports authorization code with PKCE (S256, always), pushed authorization
+  requests, `iss` in the response, refresh token rotation (a retry within 3 s gets the same answer, any other reuse
+  revokes the grant), client credentials, discovery, an ES256 JWKS with scheduled rotation and data-protected private
+  keys, userinfo, revocation, introspection, RP-initiated logout (asks first without `id_token_hint`) and back-channel
+  logout. Access tokens are short-lived `at+jwt` by default and opaque per client or for sensitive scopes. Tokens are
+  checked against their grant and the user's security stamp on every use. See
+  [Identity provider](docs/guides/identity-provider.md).
+- **CMS** (new add-ons `CodeLogic.WebLogic.Cms` and `CodeLogic.WebLogic.Cms.Data`): `web.AddCms(...)` adds content
+  types rendered by the theme (optionally output-cached), revisions with version checks, sanitized bodies, publishing, slug changes that leave
+  flattened 301 redirects (A→B→C becomes A→C), preview links bound to tenant, entry, revision and expiry (`no-store`,
+  `noindex`, `no-referrer`), and a delivery and management API (permissions, plus the `cms:write` scope for tokens and API keys).
+  Publishing evicts cache tags (and CDN purges), updates the sitemap and llms.txt, submits IndexNow and sends signed
+  webhooks. `UseCmsDataStore` keeps content in MySQL, PostgreSQL, SQL Server or SQLite. See [CMS](docs/guides/cms.md).
+- `WebDataCollations` is public and `AddDataTables` adds an add-on's tables to the startup schema sync.
+- **Outbound sender**: `IWebOutboundSender` sends server-to-server notifications (back-channel logout, webhooks) over https
+  to public addresses only. The address is checked when connecting, after DNS, so rebinding to an internal address
+  fails. It has a bounded queue, retries and a circuit breaker per host (`outbound` settings). `WebNetworkPolicy.IsPublic`
+  also covers CGNAT, documentation, benchmarking, multicast and reserved ranges.
+- **Realtime closes on account changes**: a changed security stamp (`SecurityStampChangedEvent`, published on password,
+  e-mail, passkey and two-factor changes) closes the user's connections. A revoked OAuth grant (`WebGrantRevokedEvent`,
+  matched on the identity's `grant_id` claim) closes the connections opened with its tokens.
+- `UserSignedOutEvent.SessionCreatedAt` tells which sign-in ended.
+- `WebClusterContract` lets add-ons add stores to the cluster readiness check (the identity provider registers its
+  grant and signing key stores).
+- `ManualTimeProvider` (Testing) runs timers: `Task.Delay(…, clock)`, `PeriodicTimer` and timed cancellation fire
+  when `Advance` reaches them.
+
+### Fixed (5.1)
+
+- Fragment cache: an expired entry's eviction callback, which runs later on the thread pool, could untag the key after
+  a new value was stored under it, so evicting the tag no longer removed the new value.
 
 ## 5.0 (2026-11-10)
 

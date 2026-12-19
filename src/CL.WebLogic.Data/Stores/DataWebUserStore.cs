@@ -12,7 +12,7 @@ namespace CL.WebLogic.Data.Stores;
 /// <c>wl_user_logins</c>. User names and e-mail addresses are unique case-insensitively; failed
 /// sign-ins are counted with one atomic statement so concurrent attempts cannot undercount.
 /// </summary>
-public sealed partial class DataWebUserStore : IWebUserStore, IWebUserLockoutStore, IWebUserEmailStore, IWebUserExternalLoginStore, IWebUserDeletionStore
+public sealed partial class DataWebUserStore : IWebUserStore, IWebUserLockoutStore, IWebUserEmailStore, IWebUserTenantStore, IWebUserListStore, IWebUserExternalLoginStore, IWebUserDeletionStore
 {
     private readonly WebDataDatabase _db;
 
@@ -73,6 +73,43 @@ public sealed partial class DataWebUserStore : IWebUserStore, IWebUserLockoutSto
         return row is null ? null : ToUser(row);
     }
 
+    /// <inheritdoc/>
+    public async Task<WebUser?> FindByLoginAsync(string? tenantId, string login, CancellationToken cancellationToken)
+    {
+        var normalized = Normalize(login);
+        if (normalized.Length == 0)
+            return null;
+        var scope = tenantId ?? string.Empty;
+        var row = WebDataDatabase.Value(await _db.Query<UserRow>()
+            .Where(u => u.TenantScope == scope && (u.NormalizedUserName == normalized || u.NormalizedEmail == normalized))
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false));
+        return row is null ? null : ToUser(row);
+    }
+
+    /// <inheritdoc/>
+    public async Task<WebUser?> FindByEmailAsync(string? tenantId, string email, CancellationToken cancellationToken)
+    {
+        var normalized = Normalize(email);
+        if (normalized.Length == 0)
+            return null;
+        var scope = tenantId ?? string.Empty;
+        var row = WebDataDatabase.Value(await _db.Query<UserRow>().Where(u => u.TenantScope == scope && u.NormalizedEmail == normalized)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false));
+        return row is null ? null : ToUser(row);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<WebUser>> ListAsync(string? tenantId, string? search, int skip, int take, CancellationToken cancellationToken)
+    {
+        var scope = tenantId ?? string.Empty;
+        var q = _db.Query<UserRow>().Where(u => u.TenantScope == scope);
+        var term = Normalize(search);
+        if (term.Length > 0)
+            q = q.Where(u => u.NormalizedUserName.Contains(term) || u.NormalizedEmail!.Contains(term));
+        var rows = WebDataDatabase.Value(await q.OrderBy(u => u.NormalizedUserName).Skip(Math.Max(0, skip)).Take(Math.Clamp(take, 1, 500)).ToListAsync(cancellationToken).ConfigureAwait(false));
+        return [.. rows.Select(ToUser)];
+    }
+
     internal static string Normalize(string? value) => (value ?? string.Empty).Trim().ToUpperInvariant();
 
     private static UserRow ToRow(WebUser user) => new()
@@ -81,6 +118,7 @@ public sealed partial class DataWebUserStore : IWebUserStore, IWebUserLockoutSto
         NormalizedUserName = Normalize(user.UserName),
         NormalizedEmail = string.IsNullOrWhiteSpace(user.Email) ? null : Normalize(user.Email),
         TenantId = user.TenantId,
+        TenantScope = user.TenantId ?? string.Empty,
         FailedAccessCount = user.FailedAccessCount,
         LockoutEndUtc = user.LockoutEnd?.UtcDateTime,
         CreatedUtc = user.CreatedAt.UtcDateTime,

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An OpenID Connect provider for WebLogic sites: the site's own accounts sign in to other apps.
+    Signing and token checks use System.Security.Cryptography and WebLogic's JOSE code — no third-party packages.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>CL.WebLogic.Identity</RootNamespace>
+    <AssemblyName>CL.WebLogic.Identity</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageId>CodeLogic.WebLogic.Identity</PackageId>
+    <Description>OpenID Connect provider for CodeLogic.WebLogic: authorization code + PKCE, pushed authorization requests, refresh token rotation, client credentials, discovery, JWKS with ES256 key rotation, userinfo, revocation, introspection, RP-initiated and back-channel logout.</Description>
+    <PackageTags>codelogic;web;openid-connect;oauth;identity-provider;authentication</PackageTags>
+    <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.nuget.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\CL.WebLogic\CL.WebLogic.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CL.WebLogic.Identity.Tests" />
+  </ItemGroup>
+</Project>

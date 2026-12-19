@@ -37,6 +37,51 @@ public sealed class AccountStoreTests(DataFixture fixture)
     }
 
     [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
+    public async Task Listing_users_is_limited_to_one_tenant_and_can_be_searched(string provider)
+    {
+        var store = new DataWebUserStore(fixture.Db(provider));
+        var tenant = "list" + Id();
+        var other = "other" + Id();
+        var mine = User("zoe" + Id()) with { TenantId = tenant };
+        var also = User("adam" + Id()) with { TenantId = tenant };
+        Assert.True((await store.CreateAsync(mine, default)).IsSuccess);
+        Assert.True((await store.CreateAsync(also, default)).IsSuccess);
+        Assert.True((await store.CreateAsync(User("eve" + Id()) with { TenantId = other }, default)).IsSuccess);
+
+        var all = await store.ListAsync(tenant, null, 0, 50, default);
+        Assert.Equal([also.Id, mine.Id], all.Select(u => u.Id));
+        Assert.Equal([mine.Id], (await store.ListAsync(tenant, "zoe", 0, 50, default)).Select(u => u.Id));
+        Assert.Single(await store.ListAsync(tenant, null, 1, 50, default));
+    }
+
+    [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
+    public async Task Users_are_unique_per_tenant_so_one_person_can_exist_in_two_tenants(string provider)
+    {
+        var store = new DataWebUserStore(fixture.Db(provider));
+        var name = "anna" + Id();
+        var acme = "acme" + Id();
+        var globex = "globex" + Id();
+
+        var inAcme = User(name) with { TenantId = acme };
+        var inGlobex = User(name) with { TenantId = globex };
+        Assert.True((await store.CreateAsync(inAcme, default)).IsSuccess);
+        Assert.True((await store.CreateAsync(inGlobex, default)).IsSuccess);
+        Assert.False((await store.CreateAsync(User(name) with { TenantId = acme }, default)).IsSuccess);
+        Assert.False((await store.CreateAsync(User("x" + Id()) with { TenantId = globex, Email = inGlobex.Email!.ToLowerInvariant() }, default)).IsSuccess);
+
+        Assert.Equal(inAcme.Id, (await store.FindByLoginAsync(acme, name, default))?.Id);
+        Assert.Equal(inGlobex.Id, (await store.FindByLoginAsync(globex, inGlobex.Email!, default))?.Id);
+        Assert.Equal(inGlobex.Id, (await store.FindByEmailAsync(globex, inGlobex.Email!, default))?.Id);
+        Assert.Null(await store.FindByLoginAsync("other" + Id(), name, default));
+        Assert.Null(await store.FindByLoginAsync((string?)null, name, default));
+
+        var global = User(name) with { Email = null };
+        Assert.True((await store.CreateAsync(global, default)).IsSuccess);
+        Assert.Equal(global.Id, (await store.FindByLoginAsync((string?)null, name, default))?.Id);
+        Assert.Equal(inAcme.Id, (await store.FindByLoginAsync(acme, name, default))?.Id);
+    }
+
+    [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
     public async Task Concurrent_failed_sign_ins_are_all_counted_and_lock_the_account(string provider)
     {
         var store = new DataWebUserStore(fixture.Db(provider));

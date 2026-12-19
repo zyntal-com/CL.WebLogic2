@@ -76,6 +76,7 @@ public sealed class RouteRateLimitStage : IWebSecurityStage
         {
             RateLimitPartition.Route => "route:" + context.Route!.Pattern,
             RateLimitPartition.Tenant => context.TenantId is { } tenant ? "tenant:" + tenant : ip,
+            RateLimitPartition.Bot when context.Bot is { IsVerified: true } bot => "bot:" + bot.Bot.Name,
             RateLimitPartition.ApiKey when identity.Claims.TryGetValue(WebIdentityClaims.KeyId, out var keyId) => "key:" + keyId,
             RateLimitPartition.ApiKey when identity.Scheme is WebAuthenticationSchemes.ApiKey or WebAuthenticationSchemes.Bearer => "key:" + identity.UserId,
             RateLimitPartition.User or RateLimitPartition.ApiKey when identity.IsAuthenticated => "user:" + identity.UserId,

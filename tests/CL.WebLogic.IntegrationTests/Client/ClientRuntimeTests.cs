@@ -54,6 +54,19 @@ public sealed partial class ClientRuntimeTests
     }
 
     [Fact]
+    public async Task Stylesheet_colours_of_plain_forms_can_be_themed_so_dark_themes_do_not_get_white_inputs()
+    {
+        await using var host = await StartAsync();
+        var html = await host.Client.GetStringAsync("/");
+        var href = Regex.Match(html, "href=\"(?<h>/_weblogic/client/weblogic\\.[0-9a-f]{12}\\.css)\"").Groups["h"].Value;
+        var css = await host.Client.GetStringAsync(href);
+
+        Assert.Contains("background:var(--wl-input-bg,#fff)", css.Replace(" ", string.Empty), StringComparison.Ordinal);
+        Assert.Contains("--wl-input-text", css, StringComparison.Ordinal);
+        Assert.Contains("--wl-error", css, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Bootstrap5AndClassicFormats_AreSelectable()
     {
         await using var host = await StartAsync(configure: c =>

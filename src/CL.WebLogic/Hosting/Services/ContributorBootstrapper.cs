@@ -80,6 +80,16 @@ public sealed class ContributorBootstrapper : IHostedService
             cancellationToken).ConfigureAwait(false);
 
         await _registrar.RegisterAsync(
+            _services.GetRequiredService<Theming.Services.ThemePreviewContributor>(),
+            Theming.Services.ThemePreviewContributor.Descriptor,
+            cancellationToken).ConfigureAwait(false);
+
+        await _registrar.RegisterAsync(
+            _services.GetRequiredService<Performance.Services.WebPerformanceContributor>(),
+            Performance.Services.WebPerformanceContributor.Descriptor,
+            cancellationToken).ConfigureAwait(false);
+
+        await _registrar.RegisterAsync(
             _services.GetRequiredService<Explorer.Services.ExplorerContributor>(),
             Explorer.Services.ExplorerContributor.Descriptor,
             cancellationToken).ConfigureAwait(false);

@@ -53,7 +53,7 @@ public sealed class WebCredentialValidator : IWebCredentialValidator
         WebUser? user = null;
         if (login.Length > 0 && login.Length <= 256 && password.Length <= auth.Passwords.MaximumLength)
         {
-            user = await _users.FindByLoginAsync(login, cancellationToken).ConfigureAwait(false);
+            user = await _users.FindForTenantAsync(security.TenantId, login, cancellationToken).ConfigureAwait(false);
             if (user is not null && security.TenantId is not null && user.TenantId is not null
                 && !string.Equals(user.TenantId, security.TenantId, StringComparison.Ordinal))
                 user = null;
@@ -93,7 +93,7 @@ public sealed class WebCredentialValidator : IWebCredentialValidator
             await _users.UpdateAsync(verified, cancellationToken).ConfigureAwait(false);
         }
 
-        if (verified.IsDisabled || (auth.RequireConfirmedEmail && !verified.EmailConfirmed))
+        if (verified.IsDisabled || (auth.RequireConfirmedEmail && verified.Email is not null && !verified.EmailConfirmed))
             return WebSignInResult.Of(WebSignInStatus.NotAllowed, verified);
         if (WebSuspension.Of(verified, _time.GetUtcNow()) is { } suspension)
             return WebSignInResult.Suspended(verified, suspension);

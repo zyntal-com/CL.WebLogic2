@@ -45,6 +45,9 @@ Build it locally with `dotnet tool install -g docfx` and `docfx docs/docfx.json 
 | `src/CL.WebLogic.Testing` | Test host and fakes (`CodeLogic.WebLogic.Testing`) |
 | `src/CL.WebLogic.Data` | Optional database stores and key ring on CL.Data: MySQL, PostgreSQL, SQL Server or SQLite (`CodeLogic.WebLogic.Data`) |
 | `src/CL.WebLogic.ExternalLogins` | Optional Steam and OAuth 2.0 / OpenID Connect sign-in (`CodeLogic.WebLogic.ExternalLogins`) |
+| `src/CL.WebLogic.Identity` | Optional OpenID Connect provider: other apps sign in with the site's accounts (`CodeLogic.WebLogic.Identity`) |
+| `src/CL.WebLogic.Cms` | Optional CMS: entries, revisions, publishing, previews, slug redirects and a content API (`CodeLogic.WebLogic.Cms`) |
+| `src/CL.WebLogic.Cms.Data` | Database store for the CMS on CodeLogic.Data (`CodeLogic.WebLogic.Cms.Data`) |
 | `tests/` | Unit and integration tests |
 | `samples/` | StarterWebsite (JSON-file persistence) and MiniBlog (MySQL, admin plugin) |
 | `samples/docker` | The deployable demo: `docker compose up -d --build` (see its README) |
@@ -63,14 +66,14 @@ sibling repositories are needed.
 
 ## Versioning
 
-`major.minor` comes from `version.txt` and follows the CodeLogic line (`5.0`); the patch is the
-CI run number. `release` publishes `5.0.<run>`, `prerelease` publishes `5.0.<run>-preview`.
+`major.minor` comes from `version.txt` and is set by hand (`5.1`); its major follows the CodeLogic line. The patch is the
+CI run number. `release` publishes `5.1.<run>`, `prerelease` publishes `5.1.<run>-preview`.
 
 Pushing to `main` never publishes. Releasing is always a deliberate push of `main` to a release branch:
 
 ```bash
-git push origin main:prerelease   # 5.0.<run>-preview
-git push origin main:release      # 5.0.<run> (stable)
+git push origin main:prerelease   # 5.1.<run>-preview
+git push origin main:release      # 5.1.<run> (stable)
 ```
 
 ## License

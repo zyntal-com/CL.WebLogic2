@@ -102,6 +102,12 @@ public sealed class WebHtmlSanitizer : IWebHtmlSanitizer
                     output.Append(" style=\"").Append(Encoder.Encode(style)).Append('"');
                 continue;
             }
+            if (name == "class" && !_options.GlobalAttributes.Contains("class"))
+            {
+                if (AllowedClasses(value) is { Length: > 0 } classes)
+                    output.Append(" class=\"").Append(Encoder.Encode(classes)).Append('"');
+                continue;
+            }
             if (!_options.GlobalAttributes.Contains(name) && elementAttributes?.Contains(name) != true)
                 continue;
             if (_options.UrlAttributes.Contains(name) && !_options.UrlPolicy.IsAllowed(value))
@@ -118,6 +124,17 @@ public sealed class WebHtmlSanitizer : IWebHtmlSanitizer
             output.Append(" rel=\"").Append(Encoder.Encode(rel)).Append('"');
 
         output.Append('>');
+    }
+
+    /// <summary>The class names of <paramref name="value"/> that start with an allowed prefix, space-separated.</summary>
+    private string AllowedClasses(string value)
+    {
+        if (_options.AllowedClassPrefixes.Count == 0 || value.Length > 512)
+            return string.Empty;
+        return string.Join(' ', value.Split((char[])[' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(c => c.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
+                && _options.AllowedClassPrefixes.Any(p => c.Length > p.Length && c.StartsWith(p, StringComparison.Ordinal)))
+            .Distinct(StringComparer.Ordinal));
     }
 
     /// <summary>The iframe's <c>src</c> when it matches an allowed frame source, otherwise null.</summary>

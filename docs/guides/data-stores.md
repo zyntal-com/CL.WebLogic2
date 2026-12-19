@@ -84,7 +84,7 @@ one machine: fine for one node or for tests, not for a cluster.
 
 | Flag | Contract | Table |
 |---|---|---|
-| `Users` | `IWebUserStore` (+ lockout, e-mail, external logins, deletion) | `wl_users`, `wl_user_logins` |
+| `Users` | `IWebUserStore` (+ lockout, e-mail, tenant, external logins, deletion) | `wl_users`, `wl_user_logins` |
 | `Sessions` | `IWebSessionStore` (+ device listing) | `wl_sessions` |
 | `ApiKeys` | `IWebApiKeyStore` | `wl_api_keys` |
 | `RecoveryCodes` | `IWebRecoveryCodeStore` | `wl_recovery_codes` |

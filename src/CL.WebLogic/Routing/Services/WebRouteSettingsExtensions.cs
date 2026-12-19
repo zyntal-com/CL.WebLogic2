@@ -104,6 +104,31 @@ public static class WebRouteSettingsExtensions
         return builder;
     }
 
+    /// <summary>
+    /// Sends <c>X-Robots-Tag: {directives}</c>, for example <c>noindex</c>, <c>nofollow</c>, <c>noarchive</c>,
+    /// <c>nosnippet</c>, <c>max-snippet:50</c> or <c>noai, noimageai</c>. Routes that need sign-in always get
+    /// <c>noindex, nofollow</c>.
+    /// </summary>
+    public static T WithRobots<T>(this T builder, string directives) where T : IWebRouteSettingsBuilder
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directives);
+        if (directives.Any(c => char.IsControl(c) || c is '<' or '>' or '"'))
+            throw new ArgumentException("Robots directives must be plain text such as 'noindex, nofollow'.", nameof(directives));
+        builder.Settings.Robots = directives.Trim();
+        return builder;
+    }
+
+    /// <summary>
+    /// Serves a Markdown version of the page at <c>{path}.md</c> (the page's <c>&lt;main&gt;</c>, or its body, converted),
+    /// for AI agents and <c>llms.txt</c>; the HTML page links to it with <c>rel="alternate"</c>. With
+    /// <c>bots.markdownForAcceptHeader</c>, <c>Accept: text/markdown</c> on the page itself gets it too.
+    /// </summary>
+    public static T WithMarkdown<T>(this T builder, bool enabled = true) where T : IWebRouteSettingsBuilder
+    {
+        builder.Settings.Markdown = enabled;
+        return builder;
+    }
+
     /// <summary>No computed ETag for these routes, even when <c>Cache.ETags</c> is on (e.g. streaming or large responses).</summary>
     public static T WithoutETag<T>(this T builder) where T : IWebRouteSettingsBuilder
     {

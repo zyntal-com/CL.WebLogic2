@@ -26,5 +26,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\CL.WebLogic\CL.WebLogic.csproj" />
     <ProjectReference Include="..\..\src\CL.WebLogic.Testing\CL.WebLogic.Testing.csproj" />
+    <ProjectReference Include="..\..\tools\CL.WebLogic.TemplateCompiler\CL.WebLogic.TemplateCompiler.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <Target Name="GenerateTestTemplates" AfterTargets="ResolveProjectReferences" BeforeTargets="CoreCompile">
+    <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)../../tools/CL.WebLogic.TemplateCompiler/bin/$(Configuration)/net11.0/CL.WebLogic.TemplateCompiler.dll&quot; &quot;$(MSBuildThisFileDirectory)Templates/Golden/theme&quot; &quot;$(IntermediateOutputPath)GoldenTemplates.g.cs&quot;" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)GoldenTemplates.g.cs" /></ItemGroup>
+  </Target>
 </Project>

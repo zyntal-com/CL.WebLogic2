@@ -1,0 +1,4 @@
+{extends:partials/inherit-base}
+{block:header}{parent}<p class="sub">{model:kind|uppercase}</p>{/block}
+{block:note}<strong>{model:title}</strong> / {parent}{/block}
+{block:footer}{if:model:kind eq "a" or model:count gt 9}CHILD{/if}|{parent}{/block}

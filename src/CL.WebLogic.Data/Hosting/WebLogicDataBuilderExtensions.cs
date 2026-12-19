@@ -73,6 +73,18 @@ public static class WebLogicDataBuilderExtensions
     }
 
     /// <summary>
+    /// Adds an add-on's tables (for example the CMS's) to the startup schema sync, which creates or updates them
+    /// before anything else starts. <see cref="WebDataTables.ConnectionName"/> may differ from the stores' connection.
+    /// </summary>
+    public static WebLogicBuilder AddDataTables(this WebLogicBuilder builder, WebDataTables tables)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(tables);
+        AddTables(builder.Services, tables);
+        return builder;
+    }
+
+    /// <summary>
     /// Adds a group of tables to the startup schema sync. The sync is the first hosted service, so
     /// the tables exist before anything else starts (DataProtection reads the key ring at startup).
     /// </summary>

@@ -9,15 +9,20 @@ namespace CL.WebLogic.Auth.Accounts;
 
 public sealed partial class WebAccountService
 {
-    /// <summary>Queues a password reset link. Behaves the same whether or not the address exists.</summary>
-    public async Task RequestPasswordResetAsync(string email, CancellationToken cancellationToken)
+    /// <summary>Queues a password reset link. Behaves the same whether or not the address exists. Looks the address up in one global space.</summary>
+    public Task RequestPasswordResetAsync(string email, CancellationToken cancellationToken) => RequestPasswordResetAsync(email, null, false, cancellationToken);
+
+    /// <summary>Queues a password reset link for the user of <paramref name="tenantId"/> (see <see cref="IWebUserTenantStore"/>); same answer whether or not the address exists.</summary>
+    public Task RequestPasswordResetAsync(string email, string? tenantId, CancellationToken cancellationToken) => RequestPasswordResetAsync(email, tenantId, true, cancellationToken);
+
+    private async Task RequestPasswordResetAsync(string email, string? tenantId, bool scoped, CancellationToken cancellationToken)
     {
-        var user = await FindByEmailAsync(email, cancellationToken).ConfigureAwait(false);
+        var user = scoped ? await FindByEmailAsync(tenantId, email, cancellationToken).ConfigureAwait(false) : await FindByEmailAsync(email, cancellationToken).ConfigureAwait(false);
         if (user is null || user.IsDisabled)
             return;
         var tokens = _config.Current.Auth.Tokens;
         var token = _tokens.Create(WebTokenPurposes.PasswordReset, user, TimeSpan.FromMinutes(tokens.PasswordResetMinutes));
-        _notifications.Enqueue(user, WebSecurityNotificationKind.PasswordReset, BuildLink(tokens.PasswordResetPath, token));
+        _notifications.Enqueue(user, WebSecurityNotificationKind.PasswordReset, BuildLink(tokens.PasswordResetPath, token, user.TenantId));
     }
 
     /// <summary>Sets a new password from a reset link: every session of the user ends and the lockout is cleared.</summary>
@@ -76,6 +81,7 @@ public sealed partial class WebAccountService
             await _sessions.DeleteForUserAsync(user.Id, cancellationToken).ConfigureAwait(false);
 
         _context.Events.Publish(new PasswordChangedEvent(user.Id, viaReset));
+        _context.Events.Publish(new SecurityStampChangedEvent(user.Id));
         _notifications.Enqueue(updated, WebSecurityNotificationKind.PasswordChanged);
         return Result<WebUser>.Success(updated);
     }

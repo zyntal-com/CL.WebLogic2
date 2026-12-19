@@ -125,11 +125,13 @@ public sealed partial class WebAuthService
     public async Task SignOutAsync(WebSecurityContext security, bool everywhere, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(security);
-        var userId = security.Identity.UserId ?? (await _sessions.GetAsync(security, cancellationToken).ConfigureAwait(false)).UserId;
+        var session = await _sessions.GetAsync(security, cancellationToken).ConfigureAwait(false);
+        var userId = security.Identity.UserId ?? session.UserId;
+        var createdAt = session.CreatedAt;
         await _sessions.SignOutAsync(security, everywhere, cancellationToken).ConfigureAwait(false);
         if (userId is not null)
         {
-            _context.Events.Publish(new UserSignedOutEvent(userId, everywhere));
+            _context.Events.Publish(new UserSignedOutEvent(userId, everywhere) { SessionCreatedAt = everywhere ? null : createdAt });
             _audit.Record(security, "auth.signout", everywhere ? "everywhere" : "success", data: new Dictionary<string, string> { ["user"] = userId });
         }
     }

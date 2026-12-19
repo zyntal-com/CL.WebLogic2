@@ -2,7 +2,7 @@ import { createDashboard, readLayout } from '../dashboard.js';
 import { Bus } from '../core.js';
 import { swap } from '../dom.js';
 import { createUi } from '../ui.js';
-import { assert, test } from './testkit.js';
+import { assert, test, setHtml } from './testkit.js';
 
 const markup = (version = 1) => `<div data-wl-dashboard="home" data-wl-dashboard-url="/_weblogic/dashboard/home" data-wl-dashboard-version="${version}">
   <section data-wl-dashboard-zone="main">
@@ -16,7 +16,7 @@ const active = [];
 
 function setup(fixture, respond) {
   while (active.length) active.pop().destroy();
-  fixture.innerHTML = markup();
+  setHtml(fixture, markup());
   const requests = [];
   const http = {
     request: async (url, options = {}) => {
@@ -34,7 +34,7 @@ const saved = (version) => async () => ({ data: { version }, headers: new Header
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('dashboard layout is read from the DOM with parameters', (fixture) => {
-  fixture.innerHTML = markup();
+  setHtml(fixture, markup());
   assert.deepEqual(readLayout(fixture.querySelector('[data-wl-dashboard]')), [
     { instanceId: 'a', widgetName: 'greeting', zone: 'main', order: 0, parameters: { name: 'Ada' } },
     { instanceId: 'b', widgetName: 'clock', zone: 'main', order: 1, parameters: {} }

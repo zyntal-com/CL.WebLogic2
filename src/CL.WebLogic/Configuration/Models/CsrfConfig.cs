@@ -17,7 +17,8 @@ public sealed class CsrfConfig
     [ConfigField(Label = "Pre-session Cookie", Group = "CSRF", Order = 92, Collapsed = true)]
     public string PreSessionCookieName { get; set; } = "__Host-wl_pre";
 
-    /// <summary>Other origins allowed to post (e.g. <c>https://admin.example.com</c>).</summary>
-    [ConfigField(Label = "Trusted Origins", Description = "Additional origins allowed to send unsafe requests.", Group = "CSRF", Order = 93, Collapsed = true)]
+    /// <summary>Removed in 5.1: startup fails while it has entries. Use <c>SiteOrigins</c> or a CORS policy.</summary>
+    [Obsolete("Removed in 5.1: use WebLogicConfig.SiteOrigins for this site's own origins and web.AddCorsPolicy for other applications.")]
+    [ConfigField(Label = "Trusted Origins (removed)", Description = "Removed in 5.1: use Site Origins, or a CORS policy for other applications.", Group = "CSRF", Order = 93, Collapsed = true)]
     public List<string> TrustedOrigins { get; set; } = [];
 }

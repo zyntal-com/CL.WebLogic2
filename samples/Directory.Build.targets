@@ -33,6 +33,24 @@
     <PackageReference Include="CodeLogic.WebLogic.ExternalLogins" />
   </ItemGroup>
 
+  <!-- UsesWebLogicIdentity=true: the CodeLogic.WebLogic.Identity add-on (OpenID Connect provider). -->
+  <ItemGroup Condition="'$(UsesWebLogicIdentity)' == 'true' and '$(WebLogicFromPackage)' != 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/CL.WebLogic.Identity/CL.WebLogic.Identity.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UsesWebLogicIdentity)' == 'true' and '$(WebLogicFromPackage)' == 'true'">
+    <PackageReference Include="CodeLogic.WebLogic.Identity" />
+  </ItemGroup>
+
+  <!-- UsesWebLogicCms=true: the CodeLogic.WebLogic.Cms add-on and its database store. -->
+  <ItemGroup Condition="'$(UsesWebLogicCms)' == 'true' and '$(WebLogicFromPackage)' != 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/CL.WebLogic.Cms/CL.WebLogic.Cms.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/CL.WebLogic.Cms.Data/CL.WebLogic.Cms.Data.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UsesWebLogicCms)' == 'true' and '$(WebLogicFromPackage)' == 'true'">
+    <PackageReference Include="CodeLogic.WebLogic.Cms" />
+    <PackageReference Include="CodeLogic.WebLogic.Cms.Data" />
+  </ItemGroup>
+
   <!-- Shared sample hosting helpers (config patching, data paths, the container health probe). -->
   <ItemGroup Condition="'$(UsesSampleHosting)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/**/*.cs" LinkBase="Shared" />

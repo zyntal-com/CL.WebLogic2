@@ -26,6 +26,8 @@ public static class WebLogicApplicationBuilderExtensions
 
         var config = app.ApplicationServices.GetRequiredService<WebLogicConfigHolder>().Current;
         app.UseMiddleware<ExceptionBoundaryMiddleware>();
+        // Outermost after the boundary: /page.md runs /page through everything below and converts the HTML.
+        app.UseMiddleware<Seo.Services.WebMarkdownMiddleware>();
         app.UseMiddleware<RealtimeRequestBroadcastMiddleware>();
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(config.Realtime.HeartbeatSeconds) });
         app.UseMiddleware<WebSecurityMiddleware>();

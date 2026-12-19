@@ -1,10 +1,10 @@
 import { createForms } from '../forms.js';
 import { Bus } from '../core.js';
 import { createUi } from '../ui.js';
-import { assert, test } from './testkit.js';
+import { assert, test, setHtml } from './testkit.js';
 
 function setup(fixture, html, responder = () => ({ ok: true })) {
-  fixture.innerHTML = html;
+  setHtml(fixture, html);
   const requests = [];
   const http = {
     csrfToken: async () => 'token',

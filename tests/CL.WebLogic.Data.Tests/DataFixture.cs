@@ -9,6 +9,7 @@ using CL.WebLogic.Data.Models;
 using CL.WebLogic.Data.Services;
 using CL.WebLogic.Hosting.Services;
 using CodeLogic;
+using CodeLogic.Core.Results;
 
 namespace CL.WebLogic.Data.Tests;
 
@@ -94,16 +95,18 @@ public sealed class DataFixture : IAsyncLifetime
     }
 
     /// <summary>The maps of every <c>wl_*</c> table.</summary>
-    public static IReadOnlyList<CL.Data.Mapping.EntityMap> AllTables() =>
-    [
-        .. new[]
-        {
+    public static IReadOnlyList<CL.Data.Mapping.EntityMap> AllTables()
+    {
+        Result<CL.Data.Mapping.EntityMap>[] maps =
+        [
             WebDataTables.Map<UserRow>(), WebDataTables.Map<UserLoginRow>(), WebDataTables.Map<SessionRow>(), WebDataTables.Map<ApiKeyRow>(),
             WebDataTables.Map<RecoveryCodeRow>(), WebDataTables.Map<OneTimeUseRow>(), WebDataTables.Map<LoginThrottleRow>(),
             WebDataTables.Map<RateLimitRow>(), WebDataTables.Map<AuditRow>(), WebDataTables.Map<WidgetSettingsRow>(),
             WebDataTables.Map<DashboardRow>(), WebDataTables.Map<DataProtectionKeyRow>(), WebDataTables.Map<PasskeyRow>(),
-        }.Select(m => m.IsSuccess ? m.Value! : throw new InvalidOperationException(m.Error?.Message))
-    ];
+            .. Cms.Data.Hosting.WebLogicCmsDataBuilderExtensions.Tables(),
+        ];
+        return [.. maps.Select(m => m.IsSuccess ? m.Value! : throw new InvalidOperationException(m.Error?.Message))];
+    }
 
     private string Config()
     {
