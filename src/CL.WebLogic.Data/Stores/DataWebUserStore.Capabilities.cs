@@ -72,6 +72,13 @@ public sealed partial class DataWebUserStore
     }
 
     /// <inheritdoc/>
+    public async Task<int> RemoveExternalLoginsAsync(string userId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+        return WebDataDatabase.Value(await _db.Query<UserLoginRow>().Where(l => l.UserId == userId).DeleteAsync(ct: cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <inheritdoc/>
     public async Task<bool> DeleteAsync(string userId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(userId);

@@ -22,6 +22,8 @@ public sealed class LazyWebSession : IWebSession
     internal bool IssueCookie { get; set; }
     internal bool ExpireCookie { get; set; }
     internal string? PreviousIdHash { get; set; }
+    /// <summary>The new id continues <see cref="PreviousIdHash"/> (no new credentials): saved only while that one still exists.</summary>
+    internal bool ContinuesPrevious { get; set; }
     internal string? CsrfSecret { get; set; }
     internal DateTimeOffset? Created { get; set; }
     internal string? UserName { get; set; }

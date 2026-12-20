@@ -64,7 +64,9 @@ provider, so WebLogic adds each provider's `RedirectOrigins` to `form-action` on
 removes it (`weblogic.auth.external_login_not_found` when there is none). Both raise
 `ExternalLoginChangedEvent` and are audited. Before unlinking, check that the user keeps another way to sign
 in (a password, a passkey or another provider). Custom user stores implement
-`IWebUserExternalLoginStore.RemoveExternalLoginAsync`; stores without it throw `NotSupportedException`.
+`IWebUserExternalLoginStore.RemoveExternalLoginAsync`; stores without it throw `NotSupportedException`. They should
+also implement `RemoveExternalLoginsAsync(userId)`, which removes every link of a user when the owner of a never-confirmed
+address claims the account; without it the links stay and a warning is logged.
 
 ## What is checked
 

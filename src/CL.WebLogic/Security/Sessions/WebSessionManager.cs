@@ -9,9 +9,11 @@ namespace CL.WebLogic.Security.Sessions;
 
 /// <summary>
 /// Creates, loads, rotates and persists the per-request <see cref="LazyWebSession"/>. Session ids
-/// rotate on every sign-in, sign-out and privilege change (<see cref="RotateAsync"/>).
+/// rotate on every sign-in, sign-out and privilege change (<see cref="RotateAsync"/>). A loaded
+/// session is written back with <see cref="IWebSessionStore.UpdateAsync"/>, so a session revoked while
+/// a request ran is never recreated; only newly issued ids are inserted.
 /// </summary>
-public sealed class WebSessionManager
+public sealed partial class WebSessionManager
 {
     private readonly IWebSessionStore _store;
     private readonly WebLogicConfigHolder _config;
@@ -58,7 +60,7 @@ public sealed class WebSessionManager
         var record = await _store.GetAsync(WebSessionTokens.Hash(token), cancellationToken).ConfigureAwait(false);
         var now = _time.GetUtcNow();
         if (record is null || record.ExpiresAt <= now || record.AbsoluteExpiresAt <= now
-            || (config.BindToClientIp && record.ClientIpHash != _ipHasher.Hash(security.ClientIp)))
+            || (config.BindToClientIp && !ClientIpMatches(record, token, security.ClientIp)))
         {
             if (record is not null && record.ExpiresAt <= now)
                 await _store.DeleteAsync(record.IdHash, cancellationToken).ConfigureAwait(false);
@@ -81,8 +83,14 @@ public sealed class WebSessionManager
         var session = await GetAsync(security, cancellationToken).ConfigureAwait(false);
         // Re-signing the same user (refresh, password change) keeps the absolute timeout running.
         var sameUser = session.AuthStage == WebSessionAuthStage.Authenticated && session.UserId == signIn.UserId && session.Created is not null;
+        var otherUser = session.UserId is not null && !string.Equals(session.UserId, signIn.UserId, StringComparison.Ordinal);
         var now = _time.GetUtcNow();
-        Rotate(session);
+        // Re-signing the same user without new credentials (refresh, password change) continues the
+        // session it was loaded as: if that one was revoked meanwhile, the new id is not saved either.
+        Rotate(session, continues: sameUser && signIn.AuthenticatedAt is null);
+        // Another user's values (a cart, wizard state, return URLs) never carry over to this one.
+        if (otherUser)
+            session.ClearValues();
         session.AuthStage = signIn.Stage;
         session.UserId = signIn.UserId;
         session.UserName = signIn.UserName;
@@ -131,6 +139,7 @@ public sealed class WebSessionManager
         session.Persistent = false;
         session.ClearValues();
         session.Abandoned = true;
+        session.ContinuesPrevious = false;
         session.Dirty = false;
         security.Identity = WebIdentity.Anonymous;
         security.HttpContext.User = WebIdentity.Anonymous.Principal;
@@ -143,7 +152,7 @@ public sealed class WebSessionManager
         var session = await GetAsync(security, cancellationToken).ConfigureAwait(false);
         if (!session.IsPersisted)
             return;
-        Rotate(session);
+        Rotate(session, continues: true);
         session.Touch();
     }
 
@@ -180,80 +189,17 @@ public sealed class WebSessionManager
             httpContext.Response.Cookies.Delete(name, WebSessionCookies.Options(httpContext, null));
     }
 
-    private static void Rotate(LazyWebSession session)
+    private static void Rotate(LazyWebSession session, bool continues)
     {
+        if (!continues)
+            session.ContinuesPrevious = false;
+        else if (session.Loaded is not null && session.PreviousIdHash is null)
+            session.ContinuesPrevious = true;
         if (session.Loaded is not null)
             session.PreviousIdHash ??= session.Loaded.IdHash;
         session.Loaded = null;
         session.Token = WebSessionTokens.NewToken();
         session.IssueCookie = true;
         session.CsrfSecret = WebSessionTokens.NewSecret();
-    }
-
-    private async Task PersistAsync(WebSecurityContext security, LazyWebSession session)
-    {
-        var httpContext = security.HttpContext;
-        var config = _config.Current.Security.Session;
-        var cookieName = WebSessionCookies.SessionName(httpContext, config);
-        var cancellationToken = CancellationToken.None; // the response is being written; finish the save
-
-        try
-        {
-            if (session.PreviousIdHash is { } previous)
-                await _store.DeleteAsync(previous, cancellationToken).ConfigureAwait(false);
-
-            if (session.Abandoned)
-            {
-                if (session.Loaded is not null)
-                    await _store.DeleteAsync(session.Loaded.IdHash, cancellationToken).ConfigureAwait(false);
-                httpContext.Response.Cookies.Delete(cookieName, WebSessionCookies.Options(httpContext, null));
-                return;
-            }
-
-            var now = _time.GetUtcNow();
-            var touchDue = session.Loaded is not null && now - session.Loaded.LastSeenAt >= TimeSpan.FromSeconds(config.TouchIntervalSeconds);
-            if (!session.Dirty && !touchDue)
-            {
-                if (session.ExpireCookie)
-                    httpContext.Response.Cookies.Delete(cookieName, WebSessionCookies.Options(httpContext, null));
-                return;
-            }
-
-            var created = session.Created ?? now;
-            var absolute = session.Loaded?.AbsoluteExpiresAt
-                ?? (session.Persistent ? created.AddDays(config.PersistentAbsoluteTimeoutDays) : created.AddHours(config.AbsoluteTimeoutHours));
-            var idle = session.Persistent ? now.AddDays(config.PersistentIdleTimeoutDays) : now.AddMinutes(config.IdleTimeoutMinutes);
-            var record = new WebSessionRecord
-            {
-                IdHash = WebSessionTokens.Hash(session.Token!),
-                CreatedAt = created,
-                LastSeenAt = now,
-                AbsoluteExpiresAt = absolute,
-                ExpiresAt = idle < absolute ? idle : absolute,
-                AuthStage = session.AuthStage,
-                UserId = session.UserId,
-                UserName = session.UserName,
-                Groups = session.Groups,
-                Permissions = session.Permissions,
-                AuthenticationMethods = session.AuthenticationMethods,
-                TenantId = session.TenantId,
-                SecurityStamp = session.SecurityStamp,
-                AuthenticatedAt = session.AuthenticatedAt,
-                Persistent = session.Persistent,
-                UserAgent = session.UserAgent ??= UserAgent(httpContext),
-                CsrfSecret = session.CsrfSecret ?? WebSessionTokens.NewSecret(),
-                ClientIpHash = config.BindToClientIp ? _ipHasher.Hash(security.ClientIp) : null,
-                Values = new Dictionary<string, string>(session.Values, StringComparer.Ordinal)
-            };
-            await _store.SaveAsync(record, cancellationToken).ConfigureAwait(false);
-
-            // "Remember me" sessions survive a browser restart; others end with the browser session.
-            if (session.IssueCookie)
-                httpContext.Response.Cookies.Append(cookieName, session.Token!, WebSessionCookies.Options(httpContext, session.Persistent ? absolute : null));
-        }
-        catch (Exception ex)
-        {
-            _context.Logger.Error($"Saving the session failed [{httpContext.TraceIdentifier}]: {ex.Message}", ex);
-        }
     }
 }

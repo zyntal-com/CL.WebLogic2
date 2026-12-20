@@ -1,3 +1,4 @@
+using CL.WebLogic.Auth.Users;
 using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Dashboard.Models;
 using CL.WebLogic.Data.Stores;
@@ -105,5 +106,66 @@ public sealed class ConcurrencyStoreTests(DataFixture fixture)
         Assert.Single(updates, r => r.IsSuccess);
         Assert.Equal(2, (await store.GetAsync(layout.OwnerKey, "home", default))!.Version);
         Assert.False((await store.SaveAsync(layout, 1, default)).IsSuccess); // stale
+    }
+
+    [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
+    public async Task A_session_update_never_recreates_a_deleted_session(string provider) // security audit H3
+    {
+        var store = new DataWebSessionStore(fixture.Db(provider));
+        var now = DateTimeOffset.UtcNow;
+        var session = new WebSessionRecord
+        {
+            IdHash = Id() + Id(), CreatedAt = now, LastSeenAt = now, AbsoluteExpiresAt = now.AddHours(1), ExpiresAt = now.AddHours(1),
+            CsrfSecret = "secret", UserId = Id()
+        };
+        Assert.False(await store.UpdateAsync(session, default));
+        Assert.Null(await store.GetAsync(session.IdHash, default));
+
+        await store.SaveAsync(session, default);
+        Assert.True(await store.UpdateAsync(session with { UserAgent = "Firefox" }, default));
+        Assert.True(await store.UpdateAsync(session with { UserAgent = "Firefox" }, default)); // unchanged row: still there
+        Assert.Equal("Firefox", (await store.GetAsync(session.IdHash, default))!.UserAgent);
+
+        await store.DeleteAsync(session.IdHash, default);
+        Assert.False(await store.UpdateAsync(session with { LastSeenAt = now.AddMinutes(1) }, default));
+        Assert.Null(await store.GetAsync(session.IdHash, default));
+    }
+
+    [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
+    public async Task Updating_a_user_from_a_stale_copy_keeps_the_lockout_state(string provider) // security audit MED-21
+    {
+        var store = new DataWebUserStore(fixture.Db(provider));
+        var user = new WebUser { Id = Id(), UserName = "carl" + Id() };
+        await store.CreateAsync(user, default);
+        var stale = (await store.FindByIdAsync(user.Id, default))!;
+
+        var until = DateTimeOffset.UtcNow.AddMinutes(15);
+        await store.RecordFailedAccessAsync(user.Id, 5, until, default);
+        await store.RecordFailedAccessAsync(user.Id, 2, until, default); // locks
+        await store.RecordFailedAccessAsync(user.Id, 5, until, default);
+        await store.UpdateAsync(stale with { PasswordHash = "rehashed" }, default);
+
+        var current = (await store.FindByIdAsync(user.Id, default))!;
+        Assert.Equal("rehashed", current.PasswordHash);
+        Assert.Equal(1, current.FailedAccessCount);
+        Assert.NotNull(current.LockoutEnd);
+    }
+
+    [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
+    public async Task All_external_logins_of_a_user_can_be_removed(string provider)
+    {
+        var store = new DataWebUserStore(fixture.Db(provider));
+        var user = new WebUser { Id = Id(), UserName = "dora" + Id() };
+        var other = new WebUser { Id = Id(), UserName = "erik" + Id() };
+        await store.CreateAsync(user, default);
+        await store.CreateAsync(other, default);
+        await store.AddExternalLoginAsync(user.Id, "steam", "s" + user.Id, default);
+        await store.AddExternalLoginAsync(user.Id, "github", "g" + user.Id, default);
+        await store.AddExternalLoginAsync(other.Id, "steam", "s" + other.Id, default);
+
+        Assert.Equal(2, await store.RemoveExternalLoginsAsync(user.Id, default));
+        Assert.Null(await store.FindByExternalLoginAsync("steam", "s" + user.Id, default));
+        Assert.Null(await store.FindByExternalLoginAsync("github", "g" + user.Id, default));
+        Assert.Equal(other.Id, (await store.FindByExternalLoginAsync("steam", "s" + other.Id, default))?.Id);
     }
 }

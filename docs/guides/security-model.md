@@ -18,8 +18,8 @@ What WebLogic protects, with what, and where your application has to take over.
 | Phishing, passkey replay or cloning | Passkey assertions are bound to the origin and RP id; each challenge is sealed and single-use; signatures are verified against the stored key; a counter that goes backwards refuses the sign-in |
 | Lockout abuse via passkeys | Failed passkey attempts are throttled per credential and IP but never count towards account lockout (credential ids are not secret) |
 | Link token abuse | DataProtection, purpose, expiry, bound to the security stamp, single-use, mail rate-limited per address |
-| Account pre-hijacking | Magic-link confirmation of a never-confirmed address drops the pre-set password |
-| Stale sessions | Security stamp checks end other sessions after password/2FA/e-mail changes |
+| Account pre-hijacking | A magic link or password reset on a never-confirmed address removes the pre-set password, second factors, passkeys, external logins and API keys and ends every session; passkey sign-in honours `auth.requireConfirmedEmail` |
+| Stale sessions | Security stamp checks end other sessions after password/2FA/e-mail changes; a refresh never adopts a stamp changed elsewhere; a session revoked during a request is not written back |
 | Open redirects | `GetSafeReturnUrl`, local-only redirect results and client commands |
 | Host header / proxy spoofing | Allowed hosts; forwarded headers only from configured proxies; canonical URL from config |
 | Clickjacking, sniffing, leaks | `frame-ancestors`, COOP/CORP, nosniff, referrer and permissions policy, `no-store` when signed in |
@@ -83,6 +83,16 @@ These are documented trade-offs, not open bugs:
   password if that person clicks the verification link. Require a confirmed e-mail before sign-in
   (`auth.requireConfirmedEmail`), word the verification mail "ignore this if you did not sign up", or
   register password-less and let the magic link (which drops any earlier password) prove the address.
+  The same holds for anything else the registrant set up (passkeys, two-factor, external logins, API keys):
+  a magic link or password reset on the still-unconfirmed address removes all of it, the verification link
+  does not.
+- **Link e-mail limits are per address.** Anyone can use up an address's few link e-mails per 15 minutes,
+  but those links reach the owner and stay valid for the window with the default lifetimes. If you shorten
+  `auth.tokens.magicLinkMinutes` or `passwordResetMinutes` below 15 minutes, the owner can be left without a
+  valid link for the rest of the window.
+- **Refresh after a security change.** `RefreshAsync` keeps a session whose stamp it confirmed earlier in the
+  same request. A stamp changed elsewhere between that check and the refresh (milliseconds apart) is
+  adopted; the next stamp check of every other session still ends them.
 - **Bearer-token realtime connections.** Session and API-key connections close when the session ends or
   the key is revoked, every connection of a user closes when their security stamp changes (password, e-mail,
   passkey, two-factor), and connections opened with a token of the identity provider add-on close when its grant is

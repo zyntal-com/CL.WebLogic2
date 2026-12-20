@@ -20,7 +20,8 @@ public sealed partial class WebAuthService
 
     /// <summary>
     /// Signs in with a passkey (user verification required, so it counts as multi-factor: no TOTP
-    /// step). Disabled, other-tenant and suspended accounts are refused and a required password
+    /// step). Disabled, other-tenant and suspended accounts are refused, and so are accounts whose
+    /// e-mail address is not confirmed when <c>Auth.RequireConfirmedEmail</c> is on; a required password
     /// change still applies. The failed-attempt lockout does not block passkeys (it guards
     /// passwords) and is cleared. Failures are throttled per credential and client address but never
     /// count towards lockout: credential ids are not secret. Recorded as method <c>passkey</c>.
@@ -60,6 +61,8 @@ public sealed partial class WebAuthService
         var user = session.AuthStage == WebSessionAuthStage.PendingSecondFactor && !PendingExpired(session) && session.UserId is { } id
             ? await _users.FindByIdAsync(id, cancellationToken).ConfigureAwait(false)
             : null;
+        if (user is not null && !PendingTenantMatches(security, session, user))
+            user = null;
         return user is null
             ? Result<WebPasskeyChallenge>.Failure(Error.Unauthorized(WebAuthErrorCodes.NoPendingSignIn, "Sign in with your password first."))
             : await Passkeys.BeginAssertionAsync(security, WebPasskeyPurpose.SecondFactor, user, cancellationToken).ConfigureAwait(false);
@@ -102,7 +105,7 @@ public sealed partial class WebAuthService
         if (failure is not null)
             return failure;
 
-        await SignInCoreAsync(security, verified!, ["passkey"], fresh: true, persistent: null, cancellationToken).ConfigureAwait(false);
+        await SignInCoreAsync(security, verified!, ["passkey"], fresh: true, persistent: null, endedOthers: false, cancellationToken).ConfigureAwait(false);
         _audit.Record(security, "auth.reauthenticate", "success", data: new Dictionary<string, string> { ["methods"] = "passkey" });
         return WebSignInResult.Of(WebSignInStatus.Succeeded, verified);
     }
@@ -140,9 +143,14 @@ public sealed partial class WebAuthService
         return true;
     }
 
-    /// <summary>Account rules after a verified passkey: like <see cref="Evaluate"/>, minus lockout and the TOTP step.</summary>
+    /// <summary>
+    /// Account rules after a verified passkey: like <see cref="Evaluate"/>, minus lockout and the TOTP
+    /// step, plus <c>Auth.RequireConfirmedEmail</c> as for passwords (a passkey added to an account whose
+    /// address was never proven may belong to whoever registered it).
+    /// </summary>
     private WebSignInResult EvaluatePasskey(WebSecurityContext security, WebUser user) =>
         user.IsDisabled || (user.TenantId is not null && security.TenantId is not null && !string.Equals(user.TenantId, security.TenantId, StringComparison.Ordinal))
+            || (_config.Current.Auth.RequireConfirmedEmail && user.Email is not null && !user.EmailConfirmed)
             ? WebSignInResult.Of(WebSignInStatus.NotAllowed, user)
         : WebSuspension.Of(user, _time.GetUtcNow()) is { } suspension ? WebSignInResult.Suspended(user, suspension)
         : user.RequiresPasswordChange && user.PasswordHash is not null ? WebSignInResult.Of(WebSignInStatus.RequiresPasswordChange, user)
@@ -152,9 +160,11 @@ public sealed partial class WebAuthService
     private async Task<WebUser?> SessionUserAsync(WebSecurityContext security, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(security);
-        return security.Identity.Scheme == WebAuthenticationSchemes.Session && security.Identity.UserId is { } id
+        var user = security.Identity.Scheme == WebAuthenticationSchemes.Session && security.Identity.UserId is { } id
             ? await _users.FindByIdAsync(id, cancellationToken).ConfigureAwait(false)
             : null;
+        await NoteStampAsync(security, user, cancellationToken).ConfigureAwait(false);
+        return user;
     }
 
     private static string CredentialId(WebPasskeyRequest request)

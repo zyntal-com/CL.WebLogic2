@@ -10,7 +10,8 @@ namespace CL.WebLogic.Data.Stores;
 /// <summary>
 /// Users in <c>wl_users</c> (lookup columns plus the record as JSON) and external logins in
 /// <c>wl_user_logins</c>. User names and e-mail addresses are unique case-insensitively; failed
-/// sign-ins are counted with one atomic statement so concurrent attempts cannot undercount.
+/// sign-ins are counted with one atomic statement so concurrent attempts cannot undercount, and
+/// <see cref="UpdateAsync"/> never writes the lockout columns.
 /// </summary>
 public sealed partial class DataWebUserStore : IWebUserStore, IWebUserLockoutStore, IWebUserEmailStore, IWebUserTenantStore, IWebUserListStore, IWebUserExternalLoginStore, IWebUserDeletionStore
 {
@@ -55,11 +56,25 @@ public sealed partial class DataWebUserStore : IWebUserStore, IWebUserLockoutSto
         return Result.Failure(outcome.Error!);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Saves a changed user, except the lockout state (<see cref="WebUser.FailedAccessCount"/>,
+    /// <see cref="WebUser.LockoutEnd"/>): <paramref name="user"/> may be a copy read before a concurrent
+    /// failed sign-in, and writing it back would lose that failure or lift a fresh lock. Lockout changes
+    /// only through <see cref="RecordFailedAccessAsync"/> and <see cref="ResetFailedAccessAsync"/>.
+    /// </summary>
     public async Task UpdateAsync(WebUser user, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
-        WebDataDatabase.Value(await _db.Repository<UserRow>().UpdateAsync(ToRow(user), cancellationToken).ConfigureAwait(false));
+        var row = ToRow(user);
+        var id = row.Id;
+        WebDataDatabase.Value(await _db.Query<UserRow>().Where(u => u.Id == id).UpdateAsync(u => new UserRow
+        {
+            NormalizedUserName = row.NormalizedUserName,
+            NormalizedEmail = row.NormalizedEmail,
+            TenantId = row.TenantId,
+            TenantScope = row.TenantScope,
+            RecordJson = row.RecordJson
+        }, cancellationToken).ConfigureAwait(false));
     }
 
     /// <inheritdoc/>

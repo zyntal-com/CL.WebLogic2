@@ -43,6 +43,7 @@ public sealed class SecurityStampSessionValidator : IWebSessionValidator
             || !string.Equals(user.SecurityStamp, session.SecurityStamp, StringComparison.Ordinal))
             return false;
 
+        WebStampCheck.Verified(context.HttpContext, session.SecurityStamp);
         session.SetString(CheckedKey, now.ToString(CultureInfo.InvariantCulture));
         return true;
     }

@@ -34,16 +34,11 @@ public sealed partial class WebAuthService
         }
 
         var user = validated.Value!.User;
+        // The address was never proven, so whoever registered it may not own it (account
+        // pre-hijacking): their password, second factors, passkeys, external logins, API keys and
+        // sessions are removed. The owner can set a password later through a reset link.
         if (!user.EmailConfirmed)
-        {
-            // The address was never proven, so whoever registered it may not own it: a password
-            // set then (account pre-hijacking) is dropped and their sessions end. The owner can set
-            // a password later through a reset link.
-            user = user with { EmailConfirmed = true, PasswordHash = null, SecurityStamp = WebUser.NewStamp() };
-            await _users.UpdateAsync(user, cancellationToken).ConfigureAwait(false);
-            await _sessionStore.DeleteForUserAsync(user.Id, cancellationToken).ConfigureAwait(false);
-            _context.Events.Publish(new Events.SecurityStampChangedEvent(user.Id));
-        }
+            user = await _accounts.ClaimUnconfirmedAsync(user, cancellationToken).ConfigureAwait(false);
         return await ContinueAsync(security, Evaluate(security, user), ["link"], persistent, cancellationToken).ConfigureAwait(false);
     }
 
@@ -65,7 +60,8 @@ public sealed partial class WebAuthService
         var methods = data[0].Split(',', StringSplitOptions.RemoveEmptyEntries);
         var persistent = data.Length > 1 && data[1] == "p";
         var user = changed.Value!;
-        var secondFactorDone = methods.Contains("otp") || methods.Contains("recovery");
+        // A passkey sign-in (user verification) or a completed second factor counts.
+        var secondFactorDone = methods.Contains("otp") || methods.Contains("recovery") || methods.Contains("passkey");
         var result = user.TwoFactorEnabled && !secondFactorDone
             ? WebSignInResult.Of(WebSignInStatus.RequiresTwoFactor, user)
             : WebSignInResult.Of(WebSignInStatus.Succeeded, user);
@@ -99,7 +95,8 @@ public sealed partial class WebAuthService
         }
 
         var user = await _users.FindByIdAsync(session.UserId, cancellationToken).ConfigureAwait(false);
-        if (user is null || user.IsDisabled || !string.Equals(user.SecurityStamp, session.SecurityStamp, StringComparison.Ordinal))
+        if (user is null || user.IsDisabled || !string.Equals(user.SecurityStamp, session.SecurityStamp, StringComparison.Ordinal)
+            || !PendingTenantMatches(security, session, user))
         {
             await _sessions.SignOutAsync(security, false, cancellationToken).ConfigureAwait(false);
             return WebSignInResult.Of(WebSignInStatus.InvalidCredentials);
@@ -120,7 +117,7 @@ public sealed partial class WebAuthService
         if (verified!.RequiresPasswordChange)
             return PasswordChangeRequired(verified, methods, persistent);
 
-        await SignInCoreAsync(security, verified, methods, fresh: true, persistent, cancellationToken).ConfigureAwait(false);
+        await SignInCoreAsync(security, verified, methods, fresh: true, persistent, endedOthers: false, cancellationToken).ConfigureAwait(false);
         return WebSignInResult.Of(WebSignInStatus.Succeeded, verified);
     }
 
@@ -155,6 +152,15 @@ public sealed partial class WebAuthService
         await _throttle.RecordSuccessAsync(throttleKey, security.ClientIp, cancellationToken).ConfigureAwait(false);
         return (null, await _lockout.ResetAsync(user, cancellationToken).ConfigureAwait(false));
     }
+
+    /// <summary>
+    /// A pending sign-in completes only on the tenant it started on, for a user of that tenant (or a
+    /// global user): the first factor was checked against that tenant's accounts.
+    /// </summary>
+    private static bool PendingTenantMatches(WebSecurityContext security, LazyWebSession session, WebUser user) =>
+        security.TenantId is null
+        || ((session.TenantId is null || string.Equals(session.TenantId, security.TenantId, StringComparison.Ordinal))
+            && (user.TenantId is null || string.Equals(user.TenantId, security.TenantId, StringComparison.Ordinal)));
 
     private bool PendingExpired(LazyWebSession session) =>
         !long.TryParse(session.GetString(PendingUntilKey), NumberStyles.None, CultureInfo.InvariantCulture, out var until)

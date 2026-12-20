@@ -63,11 +63,21 @@ public sealed class InMemoryWebUserStore : IWebUserStore, IWebUserLockoutStore, 
         return Task.FromResult(Result.Success());
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Saves a changed user, keeping the stored lockout state (<see cref="WebUser.FailedAccessCount"/>,
+    /// <see cref="WebUser.LockoutEnd"/>): <paramref name="user"/> may be a copy read before a concurrent
+    /// failed sign-in. Lockout changes only through <see cref="RecordFailedAccessAsync"/> and
+    /// <see cref="ResetFailedAccessAsync"/>.
+    /// </summary>
     public Task UpdateAsync(WebUser user, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
-        _users[user.Id] = user;
+        lock (_lock)
+        {
+            _users[user.Id] = _users.TryGetValue(user.Id, out var stored)
+                ? user with { FailedAccessCount = stored.FailedAccessCount, LockoutEnd = stored.LockoutEnd }
+                : user;
+        }
         return Task.CompletedTask;
     }
 
@@ -120,6 +130,18 @@ public sealed class InMemoryWebUserStore : IWebUserStore, IWebUserLockoutStore, 
     {
         _externalLogins.TryAdd(provider + "|" + providerKey, userId); // a link never moves to another user
         return Task.CompletedTask;
+    }
+
+    /// <inheritdoc/>
+    public Task<int> RemoveExternalLoginsAsync(string userId, CancellationToken cancellationToken)
+    {
+        var removed = 0;
+        foreach (var (key, owner) in _externalLogins)
+        {
+            if (owner == userId && _externalLogins.TryRemove(key, out _))
+                removed++;
+        }
+        return Task.FromResult(removed);
     }
 
     /// <inheritdoc/>
