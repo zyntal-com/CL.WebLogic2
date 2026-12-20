@@ -65,6 +65,12 @@ These are documented trade-offs, not open bugs:
   comments but not regex literals, so keep quotes out of a regex that comes before a `|js` value. For
   data, prefer `<script type="application/json">{model:data|json}</script>` and read it with
   `WebLogic.dom.readJson`.
+- **Template context tracking** follows the HTML tokenizer for text, tags, attributes, comments and the
+  raw-text elements (`script`, `style`, `textarea`, `title`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`).
+  It does not model the script "double-escaped" state (`<script><!--<script>…`), CDATA sections in SVG/MathML,
+  or HTML integration points inside foreign content; avoid such markup around template values. Values in URL
+  attributes are scheme-checked as a whole, so a URL assembled from several values (`href="{model:a}{model:b}"`)
+  is only as safe as each part; build URLs in code and write them as one value.
 - **Legacy password hashes.** Unknown users cost one hash with the current settings. Users whose stored
   hash uses older (cheaper) settings verify faster until they sign in once and are upgraded; timing can
   therefore tell such accounts apart. Force-rehash or reset old accounts if this matters.

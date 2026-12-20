@@ -54,7 +54,24 @@ default layout, if it has one: `b.MapGroup("/admin").WithLayout("admin/layout")`
 | `{raw:model:html}` | Write without encoding. Prefer `WebHtml` values or `\|sanitize` |
 | `{verbatim}...{/verbatim}` | Literal braces |
 
-An unknown scope word stays literal text, so inline CSS like `{color:red}` is left alone.
+An unknown scope word stays literal text, so inline CSS like `{color:red}` is left alone. So does anything
+longer than 512 characters between `{` and `}`: real directives are short.
+
+Directives that write markup (`{partial}`, `{rendersection}`, `{renderbody}`, `{renderhead}`, `{widget}`,
+`{widgetarea}`, `{form}`, `{csrf}`, `{csrf_meta}`, `{weblogic_scripts}`, `{theme_css}`, `{parent}`) and block
+boundaries (`{block}`, `{section}` and their ends) must be in element text: not in a tag or attribute, an HTML
+comment, or the text of `<script>`, `<style>`, `<textarea>`, `<title>` and similar elements. A partial or section
+is parsed as element text, so placing it anywhere else is a parse error rather than a value encoded for the wrong
+context.
+
+### Branches and loops
+
+Each branch of an `{if}` / `{elseif}` / `{else}` and each `{case}` / `{default}` is checked from the place the
+block starts. Branches may end in different places (`<input {if:model:on}checked{/if} value="{model:v}">` is
+fine) as long as they agree again before the next value or directive. A value written while they still disagree
+is a parse error, for example `<a {if:model:link}href{else}title{/if}="{model:url}">`, where the value would be a
+URL on one branch and plain text on the other. A `{foreach}` body runs any number of times, so it must end in the
+same context it starts in (close every tag, attribute and comment it opens).
 
 ## Encoding contexts
 
@@ -63,8 +80,11 @@ The parser tracks where each value lands:
 | Where | Encoding |
 |---|---|
 | Text | HTML-encoded |
+| `<textarea>`, `<title>`, `<noscript>`, `<xmp>`, `<iframe>` text | HTML-encoded (these elements end only at their own end tag: `<textarea><!--</textarea>` does not open a comment) |
+| HTML comment | HTML-encoded, and `-` is encoded too so the value cannot end the comment. `<!-->`, `<!--->` and `--!>` end a comment, as in browsers |
 | Attribute value | Attribute-encoded |
-| `href`, `src`, `action`, ... | Attribute-encoded, and URL schemes other than `http`, `https`, `mailto`, `tel` and relative are replaced by `about:blank#blocked` |
+| `href`, `src`, `action`, ... | Attribute-encoded, and URL schemes other than `http`, `https`, `mailto`, `tel` and relative are replaced by `about:blank#blocked`. A value written right after a `/` or `\` in the URL (`src="/{model:file}.js"`) that starts with another slash gets that slash percent-encoded, so it cannot form `//other-host` |
+| `<meta content>` (unless a `name`, `property` or `itemprop` attribute comes first), SVG `<set>` / `<animate…>` `to`, `from`, `values`, `by` | Treated as URLs: `http-equiv="refresh"` content and animated `href` values are scheme-checked |
 | `<img src>` | As above, and base64 raster `data:image/png\|jpeg\|gif\|webp` URLs are kept (e.g. a two-factor QR code from `QrCodeDataUri`); SVG and other `data:` URLs are blocked |
 | `style` attribute | CSS-encoded |
 | Event handler attributes (`on*`), `srcdoc` | Rejected at parse time |
@@ -81,8 +101,8 @@ Text: `upper`, `lower`, `capitalize`, `trim`, `truncate:n`, `replace:a:b`, `pref
 `default:x`, `slug`, `wordcount`, `length`/`count`, `join:sep`, `reverse`.
 Numbers and dates: `number`, `round:n`, `percent`, `abbreviate` (1.2k), `filesize`, `date:format`,
 `timeago`, `format:fmt`.
-Markup and contexts: `markdown`, `sanitize`, `nl2br` (encodes first), `attr`, `url`/`urlencode`, `js`,
-`json`, `css`.
+Markup and contexts: `markdown`, `markdown_ugc`, `sanitize`, `nl2br` (encodes first), `attr`, `url`/`urlencode`,
+`js`, `json`, `css`.
 
 Add your own with `web.AddTemplateFilter<T>()` (`ITemplateFilter`). Return `WebHtml` only when the
 filter itself guarantees safe markup.
@@ -90,7 +110,10 @@ filter itself guarantees safe markup.
 ## Markdown and sanitizing
 
 `|markdown` uses WebLogic's own CommonMark-subset renderer: raw HTML is encoded, link and image URLs
-go through the scheme policy, and pathological input is bounded. `|sanitize` runs an allowlist
+go through the scheme policy, and pathological input is bounded. It is meant for content your own authors write
+(`web.UseMarkdownOptions(...)` configures it). For Markdown written by visitors (comments, profiles, forum posts)
+use `|markdown_ugc`: links get `rel="nofollow ugc noopener noreferrer"` and images are written as their alt text,
+so user content cannot load tracking pixels or third-party images. `|sanitize` runs an allowlist
 sanitizer on WebLogic's own HTML tokenizer (`web.UseSanitizerOptions(...)` to change the allowlist).
 Use it for rich-text form fields and any stored HTML. `class` attributes are dropped except class names with an
 allowed prefix (`AllowedClassPrefixes`, `language-` by default), so user HTML cannot use the site's CSS classes.
