@@ -1,5 +1,6 @@
 using CL.WebLogic.Caching.Models;
 using CL.WebLogic.Runtime.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CL.WebLogic.Caching.Services;
 
@@ -29,6 +30,19 @@ public sealed class WebRequestCache
     public ValueTask<T> GetOrAddAsync<T>(string key, Func<CancellationToken, ValueTask<T>> factory, WebFragmentCacheOptions options, CancellationToken cancellationToken = default) =>
         _cache.GetOrAddAsync(Scoped(key), factory, options, Token(cancellationToken));
 
+    /// <summary>
+    /// Like <see cref="GetOrAddAsync{T}(string, Func{CancellationToken, ValueTask{T}}, TimeSpan?, IReadOnlyList{string}?, CancellationToken)"/>,
+    /// but the factory gets services from a DI scope of its own, created for that call and disposed after it. Use it when
+    /// the factory needs scoped services (a database context): a factory can run after the request that started it
+    /// has ended (stale-while-revalidate refreshes, other callers waiting for it), when the request's services are gone.
+    /// </summary>
+    public ValueTask<T> GetOrAddAsync<T>(string key, Func<IServiceProvider, CancellationToken, ValueTask<T>> factory, TimeSpan? duration = null, IReadOnlyList<string>? tags = null, CancellationToken cancellationToken = default) =>
+        _cache.GetOrAddAsync(Scoped(key), InOwnScope(factory), new WebFragmentCacheOptions { Duration = duration, Tags = tags ?? [] }, Token(cancellationToken));
+
+    /// <summary>The scoped-factory overload with full options (such as <see cref="WebFragmentCacheOptions.StaleFor"/>).</summary>
+    public ValueTask<T> GetOrAddAsync<T>(string key, Func<IServiceProvider, CancellationToken, ValueTask<T>> factory, WebFragmentCacheOptions options, CancellationToken cancellationToken = default) =>
+        _cache.GetOrAddAsync(Scoped(key), InOwnScope(factory), options, Token(cancellationToken));
+
     /// <summary>Removes one key.</summary>
     public void Remove(string key) => _cache.Remove(Scoped(key));
 
@@ -48,6 +62,19 @@ public sealed class WebRequestCache
             return string.Empty;
         var selected = active.For(_request.HttpContext).RootPath;
         return string.Equals(selected, active.Configured.RootPath, StringComparison.OrdinalIgnoreCase) ? string.Empty : "th:" + Path.GetFileName(selected) + "|";
+    }
+
+    private Func<CancellationToken, ValueTask<T>> InOwnScope<T>(Func<IServiceProvider, CancellationToken, ValueTask<T>> factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        // Resolved now, while the request's services are still there; the scope factory itself is a root singleton.
+        var scopes = _request.GetRequiredService<IServiceScopeFactory>();
+        return async cancellationToken =>
+        {
+            var scope = scopes.CreateAsyncScope();
+            await using (scope.ConfigureAwait(false))
+                return await factory(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
+        };
     }
 
     private CancellationToken Token(CancellationToken cancellationToken) =>
