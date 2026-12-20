@@ -6,7 +6,7 @@ namespace CL.WebLogic.Templates.Escaping;
 /// </summary>
 public enum TemplateEncodingContext
 {
-    /// <summary>Element text (and comments): HTML-encoded.</summary>
+    /// <summary>Element text (and the text of <c>textarea</c>, <c>title</c> and similar elements): HTML-encoded.</summary>
     Html,
 
     /// <summary>A quoted attribute value: attribute-encoded.</summary>
@@ -41,4 +41,11 @@ public enum TemplateEncodingContext
     /// <c>data:image/(png|jpeg|gif|webp)</c> URLs (e.g. a two-factor QR code). SVG data is never allowed.
     /// </summary>
     ImageUrlAttribute
+,
+
+    /// <summary>
+    /// Inside an HTML comment (or a bogus comment such as <c>&lt;!DOCTYPE …&gt;</c>): HTML-encoded, and <c>-</c>
+    /// is encoded too, so the value cannot end the comment.
+    /// </summary>
+    Comment
 }

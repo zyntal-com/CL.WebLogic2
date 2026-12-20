@@ -19,7 +19,7 @@ internal static class TemplateContextRules
         return context switch
         {
             TemplateEncodingContext.TagBody =>
-                "Template values cannot be written inside a tag outside an attribute value.",
+                "Template values cannot be written inside a tag outside an attribute value (or right after '<', '</' or '<!').",
             TemplateEncodingContext.UnquotedAttribute =>
                 "Template values in attributes must be inside a quoted attribute value.",
             TemplateEncodingContext.EventHandler =>
@@ -44,13 +44,18 @@ internal static class TemplateContextRules
     /// <summary>Returns an error when a URL/text-producing directive (asset, t) is not allowed here, else null.</summary>
     public static string? ValidateTextDirective(TemplateEncodingContext context, string directive) => context switch
     {
-        TemplateEncodingContext.Html or TemplateEncodingContext.Attribute or TemplateEncodingContext.UrlAttribute or TemplateEncodingContext.ImageUrlAttribute => null,
+        TemplateEncodingContext.Html or TemplateEncodingContext.Comment or TemplateEncodingContext.Attribute
+            or TemplateEncodingContext.UrlAttribute or TemplateEncodingContext.ImageUrlAttribute => null,
         _ => $"{{{directive}:…}} can only be used in element text or a quoted attribute value."
     };
 
-    /// <summary>Returns an error when a markup-producing directive is not in element text, else null.</summary>
-    public static string? ValidateMarkupDirective(TemplateEncodingContext context, string directive) =>
-        context == TemplateEncodingContext.Html ? null : $"{{{directive}}} produces markup and can only be used in element text.";
+    /// <summary>
+    /// Returns an error when a markup-producing directive (or a block boundary) is not in element text, else null.
+    /// Comments, attributes, tags and the text of script, style, textarea, title and similar elements are not
+    /// element text: the markup would be parsed differently there.
+    /// </summary>
+    public static string? ValidateMarkupDirective(bool inText, string directive) =>
+        inText ? null : $"{{{directive}}} produces markup and can only be used in element text (not in a tag, attribute, comment, or script, style, textarea or title element).";
 
     private static bool IsOneOf(string value, params string[] names) =>
         names.Any(n => string.Equals(n, value, StringComparison.OrdinalIgnoreCase));
