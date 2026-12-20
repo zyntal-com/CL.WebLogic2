@@ -62,15 +62,20 @@ public sealed class ApiKeyAuthenticationHandler : IWebAuthenticationHandler
         if (key.AllowedNetworks.Count > 0
             && (context.ClientIp is null || !IpNetworkParser.ContainsAny(IpNetworkParser.ParseAll(key.AllowedNetworks), context.ClientIp)))
             return WebAuthenticationResult.Fail("api-key-network");
-        if (context.TenantId is not null && key.TenantId is not null && !string.Equals(context.TenantId, key.TenantId, StringComparison.Ordinal))
-            return WebAuthenticationResult.Fail("api-key-tenant");
 
+        // A key without a tenant of its own belongs to its owner's tenant.
+        var tenantId = key.TenantId;
         if (key.UserId is not null && _users is not null)
         {
             var owner = await _users.FindByIdAsync(key.UserId, cancellationToken).ConfigureAwait(false);
             if (owner is null || owner.IsDisabled || Users.WebSuspension.Of(owner, now) is not null)
                 return WebAuthenticationResult.Fail("api-key-owner");
+            if (tenantId is not null && owner.TenantId is not null && !string.Equals(tenantId, owner.TenantId, StringComparison.Ordinal))
+                return WebAuthenticationResult.Fail("api-key-tenant");
+            tenantId ??= owner.TenantId;
         }
+        if (context.TenantId is not null && tenantId is not null && !string.Equals(context.TenantId, tenantId, StringComparison.Ordinal))
+            return WebAuthenticationResult.Fail("api-key-tenant");
 
         if (key.LastUsedAt is null || now - key.LastUsedAt.Value >= TimeSpan.FromMinutes(settings.TouchIntervalMinutes))
             await _store.UpdateAsync(key with { LastUsedAt = now }, cancellationToken).ConfigureAwait(false);
@@ -88,7 +93,7 @@ public sealed class ApiKeyAuthenticationHandler : IWebAuthenticationHandler
             Groups = key.Groups,
             Permissions = key.Permissions,
             Scopes = key.Scopes,
-            TenantId = key.TenantId ?? context.TenantId,
+            TenantId = tenantId ?? context.TenantId,
             AuthenticationMethods = ["apikey"],
             Claims = claims
         });

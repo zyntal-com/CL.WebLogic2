@@ -39,6 +39,9 @@ public sealed class WebFormMapperTests
         public string? Slug { get; set; } // not a field: never written to the entity
 
         public WebUploadedFile? Cover { get; set; }
+
+        [WebField(ReadOnly = true)]
+        public string? Author { get; set; } // shown only: never bound, so it must not clear the entity
     }
 
     public sealed class Post
@@ -67,6 +70,8 @@ public sealed class WebFormMapperTests
         public string? Cover { get; set; } = "keep.png";
 
         public string Untouched { get; set; } = "untouched";
+
+        public string? Author { get; set; } = "alice";
 
         public string Computed => Title + "!";
 
@@ -110,6 +115,7 @@ public sealed class WebFormMapperTests
         Assert.Equal("keep.png", post.Cover);        // uploads are never mapped
         Assert.Equal("untouched", post.Untouched);   // the form has no such field
         Assert.Equal("fixed", post.Fixed);           // init-only
+        Assert.Equal("alice", post.Author);          // security audit HIGH-04: read-only fields are never bound
     }
 
     [Fact]

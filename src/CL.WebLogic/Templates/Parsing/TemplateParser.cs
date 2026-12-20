@@ -96,9 +96,8 @@ public sealed partial class TemplateParser
         while (_pos < _src.Length)
         {
             var c = _src[_pos];
-            if (c == '{' && TryReadLegacyToken(out var legacy, out var afterLegacy))
+            if (c == '{' && TryReadLegacyToken(Flush, out var legacy, out var afterLegacy))
             {
-                Flush();
                 nodes.Add(legacy);
                 _pos = afterLegacy;
                 continue;
@@ -175,9 +174,8 @@ public sealed partial class TemplateParser
         if (TryRest(body, "t:", out var text)) { flush(); _pos = end; return Checked(new TextNode(text.Trim(), _html.Current), TemplateContextRules.ValidateTextDirective(_html.Current, "t")); }
         if (TryRest(body, "raw:", out var raw)) { flush(); _pos = end; return MakeToken(raw, raw: true, start) ?? throw Error($"Unknown scope in {{raw:{raw}}}.", start); }
 
-        if (TryMakeBareItemToken(body, start) is { } bare)
+        if (TryMakeBareItemToken(body, start, flush) is { } bare)
         {
-            flush();
             _pos = end;
             return bare;
         }
@@ -206,7 +204,7 @@ public sealed partial class TemplateParser
     /// v1 <c>{{dotted.path}}</c> token: <c>page.x</c> and <c>item.x</c> read those scopes, anything
     /// else reads the model (then globals). Encoded for its context like any other token.
     /// </summary>
-    private bool TryReadLegacyToken(out TokenNode token, out int after)
+    private bool TryReadLegacyToken(Action flush, out TokenNode token, out int after)
     {
         token = null!;
         after = _pos;
@@ -224,8 +222,9 @@ public sealed partial class TemplateParser
             : StartsWith(dotted, "item.") ? new TemplateSelector(TemplateScope.Item, dotted.Substring(5))
             : new TemplateSelector(TemplateScope.None, dotted);
 
+        flush(); // the preceding literal decides the context
         var context = _html.Current;
-        var error = TemplateContextRules.ValidateToken(context, [], raw: false);
+        var error = TemplateContextRules.ValidateToken(context, [], raw: false, _html.InScriptString, _html.InScriptTemplateLiteral);
         if (error is not null)
             throw Error(error, _pos);
 
@@ -235,7 +234,7 @@ public sealed partial class TemplateParser
     }
 
     /// <summary><c>{item}</c> or <c>{alias}</c> (optionally with filters): the current loop item itself.</summary>
-    private TokenNode? TryMakeBareItemToken(string body, int start)
+    private TokenNode? TryMakeBareItemToken(string body, int start, Action flush)
     {
         var (selectorText, filters) = SelectorSyntax.ParseExpression(body);
         TemplateSelector? selector = null;
@@ -247,6 +246,7 @@ public sealed partial class TemplateParser
         if (selector is null)
             return null;
 
+        flush(); // feed the preceding literal first: the context must be the one the value lands in
         var context = _html.Current;
         var error = TemplateContextRules.ValidateToken(context, filters, raw: false, _html.InScriptString, _html.InScriptTemplateLiteral);
         return error is null ? new TokenNode(selector, filters, raw: false, context) : throw Error(error, start);

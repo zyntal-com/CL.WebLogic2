@@ -24,6 +24,8 @@ public sealed class TemplateParserTests
     [InlineData("<input data-id=\"{model:id}\" value=\"{raw:model:x}\">", TemplateEncodingContext.Attribute)]
     [InlineData("<script>var x = {model:data|json};</script>", TemplateEncodingContext.Script)]
     [InlineData("<p>a</p><script src=\"/x.js\"></script><p>{model:name}</p>", TemplateEncodingContext.Html)]
+    [InlineData("<a href=\"{{model.url}}\">x</a>", TemplateEncodingContext.UrlAttribute)] // security audit HIGH-01: legacy tokens see the current context
+    [InlineData("<script>var s = '</scripture>'; var n = {model:n|json};</script>", TemplateEncodingContext.Script)] // security audit MED-12
     public void InfersEncodingContext(string source, TemplateEncodingContext expected) =>
         Assert.Equal(expected, TemplateParser.Parse(source).Nodes.OfType<TokenNode>().First().Context);
 
@@ -41,6 +43,12 @@ public sealed class TemplateParserTests
     [InlineData("<script>const hi = `Hello {model:name|json}`;</script>")]
     [InlineData("<script>// don't cache\nvar id = {model:id|js};</script>")] // security review: a quote in a comment is not a string
     [InlineData("<script>/* it's */ var id = {model:id|js};</script>")]
+    [InlineData("<script>var a = {{v}};</script>")] // security audit HIGH-01: the literal before a legacy token decides its context
+    [InlineData("<a {{model.attrs}}>x</a>")]
+    [InlineData("<ul>{foreach:model:xs}<li><a {item}>x</a></li>{/foreach}</ul>")] // security audit HIGH-01: bare loop items too
+    [InlineData("<script>var s = \"{model:v|json}\";</script>")] // security audit HIGH-02: |json writes its own quotes
+    [InlineData("<script>var s = '{model:v|json}';</script>")]
+    [InlineData("<script>var a = '</scripture>'; var n = {model:n};</script>")] // security audit MED-12: still inside the script
     public void RejectsUnsafePositions(string source) =>
         Assert.Throws<TemplateParseException>(() => TemplateParser.Parse(source));
 

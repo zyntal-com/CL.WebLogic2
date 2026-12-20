@@ -84,15 +84,17 @@ internal sealed class HtmlContextTracker
                     break;
 
                 case State.RawText:
+                    // Only "</script" followed by whitespace, '/' or '>' ends the element ("</scripture" does not).
                     var close = "</" + _rawTextElement;
-                    if (StartsWith(input, i, close))
+                    var after = i + close.Length;
+                    if (StartsWith(input, i, close) && after < input.Length && (char.IsWhiteSpace(input[after]) || input[after] is '/' or '>'))
                     {
                         _state = State.TagName;
                         _tagName = string.Empty;
                         _closingTag = true;
                         i += 1;
                     }
-                    else if (input.Length - i < close.Length && close.StartsWith(input.Substring(i), StringComparison.OrdinalIgnoreCase))
+                    else if (input.Length - i <= close.Length && close.StartsWith(input.Substring(i), StringComparison.OrdinalIgnoreCase))
                     {
                         _pending = input.Substring(i);
                         return;

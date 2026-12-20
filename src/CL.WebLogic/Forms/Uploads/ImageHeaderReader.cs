@@ -16,7 +16,11 @@ public static class ImageHeaderReader
             return Make("image/gif", BinaryPrimitives.ReadUInt16LittleEndian(data[6..]), BinaryPrimitives.ReadUInt16LittleEndian(data[8..]), out info);
 
         if (data.Length >= 26 && data[0] == 'B' && data[1] == 'M')
-            return Make("image/bmp", BinaryPrimitives.ReadInt32LittleEndian(data[18..]), Math.Abs(BinaryPrimitives.ReadInt32LittleEndian(data[22..])), out info);
+        {
+            // Height is negative for top-down bitmaps; int.MinValue has no absolute value.
+            var height = BinaryPrimitives.ReadInt32LittleEndian(data[22..]);
+            return Make("image/bmp", BinaryPrimitives.ReadInt32LittleEndian(data[18..]), height == int.MinValue ? 0 : Math.Abs(height), out info);
+        }
 
         if (data.Length >= 30 && data[..4].SequenceEqual("RIFF"u8) && data[8..12].SequenceEqual("WEBP"u8))
             return ReadWebP(data, out info);

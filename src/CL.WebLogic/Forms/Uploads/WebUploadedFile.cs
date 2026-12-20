@@ -31,7 +31,10 @@ public sealed class WebUploadedFile
     /// <summary>The content type the browser claimed (not trusted).</summary>
     public string ClaimedContentType => _file.ContentType ?? "";
 
-    /// <summary>The content type detected from the file's bytes.</summary>
+    /// <summary>
+    /// The content type detected from the file's bytes, safe to store and serve with: text that
+    /// starts like markup is reported as <c>text/plain</c>, never <c>text/html</c>.
+    /// </summary>
     public string DetectedType { get; }
 
     /// <summary>Size in bytes.</summary>

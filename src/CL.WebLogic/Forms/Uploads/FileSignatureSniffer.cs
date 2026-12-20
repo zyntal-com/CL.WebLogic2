@@ -58,6 +58,13 @@ public static class FileSignatureSniffer
             ? expected == detected || (expected == "text/plain" && detected == Markup)
             : detected is not (Executable or Markup);
 
+    /// <summary>
+    /// The content type to store an accepted file with. Text files that start like markup are
+    /// stored as <c>text/plain</c>, so storage or a CDN never serves them as HTML.
+    /// </summary>
+    public static string StoredType(string detected) =>
+        detected == Markup ? "text/plain" : detected;
+
     /// <summary>True for image types we can read dimensions of.</summary>
     public static bool IsImage(string detected) => detected.StartsWith("image/", StringComparison.Ordinal);
 

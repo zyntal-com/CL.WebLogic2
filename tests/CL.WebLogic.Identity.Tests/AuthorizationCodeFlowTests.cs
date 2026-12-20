@@ -158,6 +158,48 @@ public sealed class AuthorizationCodeFlowTests
     }
 
     [Fact]
+    public async Task A_request_waiting_for_a_fresh_sign_in_cannot_be_approved_directly() // security audit HIGH-09
+    {
+        await using var site = await IdentityTestSite.StartAsync();
+        var browser = await site.BrowserAsync();
+        var (_, challenge) = IdentityTestSite.Pkce();
+        var consentPage = await browser.GetAsync(IdentityTestSite.AuthorizeUrl(challenge, "openid orders:read"));
+        var csrf = IdentityTestSite.Field(await consentPage.Content.ReadAsStringAsync(), "__wl_csrf");
+
+        site.Clock.Advance(TimeSpan.FromMinutes(1));
+        // prompt=login sends the signed-in user to sign in again with a pending handle...
+        var login = await browser.GetAsync(IdentityTestSite.AuthorizeUrl(challenge, "openid orders:read", extra: "&prompt=login"));
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        var returnUrl = Uri.UnescapeDataString(login.Headers.Location!.OriginalString.Split("returnUrl=")[1]);
+        var handle = Uri.UnescapeDataString(returnUrl.Split("pending=")[1]);
+
+        // ...which must not be approved straight away without that sign-in.
+        var approve = await browser.PostAsync("/connect/authorize/consent", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__wl_csrf"] = csrf, ["request"] = handle, ["decision"] = "allow"
+        }));
+        Assert.Equal(HttpStatusCode.Redirect, approve.StatusCode);
+        Assert.StartsWith("/login?", approve.Headers.Location!.OriginalString, StringComparison.Ordinal);
+        Assert.DoesNotContain("code=", approve.Headers.Location.OriginalString, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_approval_gives_one_code_even_when_sent_twice_at_once() // security audit MED-10
+    {
+        await using var site = await IdentityTestSite.StartAsync();
+        var browser = await site.BrowserAsync();
+        var (_, challenge) = IdentityTestSite.Pkce();
+        var html = await (await browser.GetAsync(IdentityTestSite.AuthorizeUrl(challenge, "openid orders:read"))).Content.ReadAsStringAsync();
+        var form = new Dictionary<string, string>
+        {
+            ["__wl_csrf"] = IdentityTestSite.Field(html, "__wl_csrf"), ["request"] = IdentityTestSite.Field(html, "request"), ["decision"] = "allow"
+        };
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => browser.PostAsync("/connect/authorize/consent", new FormUrlEncodedContent(form))));
+        Assert.Single(responses, r => r.Headers.Location?.Query.Contains("code=", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
     public async Task Pushed_requests_are_single_use_and_required_when_the_client_says_so()
     {
         await using var site = await IdentityTestSite.StartAsync();

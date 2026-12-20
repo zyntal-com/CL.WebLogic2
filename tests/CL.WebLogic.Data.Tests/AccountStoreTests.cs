@@ -82,6 +82,15 @@ public sealed class AccountStoreTests(DataFixture fixture)
     }
 
     [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
+    public async Task Many_users_of_one_tenant_may_have_no_email(string provider) // security audit MED-21: SQL Server treats NULLs as equal in unique indexes
+    {
+        var store = new DataWebUserStore(fixture.Db(provider));
+        var tenant = "t" + Id();
+        Assert.True((await store.CreateAsync(User("a" + Id()) with { TenantId = tenant, Email = null }, default)).IsSuccess);
+        Assert.True((await store.CreateAsync(User("b" + Id()) with { TenantId = tenant, Email = null }, default)).IsSuccess);
+    }
+
+    [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
     public async Task Concurrent_failed_sign_ins_are_all_counted_and_lock_the_account(string provider)
     {
         var store = new DataWebUserStore(fixture.Db(provider));
@@ -177,5 +186,18 @@ public sealed class AccountStoreTests(DataFixture fixture)
         Assert.NotNull((await store.FindByIdAsync(key.Id, default))!.RevokedAt);
         Assert.Single(await store.ListAsync(userId, default));
         Assert.Contains(await store.ListAsync(null, default), k => k.Id == key.Id);
+    }
+
+    [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
+    public async Task A_revoke_racing_last_used_updates_stays_revoked(string provider) // security audit HIGH-14
+    {
+        var store = new DataWebApiKeyStore(fixture.Db(provider));
+        var key = new WebApiKey { Id = Id(), Prefix = Id(), SecretHash = "hash", Name = "bot", CreatedAt = DateTimeOffset.UtcNow };
+        await store.CreateAsync(key, default);
+
+        var touches = Enumerable.Range(0, 5).Select(i => store.UpdateAsync(key with { LastUsedAt = DateTimeOffset.UtcNow.AddSeconds(i) }, default));
+        await Task.WhenAll([.. touches, store.UpdateAsync(key with { RevokedAt = DateTimeOffset.UtcNow }, default)]);
+
+        Assert.NotNull((await store.FindByIdAsync(key.Id, default))!.RevokedAt);
     }
 }
