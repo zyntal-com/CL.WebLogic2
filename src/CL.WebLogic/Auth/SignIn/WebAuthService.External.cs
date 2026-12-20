@@ -38,12 +38,17 @@ public sealed partial class WebAuthService
         if (user is null || user.IsDisabled || user.PasswordHash is null)
             return WebSignInResult.Of(WebSignInStatus.NotAllowed);
 
-        var checkedPassword = await _validator.ValidateAsync(user.UserName, password, security, cancellationToken).ConfigureAwait(false);
+        var checkedPassword = await _validator.ValidateUserAsync(user, password, security, cancellationToken).ConfigureAwait(false);
         if (checkedPassword.Status is not (WebSignInStatus.Succeeded or WebSignInStatus.RequiresTwoFactor or WebSignInStatus.RequiresPasswordChange)
             || checkedPassword.User?.Id != user.Id)
         {
-            Failed(security, checkedPassword);
-            return WebSignInResult.Of(checkedPassword.Status == WebSignInStatus.NotAllowed ? WebSignInStatus.NotAllowed : checkedPassword.Status, retryAfter: checkedPassword.RetryAfter);
+            // A password that proved another account (a custom validator that finds users by name) is
+            // a failure here, never a success status for a sign-in that did not happen.
+            var status = checkedPassword.Status is WebSignInStatus.Succeeded or WebSignInStatus.RequiresTwoFactor or WebSignInStatus.RequiresPasswordChange
+                ? WebSignInStatus.InvalidCredentials
+                : checkedPassword.Status;
+            Failed(security, status == checkedPassword.Status ? checkedPassword : WebSignInResult.Of(status));
+            return WebSignInResult.Of(status, retryAfter: checkedPassword.RetryAfter);
         }
 
         user = checkedPassword.User;
@@ -59,7 +64,7 @@ public sealed partial class WebAuthService
             methods = ["pwd", "otp"];
         }
 
-        await SignInCoreAsync(security, user, methods, fresh: true, persistent: null, cancellationToken).ConfigureAwait(false);
+        await SignInCoreAsync(security, user, methods, fresh: true, persistent: null, endedOthers: false, cancellationToken).ConfigureAwait(false);
         _audit.Record(security, "auth.reauthenticate", "success", data: new Dictionary<string, string> { ["methods"] = string.Join(',', methods) });
         return WebSignInResult.Of(WebSignInStatus.Succeeded, user);
     }

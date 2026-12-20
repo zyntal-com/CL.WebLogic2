@@ -25,7 +25,12 @@ public sealed partial class WebAccountService
         _notifications.Enqueue(user, WebSecurityNotificationKind.PasswordReset, BuildLink(tokens.PasswordResetPath, token, user.TenantId));
     }
 
-    /// <summary>Sets a new password from a reset link: every session of the user ends and the lockout is cleared.</summary>
+    /// <summary>
+    /// Sets a new password from a reset link: every session of the user ends and the lockout is cleared.
+    /// The link proves the e-mail address, so it is confirmed; when it was not confirmed before, the
+    /// account may have been registered by someone else, and its other credentials (two-factor, recovery
+    /// codes, passkeys, external logins, API keys) are removed first.
+    /// </summary>
     public async Task<Result<WebUser>> ResetPasswordAsync(string token, string newPassword, CancellationToken cancellationToken)
     {
         var validated = await _tokens.ValidateAsync(WebTokenPurposes.PasswordReset, token, consume: false, cancellationToken).ConfigureAwait(false);
@@ -41,7 +46,12 @@ public sealed partial class WebAccountService
         if (spent.IsFailure)
             return Result<WebUser>.Failure(spent.Error!);
 
-        var user = spent.Value!.User with { EmailConfirmed = true, FailedAccessCount = 0, LockoutEnd = null };
+        var user = spent.Value!.User;
+        user = user.EmailConfirmed ? user : await ClaimUnconfirmedAsync(user, cancellationToken).ConfigureAwait(false);
+        // Lockout state is not written by UpdateAsync on stores with atomic counting.
+        if (_users is IWebUserLockoutStore lockouts)
+            await lockouts.ResetFailedAccessAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        user = user with { EmailConfirmed = true, FailedAccessCount = 0, LockoutEnd = null };
         return await SetPasswordAsync(user, newPassword, viaReset: true, cancellationToken).ConfigureAwait(false);
     }
 

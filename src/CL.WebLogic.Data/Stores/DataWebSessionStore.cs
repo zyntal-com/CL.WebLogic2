@@ -36,6 +36,24 @@ public sealed class DataWebSessionStore : IWebSessionStore, IWebSessionListStore
     }
 
     /// <inheritdoc/>
+    public async Task<bool> UpdateAsync(WebSessionRecord record, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        // One conditional UPDATE: a row deleted meanwhile (revoked, signed out everywhere) stays deleted.
+        var idHash = record.IdHash;
+        var userId = record.UserId;
+        var expires = record.ExpiresAt.UtcDateTime;
+        var json = WebDataJson.Write(record);
+        var updated = WebDataDatabase.Value(await _db.Query<SessionRow>().Where(s => s.IdHash == idHash)
+            .UpdateAsync(s => new SessionRow { UserId = userId, ExpiresUtc = expires, RecordJson = json }, cancellationToken).ConfigureAwait(false));
+        if (updated > 0)
+            return true;
+        // Some providers count changed rows, not matched ones: an identical row reports 0.
+        var row = WebDataDatabase.Value(await _db.Query<SessionRow>().Where(s => s.IdHash == idHash).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false));
+        return row is not null && row.RecordJson == json;
+    }
+
+    /// <inheritdoc/>
     public async Task DeleteAsync(string idHash, CancellationToken cancellationToken) =>
         WebDataDatabase.Value(await _db.Repository<SessionRow>().DeleteByIdAsync(idHash, cancellationToken).ConfigureAwait(false));
 

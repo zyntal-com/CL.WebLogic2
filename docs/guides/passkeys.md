@@ -96,7 +96,9 @@ without WebAuthn. From script, use `WebLogic.passkeys.signIn(beginUrl, finishUrl
 | Assertion | The credential must belong to the expected user (second factor, step-up). The user handle must match and is required for passwordless sign-in. The signature is checked against the stored key (ECDSA in DER form). The signature counter must move forward: a counter going backwards refuses the sign-in and publishes `PasskeyCloneSuspectedEvent`. The counter update is a compare-and-swap. |
 
 Account rules still apply after a valid passkey: disabled, other-tenant and suspended accounts are
-refused, and a required password change still applies. Two choices are deliberate:
+refused, so are accounts whose e-mail address is not confirmed while `auth.requireConfirmedEmail` is on
+(as for passwords), and a required password change still applies. A passkey counts as the second factor
+there: after the new password the user is signed in without a TOTP code. Two choices are deliberate:
 
 - **The failed-attempt lockout does not block passkeys.** It exists to stop password guessing, which
   a passkey is not. A successful passkey sign-in clears it.

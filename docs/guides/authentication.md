@@ -11,13 +11,19 @@ store contracts and WebLogic calls them.
 |---|---|---|
 | `IWebUserStore` | Users (`WebUser`): name, e-mail, password hash, security stamp, groups, permissions, tenant, 2FA secret, lockout | `web.UseUserStore<T>()` |
 | `IWebUserLockoutStore`, `IWebUserEmailStore`, `IWebUserExternalLoginStore`, `IWebUserDeletionStore` | Optional capabilities on the same class: atomic failure counting, lookup by e-mail, linked external logins, deleting users | (implement on the user store) |
-| `IWebSessionStore` | Session records keyed by the SHA-256 of the session token | `web.UseSessionStore<T>()` |
+| `IWebSessionStore` | Session records keyed by the SHA-256 of the session token. Override `UpdateAsync` with one conditional write (`UPDATE … WHERE id_hash = @id`): it saves a loaded session back and must never recreate one that was deleted meanwhile | `web.UseSessionStore<T>()` |
 | `IWebApiKeyStore` | API keys (hash of the secret, scopes, expiry, networks) | `web.UseApiKeyStore<T>()` |
 | `IWebPasskeyStore` | Passkeys (public key, user handle, counter); see [Passkeys](passkeys.md) | `web.UsePasskeyStore<T>()` |
 | `IWebRecoveryCodeStore` | Hashed recovery codes; `TryConsumeAsync` must be atomic | `web.UseRecoveryCodeStore<T>()` |
 | `IWebOneTimeUseStore` | Spent TOTP steps and single-use links (in memory by default) | `web.UseOneTimeUseStore<T>()` |
 | `IWebLoginThrottle` | Back-off per login, cap per client (in memory by default) | `web.UseLoginThrottle<T>()` |
 | `IWebSecurityNotifier` | Sends security e-mails | `web.UseMailNotifications()` (CL.Mail) or your own |
+
+A user store that implements `IWebUserLockoutStore` should keep `UpdateAsync` from writing the lockout state
+(`FailedAccessCount`, `LockoutEnd`): flows save copies read earlier in the request, and writing one back would lose
+a concurrent failure or lift a fresh lock. The built-in stores do this; lockout changes only through
+`RecordFailedAccessAsync` and `ResetFailedAccessAsync`. `IWebUserExternalLoginStore.RemoveExternalLoginsAsync(userId)`
+unlinks every provider of a user (used when an account is claimed, see [Links by e-mail](#links-by-e-mail)).
 
 Each `Use…<T>()` registers `T` as one singleton for its own type and the contract, so the app can
 inject its store by type (for its extra methods) and gets the instance WebLogic uses.
@@ -61,6 +67,18 @@ keeps "remember me" when the same user is signed in again), `SignOutAsync(everyw
 `RefreshAsync()`, `ChangePasswordAsync(current, new)`, `ListSessionsAsync()`,
 `RevokeSessionAsync(idHash)` and `GetCurrentUserAsync()`.
 
+When a different user signs in on a browser that still holds another user's session, the session's
+values (a cart, wizard state) are cleared; values set before anyone signed in are kept. Wrong passwords
+for an account without a password are refused without counting towards its lockout, so they cannot lock
+the user out of their magic links or providers.
+
+`RefreshAsync()` reloads the user into a new session id. If the user's security stamp changed, the session
+continues only when this request made the change: the session's stamp was confirmed current earlier in the
+same request, by `GetCurrentUserAsync()`, the passkey methods or the periodic stamp check. Every other
+session of the user then ends. A stamp changed anywhere else (a password reset, a change on another device)
+ends this session as well, so a stolen session cannot outlive the change by refreshing. Load the user with
+`request.Auth.GetCurrentUserAsync()` before changing their security settings, as below.
+
 ## Remember me
 
 Every sign-in method takes `persistent` ("remember me"). It carries through the second factor and a
@@ -85,7 +103,8 @@ with `WWW-Authenticate: WebLogic error="reauthentication_required"`. Users prove
 `request.Auth.ReauthenticateAsync(password, code)` (the code is required when they use two-factor
 authentication), `ReauthenticateWithPasskeyAsync` ([Passkeys](passkeys.md)) or by simply signing in
 again; refreshing the session does not count. Users without a password sign in again through their
-magic link, provider or passkey.
+magic link, provider or passkey. JWT bearer callers (`web.AddJwtBearer`) are judged by the token's `auth_time`
+claim; a token without it never counts as a recent sign-in.
 
 The listed methods must **all** have been used in the latest sign-in. The method names are `pwd`,
 `otp`, `recovery`, `passkey`, `link` and `ext:{provider}`. A passkey sign-in records only `passkey`,
@@ -99,6 +118,16 @@ web.AddAuthorizationPolicy("payouts", p => p.RequireRecentSignInAnyOf(TimeSpan.F
 ```
 
 ## Sessions as devices
+
+A session revoked while one of its requests is still running (sign out everywhere, "sign out that
+device", `Session.MaxPerUser`) stays ended: the request writes the session back with
+`IWebSessionStore.UpdateAsync`, which never recreates it, and its cookie is expired instead. Only newly
+issued session ids are inserted. If the store fails while a session is saved or ended, the cookie is
+expired rather than left pointing at the old session.
+
+With `security.session.bindToClientIp` a session ends when the client address changes. The stored
+binding is an HMAC of the address keyed with the session token (which only the browser holds), so it
+needs no configured key and works on every node and after a restart.
 
 ```csharp
 var sessions = await request.Auth.ListSessionsAsync(ct);     // browser, created, last seen, remembered, IsCurrent
@@ -129,6 +158,7 @@ refuses passwords that contain the user name or e-mail.
 ## Two-factor and recovery codes
 
 ```csharp
+var user = await request.Auth.GetCurrentUserAsync(ct);    // also confirms this session's security stamp
 var enrollment = twoFactor.BeginEnrollment(user);        // secret, otpauth URI, QR code, enrollment token
 // ... user scans the QR code and types the first code ...
 var codes = await twoFactor.ConfirmEnrollmentAsync(user, enrollment.EnrollmentToken, code, ct);
@@ -178,10 +208,17 @@ the id exactly as `WebUser.Id`, since sessions, passkeys and recovery codes are 
 `RequestEmailChangeAsync`/`ConfirmEmailChangeAsync` and `RequestMagicLinkAsync`. Tokens are
 DataProtection-protected, purpose-scoped, time-limited, bound to the user's security stamp and
 single-use. Request methods answer the same whether or not an account exists, mail is sent in the
-background, and each address gets at most a few link e-mails per 15 minutes. A magic link that
-confirms a never-confirmed address also drops any password set at registration (against account
-pre-hijacking). Changing password, e-mail or 2FA changes the security stamp, which ends the user's
-other sessions at their next check (`auth.securityStampCheckMinutes`).
+background, and each address gets at most a few link e-mails per 15 minutes. That limit is per address,
+so anyone can use it up, but the links it let through went to the address's owner and stay valid for the
+whole window (with the default `magicLinkMinutes` and `passwordResetMinutes`), so the owner is never left
+without one.
+
+A magic link or a password reset on an account whose address was never confirmed confirms it and hands
+the account to the address's owner (against account pre-hijacking): whoever registered it may have been
+someone else, so the password (magic link), two-factor and its recovery codes, passkeys, external-login
+links and API keys are removed, the security stamp changes and every session ends. Changing password,
+e-mail or 2FA changes the security stamp, which ends the user's other sessions at their next check
+(`auth.securityStampCheckMinutes`).
 
 Links use `PublicBaseUrl`. A site where each tenant has its own host registers an `IWebAccountLinkBase`
 (`web.UseAccountLinkBase<T>()`); its `BaseUrlFor(tenantId)` gives the address for a user of that tenant, so a reset
