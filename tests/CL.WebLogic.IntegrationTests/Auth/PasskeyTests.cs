@@ -195,7 +195,8 @@ public sealed class PasskeyTests
         var users = host.Services.GetRequiredService<IWebUserStore>();
         var alice = (await users.FindByLoginAsync("alice", default))!;
 
-        await users.UpdateAsync(alice with { LockoutEnd = DateTimeOffset.UtcNow.AddHours(1), FailedAccessCount = 3 }, default);
+        // Lockout changes only through the atomic lockout methods (UpdateAsync keeps it).
+        await ((IWebUserLockoutStore)users).RecordFailedAccessAsync(alice.Id, 1, DateTimeOffset.UtcNow.AddHours(1), default);
         Assert.Equal("LockedOut", await AuthTestSite.LoginAsync(host.Client));
         Assert.Equal("Succeeded", await AssertAsync(host.Client, authenticator));
         Assert.Equal(0, (await users.FindByLoginAsync("alice", default))!.FailedAccessCount);

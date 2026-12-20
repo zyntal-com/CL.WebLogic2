@@ -18,4 +18,13 @@ public interface IWebUserExternalLoginStore
     /// </summary>
     Task<bool> RemoveExternalLoginAsync(string userId, string provider, CancellationToken cancellationToken) =>
         throw new NotSupportedException($"{GetType().Name} does not support unlinking external logins.");
+
+    /// <summary>
+    /// Unlinks every external identity of the user; returns how many were removed. Used when the owner of
+    /// an e-mail address claims an account someone else registered with it (the squatter's links must
+    /// not keep working). Stores written before 5.1 do not implement it and throw
+    /// <see cref="NotSupportedException"/>.
+    /// </summary>
+    Task<int> RemoveExternalLoginsAsync(string userId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"{GetType().Name} does not support unlinking all external logins of a user.");
 }

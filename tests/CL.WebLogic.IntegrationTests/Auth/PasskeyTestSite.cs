@@ -38,7 +38,7 @@ internal static class PasskeyTestSite
         b.MapApi("/pk/signin/finish", async (r, ct) =>
         {
             var result = await r.Auth.PasskeySignInAsync(await Body(r, ct), ct);
-            return Status(result.Status + (result.Suspension is { } s ? ":" + s.Reason : ""));
+            return Status(result.Status + (result.Suspension is { } s ? ":" + s.Reason : ""), result.PasswordChangeToken);
         }, "POST").AllowAnonymous();
         b.MapApi("/pk/2fa/begin", async (r, ct) => Challenge(await r.Auth.BeginPasskeySecondFactorAsync(ct)), "POST").AllowAnonymous();
         b.MapApi("/pk/2fa/finish", async (r, ct) => Status((await r.Auth.CompleteTwoFactorWithPasskeyAsync(await Body(r, ct), ct)).Status.ToString()), "POST").AllowAnonymous();
@@ -61,7 +61,8 @@ internal static class PasskeyTestSite
     private static WebResult Challenge(Result<WebPasskeyChallenge> challenge) =>
         challenge.IsSuccess ? WebResult.Json(challenge.Value!) : WebResult.Problem(400, challenge.Error!.Message);
 
-    private static JsonResult Status(string status) => WebResult.Json(new Dictionary<string, string> { ["status"] = status });
+    private static JsonResult Status(string status, string? token = null) =>
+        WebResult.Json(new Dictionary<string, string?> { ["status"] = status, ["token"] = token });
 
     /// <summary>Begins a ceremony; returns (options, state).</summary>
     public static async Task<(JsonElement Options, string State)> BeginAsync(HttpClient client, string ceremony)

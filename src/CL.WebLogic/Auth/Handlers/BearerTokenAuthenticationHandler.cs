@@ -51,6 +51,7 @@ public sealed class BearerTokenAuthenticationHandler : IWebAuthenticationHandler
             Scopes = identity.Scopes,
             TenantId = identity.TenantId,
             AuthenticationMethods = identity.AuthenticationMethods.Count > 0 ? identity.AuthenticationMethods : ["bearer"],
+            AuthenticatedAt = identity.AuthenticatedAt, // auth_time: RequireRecentSignIn needs it
             Claims = identity.Claims
         });
     }

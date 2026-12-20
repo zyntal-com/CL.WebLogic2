@@ -37,7 +37,18 @@ public sealed class WebCredentialValidator : IWebCredentialValidator
     }
 
     /// <inheritdoc/>
-    public async Task<WebSignInResult> ValidateAsync(string login, string password, WebSecurityContext security, CancellationToken cancellationToken)
+    public Task<WebSignInResult> ValidateAsync(string login, string password, WebSecurityContext security, CancellationToken cancellationToken) =>
+        ValidateCoreAsync(login, null, password, security, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<WebSignInResult> ValidateUserAsync(WebUser user, string password, WebSecurityContext security, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return ValidateCoreAsync(user.UserName, user.Id, password, security, cancellationToken);
+    }
+
+    /// <summary>The check; with <paramref name="userId"/> the user is found by id, else by <paramref name="login"/> in the request's tenant.</summary>
+    private async Task<WebSignInResult> ValidateCoreAsync(string login, string? userId, string password, WebSecurityContext security, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(security);
         var auth = _config.Current.Auth;
@@ -53,7 +64,9 @@ public sealed class WebCredentialValidator : IWebCredentialValidator
         WebUser? user = null;
         if (login.Length > 0 && login.Length <= 256 && password.Length <= auth.Passwords.MaximumLength)
         {
-            user = await _users.FindForTenantAsync(security.TenantId, login, cancellationToken).ConfigureAwait(false);
+            user = userId is not null
+                ? await _users.FindByIdAsync(userId, cancellationToken).ConfigureAwait(false)
+                : await _users.FindForTenantAsync(security.TenantId, login, cancellationToken).ConfigureAwait(false);
             if (user is not null && security.TenantId is not null && user.TenantId is not null
                 && !string.Equals(user.TenantId, security.TenantId, StringComparison.Ordinal))
                 user = null;
@@ -72,7 +85,9 @@ public sealed class WebCredentialValidator : IWebCredentialValidator
         if (verification == WebPasswordVerification.Failed)
         {
             await _throttle.RecordFailureAsync(login, security.ClientIp, cancellationToken).ConfigureAwait(false);
-            if (user is null)
+            // Without a password nothing was guessed: counting it would let anyone lock a
+            // password-less account out of its magic links and external sign-in.
+            if (user?.PasswordHash is null)
                 return WebSignInResult.Of(WebSignInStatus.InvalidCredentials);
             if (locked)
                 return WebSignInResult.Of(WebSignInStatus.LockedOut, retryAfter: remaining);

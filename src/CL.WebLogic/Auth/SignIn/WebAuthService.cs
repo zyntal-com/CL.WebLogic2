@@ -86,14 +86,17 @@ public sealed partial class WebAuthService
     /// for external providers use <see cref="SignInExternalAsync"/>, which does.
     /// </summary>
     public Task SignInAsync(WebSecurityContext security, WebUser user, IReadOnlyList<string>? methods, bool? persistent, CancellationToken cancellationToken) =>
-        SignInCoreAsync(security, user, methods ?? ["custom"], fresh: true, persistent, cancellationToken);
+        SignInCoreAsync(security, user, methods ?? ["custom"], fresh: true, persistent, endedOthers: false, cancellationToken);
 
     /// <summary>
     /// Records the sign-in. <paramref name="fresh"/>: credentials were just verified (sets the
     /// authentication time, applies the per-user session cap and the new-device notice); otherwise
     /// the same user is re-signed (refresh, password change) and keeps time and "remember me".
     /// </summary>
-    private async Task SignInCoreAsync(WebSecurityContext security, WebUser user, IReadOnlyList<string> methods, bool fresh, bool? persistent, CancellationToken cancellationToken)
+    /// <paramref name="endedOthers"/>: every session of the user was just ended on purpose (including
+    /// the stored copy of this one), and this session continues under its new id.
+    private async Task SignInCoreAsync(WebSecurityContext security, WebUser user, IReadOnlyList<string> methods, bool fresh, bool? persistent, bool endedOthers,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(security);
         ArgumentNullException.ThrowIfNull(user);
@@ -116,6 +119,8 @@ public sealed partial class WebAuthService
         }, cancellationToken).ConfigureAwait(false);
         session.Remove(PendingUntilKey);
         session.Remove(PendingPersistentKey);
+        if (endedOthers)
+            session.ContinuesPrevious = false;
 
         _context.Events.Publish(new UserSignedInEvent(user.Id, security.Identity.Scheme, methods) { IsRefresh = !fresh });
         _audit.Record(security, "auth.signin", "success", data: new Dictionary<string, string> { ["methods"] = string.Join(',', methods) });
@@ -136,7 +141,14 @@ public sealed partial class WebAuthService
         }
     }
 
-    /// <summary>Reloads the signed-in user (new groups, permissions) into a fresh session; signs out when the user is gone, disabled or suspended.</summary>
+    /// <summary>
+    /// Reloads the signed-in user (new groups, permissions) into a fresh session; signs out when the user
+    /// is gone, disabled or suspended. When the user's security stamp changed, the session continues
+    /// (and every other session of the user ends) only if this request made the change: the session's
+    /// stamp was confirmed current earlier in the request (<see cref="GetCurrentUserAsync"/>, the passkey
+    /// methods or the periodic stamp check). A stamp changed elsewhere (a password change or reset on
+    /// another device) ends this session too, so a stolen session cannot outlive it by refreshing.
+    /// </summary>
     public async Task<bool> RefreshAsync(WebSecurityContext security, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(security);
@@ -152,8 +164,17 @@ public sealed partial class WebAuthService
         // A new stamp means the security settings changed (2FA, e-mail, password): like a password
         // change, every other session of the user ends and only this one continues.
         if (!string.Equals(user.SecurityStamp, session.SecurityStamp, StringComparison.Ordinal))
+        {
+            if (!WebStampCheck.WasVerified(security.HttpContext, session.SecurityStamp))
+            {
+                await SignOutAsync(security, false, cancellationToken).ConfigureAwait(false);
+                return false;
+            }
             await _sessionStore.DeleteForUserAsync(user.Id, cancellationToken).ConfigureAwait(false);
-        await SignInCoreAsync(security, user, session.AuthenticationMethods, fresh: false, persistent: null, cancellationToken).ConfigureAwait(false);
+            await SignInCoreAsync(security, user, session.AuthenticationMethods, fresh: false, persistent: null, endedOthers: true, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        await SignInCoreAsync(security, user, session.AuthenticationMethods, fresh: false, persistent: null, endedOthers: false, cancellationToken).ConfigureAwait(false);
         return true;
     }
 
@@ -161,7 +182,20 @@ public sealed partial class WebAuthService
     public async Task<WebUser?> GetCurrentUserAsync(WebSecurityContext security, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(security);
-        return security.Identity.UserId is { } id ? await _users.FindByIdAsync(id, cancellationToken).ConfigureAwait(false) : null;
+        var user = security.Identity.UserId is { } id ? await _users.FindByIdAsync(id, cancellationToken).ConfigureAwait(false) : null;
+        await NoteStampAsync(security, user, cancellationToken).ConfigureAwait(false);
+        return user;
+    }
+
+    /// <summary>Remembers for this request that the session's stamp matched the stored user (see <see cref="RefreshAsync"/>).</summary>
+    private async Task NoteStampAsync(WebSecurityContext security, WebUser? user, CancellationToken cancellationToken)
+    {
+        if (user is null || security.Identity.Scheme != WebAuthenticationSchemes.Session)
+            return;
+        var session = await _sessions.GetAsync(security, cancellationToken).ConfigureAwait(false);
+        if (session.AuthStage == WebSessionAuthStage.Authenticated && string.Equals(session.UserId, user.Id, StringComparison.Ordinal)
+            && string.Equals(session.SecurityStamp, user.SecurityStamp, StringComparison.Ordinal))
+            WebStampCheck.Verified(security.HttpContext, user.SecurityStamp);
     }
 
     /// <summary>Changes the signed-in user's password, ends their other sessions and keeps this one.</summary>
@@ -182,7 +216,7 @@ public sealed partial class WebAuthService
         // session cannot guess it without limit.
         if (user.PasswordHash is null)
             return CodeLogic.Core.Results.Result.Failure(CodeLogic.Core.Results.Error.Validation(WebAuthErrorCodes.WrongPassword, "The current password is not correct."));
-        var checkedPassword = await _validator.ValidateAsync(user.UserName, currentPassword ?? string.Empty, security, cancellationToken).ConfigureAwait(false);
+        var checkedPassword = await _validator.ValidateUserAsync(user, currentPassword ?? string.Empty, security, cancellationToken).ConfigureAwait(false);
         if (checkedPassword.Status is not (WebSignInStatus.Succeeded or WebSignInStatus.RequiresTwoFactor or WebSignInStatus.RequiresPasswordChange)
             || checkedPassword.User?.Id != user.Id)
         {
@@ -200,7 +234,7 @@ public sealed partial class WebAuthService
             return CodeLogic.Core.Results.Result.Failure(changed.Error!);
 
         await _sessionStore.DeleteForUserAsync(user.Id, cancellationToken).ConfigureAwait(false);
-        await SignInCoreAsync(security, changed.Value!, session.AuthenticationMethods, fresh: false, persistent: null, cancellationToken).ConfigureAwait(false);
+        await SignInCoreAsync(security, changed.Value!, session.AuthenticationMethods, fresh: false, persistent: null, endedOthers: true, cancellationToken).ConfigureAwait(false);
         return CodeLogic.Core.Results.Result.Success();
     }
 
@@ -209,7 +243,7 @@ public sealed partial class WebAuthService
         switch (result.Status)
         {
             case WebSignInStatus.Succeeded:
-                await SignInCoreAsync(security, result.User!, methods, fresh: true, persistent, cancellationToken).ConfigureAwait(false);
+                await SignInCoreAsync(security, result.User!, methods, fresh: true, persistent, endedOthers: false, cancellationToken).ConfigureAwait(false);
                 return result;
             case WebSignInStatus.RequiresTwoFactor:
                 await BeginSecondFactorAsync(security, result.User!, methods, persistent, cancellationToken).ConfigureAwait(false);

@@ -34,7 +34,8 @@ public sealed class SignInHardeningTests
     {
         // Security review: only the right password said LockedOut, so guessing during a lock was free.
         await using var host = await AuthTestSite.StartAsync();
-        await AuthTestSite.CreateUserAsync(host, change: u => u with { LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(10) });
+        var user = await AuthTestSite.CreateUserAsync(host);
+        await ((IWebUserLockoutStore)host.Services.GetRequiredService<IWebUserStore>()).RecordFailedAccessAsync(user.Id, 1, DateTimeOffset.UtcNow.AddMinutes(10), default);
 
         Assert.Equal("LockedOut", await AuthTestSite.LoginAsync(host.Client, password: "wrong password!"));
         Assert.Equal("LockedOut", await AuthTestSite.LoginAsync(host.Client));
@@ -55,12 +56,13 @@ public sealed class SignInHardeningTests
     [Fact]
     public async Task Refreshing_after_a_security_change_ends_the_other_sessions()
     {
-        // Like enabling two-factor: the stamp changes and the same request refreshes the session.
+        // Like enabling two-factor: the stamp changes and the same request refreshes the session. The
+        // user comes from request.Auth, which confirms the session's stamp was current before the change.
         await using var host = await AuthTestSite.StartAsync(web: w => w.AddContributor(new DelegateContributor(b =>
             b.MapApi("/auth/new-stamp", async (r, ct) =>
             {
                 var users = r.Services.GetRequiredService<IWebUserStore>();
-                var current = (await users.FindByIdAsync(r.Identity.UserId!, ct))!;
+                var current = (await r.Auth.GetCurrentUserAsync(ct))!;
                 await users.UpdateAsync(current with { SecurityStamp = WebUser.NewStamp() }, ct);
                 return WebResult.Text((await r.Auth.RefreshAsync(ct)).ToString());
             }, "POST")), new WebContributorDescriptor { Id = "tests.stamp", Name = "Stamp" }));
