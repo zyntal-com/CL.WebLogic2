@@ -13,6 +13,7 @@ namespace CL.WebLogic.Forms.Uploads;
 public sealed class WebUploadChecker
 {
     private const int HeaderBytes = 64 * 1024;
+    private const int MaxJpegSegments = 1024;
 
     private readonly WebLogicConfigHolder _config;
     private readonly WebFormMessages _messages;
@@ -74,17 +75,27 @@ public sealed class WebUploadChecker
             await using (var stream = file.OpenReadStream())
                 await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
             var detected = FileSignatureSniffer.Detect(header);
-            if (!FileSignatureSniffer.Matches(extension, detected))
-            {
-                errors.Add(key, _messages.Format("fileContent", field.Label, name));
-                continue;
-            }
-
             int? width = null, height = null;
             if (ImageHeaderReader.TryRead(header, out var image))
             {
                 width = image.Width;
                 height = image.Height;
+            }
+            else if (ImageHeaderReader.IsJpegStart(header) && file.Length > header.Length)
+            {
+                // Metadata (EXIF, ICC, XMP) can push a JPEG's frame header past the first bytes: walk the segments.
+                await using var stream = file.OpenReadStream();
+                if (await ImageHeaderReader.ReadJpegAsync(stream, MaxJpegSegments, cancellationToken).ConfigureAwait(false) is { } jpeg)
+                {
+                    detected = jpeg.ContentType;
+                    width = jpeg.Width;
+                    height = jpeg.Height;
+                }
+            }
+            if (!FileSignatureSniffer.Matches(extension, detected))
+            {
+                errors.Add(key, _messages.Format("fileContent", field.Label, name));
+                continue;
             }
             if (rules.ImagesOnly && width is null)
             {
