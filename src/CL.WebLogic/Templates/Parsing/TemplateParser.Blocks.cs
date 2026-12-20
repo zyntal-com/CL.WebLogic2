@@ -18,6 +18,9 @@ public sealed partial class TemplateParser
     // Each level costs a few stack frames: a crafted theme nesting thousands deep would overflow the stack.
     private const int MaxNesting = 64;
 
+    // Branches that end in different places are followed separately until they agree; this bounds the work.
+    private const int MaxBranchPositions = 16;
+
     private void Enter(int start, bool block = false)
     {
         if (!block)
@@ -44,10 +47,18 @@ public sealed partial class TemplateParser
         Enter(start);
         try
         {
+            // The body runs any number of times, so it must end where it starts; {empty} runs instead of it.
+            var before = _html.Save();
             var body = ParseNodes(TemplateStopKind.Foreach, out var term);
+            if (!_html.Matches(before))
+                throw Error($"The {{foreach:{rest}}} body must end in the same markup context it starts in: close every tag, attribute and comment it opens.", start);
             IReadOnlyList<TemplateNode>? empty = null;
             if (term is not null && Eq(term, "empty"))
+            {
+                _html.Restore(before);
                 empty = ParseNodes(TemplateStopKind.Foreach, out _);
+                JoinBranches([before, _html.Save()], start);
+            }
             return new ForeachNode(selector, string.IsNullOrEmpty(alias) ? null : alias, body, empty);
         }
         finally
@@ -57,11 +68,17 @@ public sealed partial class TemplateParser
         }
     }
 
-    private void ParseSection(string name)
+    // A section is rendered where the layout's {rendersection} is (element text), not where it is defined: it starts
+    // and ends in element text, and the markup around it continues as if it were not there.
+    private void ParseSection(string name, int start)
     {
-        Enter(_pos);
+        Enter(start);
+        var before = _html.Save();
         var body = ParseNodes(TemplateStopKind.Section, out _);
         _nesting--;
+        if (TemplateContextRules.ValidateMarkupDirective(_html.InText, "/section") is { } error)
+            throw Error($"Section '{name}' must end in element text: {error}", start);
+        _html.Restore(before);
         _sections.Add(new SectionDefinition(name, body));
     }
 
@@ -80,7 +97,7 @@ public sealed partial class TemplateParser
         Enter(start, block: true);
         var body = ParseNodes(TemplateStopKind.Block, out _);
         _blockDepth--;
-        if (TemplateContextRules.ValidateMarkupDirective(_html.Current, "/block") is { } error)
+        if (TemplateContextRules.ValidateMarkupDirective(_html.InText, "/block") is { } error)
             throw Error($"Block '{name}' must end in element text: {error}", start);
         return new BlockNode(name, body);
     }
@@ -107,21 +124,43 @@ public sealed partial class TemplateParser
         }
     }
 
+    // Every branch is parsed from the position the {if} starts at; the markup after {/if} continues from all of
+    // their ends (and from the start when there is no {else}).
     private IfNode ParseIfBranches(TemplateCondition condition, TemplateStopKind stop, int start)
     {
-        var branches = new List<ConditionalBranch> { new(condition, ParseNodes(stop, out var term)) };
+        var before = _html.Save();
+        var ends = new List<HtmlContextTracker.Snapshot>();
+        var branches = new List<ConditionalBranch> { new(condition, ParseBranch(stop, before, ends, out var term)) };
         IReadOnlyList<TemplateNode>? elseBody = null;
 
         while (term is not null && StartsWith(term, "elseif:"))
         {
             var next = SelectorSyntax.TryParseCondition(term.Substring(7), IsAlias) ?? throw Error($"Unknown scope in condition '{term}'.", start);
-            branches.Add(new ConditionalBranch(next, ParseNodes(stop, out term)));
+            branches.Add(new ConditionalBranch(next, ParseBranch(stop, before, ends, out term)));
         }
 
         if (term is not null && Eq(term, "else"))
-            elseBody = ParseNodes(stop, out _);
+            elseBody = ParseBranch(stop, before, ends, out _);
+        else
+            ends.Add(before);
 
+        JoinBranches(ends, start);
         return new IfNode(branches, elseBody);
+    }
+
+    private List<TemplateNode> ParseBranch(TemplateStopKind stop, HtmlContextTracker.Snapshot before, List<HtmlContextTracker.Snapshot> ends, out string? term)
+    {
+        _html.Restore(before);
+        var nodes = ParseNodes(stop, out term);
+        ends.Add(_html.Save());
+        return nodes;
+    }
+
+    private void JoinBranches(IEnumerable<HtmlContextTracker.Snapshot> ends, int start)
+    {
+        _html.Join(ends);
+        if (_html.Positions > MaxBranchPositions)
+            throw Error($"Branches leave the markup in more than {MaxBranchPositions} different places; make each branch open and close the same markup.", start);
     }
 
     private SwitchNode ParseSwitch(string rest, int start)
@@ -138,10 +177,14 @@ public sealed partial class TemplateParser
         }
     }
 
+    // Like {if}: each case is parsed from the position the {switch} starts at. Text between the cases is never
+    // written, so it does not move the position either.
     private SwitchNode ParseSwitchBody(TemplateSelector subject, int start)
     {
         var cases = new List<SwitchCase>();
         IReadOnlyList<TemplateNode>? defaultBody = null;
+        var before = _html.Save();
+        var ends = new List<HtmlContextTracker.Snapshot>();
 
         ParseNodes(TemplateStopKind.SwitchBody, out var term);
         while (term is not null && !Eq(term, "/switch"))
@@ -151,16 +194,20 @@ public sealed partial class TemplateParser
                 throw Error($"Unexpected {{{term}}} in switch.", start);
 
             var value = isCase ? term.Substring(5).Trim().Trim('"', '\'') : null;
-            var body = ParseNodes(isCase ? TemplateStopKind.CaseBody : TemplateStopKind.DefaultBody, out var t);
+            var body = ParseBranch(isCase ? TemplateStopKind.CaseBody : TemplateStopKind.DefaultBody, before, ends, out var t);
             if (isCase) cases.Add(new SwitchCase(value!, body));
             else defaultBody = body;
 
+            _html.Restore(before);
             if (t is not null && (Eq(t, "/case") || Eq(t, "/default")))
                 ParseNodes(TemplateStopKind.SwitchBody, out term);
             else
                 term = t;
         }
 
+        if (defaultBody is null)
+            ends.Add(before);
+        JoinBranches(ends, start);
         return new SwitchNode(subject, cases, defaultBody);
     }
 

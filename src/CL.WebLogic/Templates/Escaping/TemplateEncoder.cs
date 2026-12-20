@@ -48,8 +48,56 @@ public static class TemplateEncoder
             TemplateEncodingContext.StyleAttribute or TemplateEncodingContext.Style => Html.Encode(SanitizeCssValue(text)),
             TemplateEncodingContext.Script => JavaScriptEncoder.Default.Encode(text),
             TemplateEncodingContext.Html => HtmlText(text),
+            TemplateEncodingContext.Comment => Html.Encode(text).Replace("-", "&#x2D;", StringComparison.Ordinal),
             _ => Html.Encode(text)
         };
+    }
+
+    /// <summary>
+    /// Guards a URL value written after a <c>/</c> or <c>\</c> already in the attribute (<paramref name="written"/>):
+    /// a value starting with another slash would turn <c>/{value}</c> into <c>//host</c>, a URL on another site.
+    /// That leading slash is percent-encoded (tabs and line breaks before it, which browsers drop, are removed).
+    /// Any other value is returned unchanged.
+    /// </summary>
+    internal static string GuardUrlContinuation(string text, StringBuilder written)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        if (string.IsNullOrEmpty(text) || !EndsWithSlash(written))
+            return text;
+
+        var start = 0;
+        while (start < text.Length && text[start] is '\t' or '\n' or '\r')
+            start++;
+        if (start >= text.Length || text[start] is not ('/' or '\\'))
+            return text;
+        return string.Concat(text[start] == '/' ? "%2F" : "%5C", text.AsSpan(start + 1));
+    }
+
+    private static readonly string[] SlashEntities = ["&#x2F;", "&#x5C;", "&#47;", "&#92;", "&sol;", "&bsol;"];
+
+    private static bool EndsWithSlash(StringBuilder written)
+    {
+        var end = written.Length;
+        while (end > 0 && written[end - 1] is '\t' or '\n' or '\r')
+            end--;
+        if (end == 0)
+            return false;
+        if (written[end - 1] is '/' or '\\')
+            return true;
+        if (written[end - 1] != ';')
+            return false;
+
+        foreach (var entity in SlashEntities)
+        {
+            if (end < entity.Length)
+                continue;
+            var match = true;
+            for (var i = 0; i < entity.Length && match; i++)
+                match = char.ToLowerInvariant(written[end - entity.Length + i]) == char.ToLowerInvariant(entity[i]);
+            if (match)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
