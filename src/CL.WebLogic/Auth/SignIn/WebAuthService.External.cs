@@ -42,8 +42,13 @@ public sealed partial class WebAuthService
         if (checkedPassword.Status is not (WebSignInStatus.Succeeded or WebSignInStatus.RequiresTwoFactor or WebSignInStatus.RequiresPasswordChange)
             || checkedPassword.User?.Id != user.Id)
         {
-            Failed(security, checkedPassword);
-            return WebSignInResult.Of(checkedPassword.Status == WebSignInStatus.NotAllowed ? WebSignInStatus.NotAllowed : checkedPassword.Status, retryAfter: checkedPassword.RetryAfter);
+            // A password that proved another account (a custom validator that finds users by name) is
+            // a failure here, never a success status for a sign-in that did not happen.
+            var status = checkedPassword.Status is WebSignInStatus.Succeeded or WebSignInStatus.RequiresTwoFactor or WebSignInStatus.RequiresPasswordChange
+                ? WebSignInStatus.InvalidCredentials
+                : checkedPassword.Status;
+            Failed(security, status == checkedPassword.Status ? checkedPassword : WebSignInResult.Of(status));
+            return WebSignInResult.Of(status, retryAfter: checkedPassword.RetryAfter);
         }
 
         user = checkedPassword.User;
