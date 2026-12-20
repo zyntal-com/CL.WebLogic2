@@ -60,7 +60,9 @@ Messages come from the localizer (`IWebTextLocalizer`, keys `forms.required`, `f
 ## Rendering
 
 In a template: `{form:event-signup}` (optional `action="/path"`, `class="..."`, `submit="..."`,
-`renderer="plain"`). In code: `await request.Forms.RenderAsync<EventSignupForm>(...)`.
+`renderer="plain"`). In code: `await request.Forms.RenderAsync<EventSignupForm>(...)`. Without `action` the form
+posts to the current path, written URL-encoded (`/%5Chost`, never `/\host`); a path that is not plainly local
+(such as `//host`) gets no `action` at all, so the browser posts to the page itself.
 
 The renderer writes labels, help text, ARIA attributes, native validation attributes, the CSRF field,
 the anti-bot fields and a JSON schema the client uses for the same rules. `forms.renderer` selects
@@ -86,9 +88,14 @@ b.MapPage("/signup", async (r, ct) =>
   `fallbackTemplate` with the values and errors; success redirects with `303` and the message is shown on the next
   page as a toast (a one-shot flash). An invalid form without `fallbackTemplate` goes back to the page it was posted
   from (a Referer on this site) with the errors as a toast, otherwise it gets a plain `422` text answer.
+  A success without a redirect goes back to the posted path and query, URL-encoded. Every local redirect is
+  written percent-encoded (non-ASCII, spaces, control characters, backslashes) and never as `//host`.
 - Flash messages work for any redirect: call `WebFlash.Set(http, "Saved.", "success")` (inject `WebFlash`) and the
   next page that renders `{weblogic_scripts}` shows it once. `WebFlash.Take(http)` reads and clears it if a page
   wants to show it itself (for visitors without JavaScript).
+- Repeater items keep the indexes they were posted with: after the client removed an item, `Lines[0]` and
+  `Lines[3]` bind as two items, and their errors, show-when conditions and files stay on `Lines[0].…` and
+  `Lines[3].…`. An item that posted only a file is an item too.
 - `submission.AddError(field, message)` adds server-side errors (empty field = form-level).
 - `request.Forms.Prefill(model)` fills an edit form before rendering.
 - Posted names match field names case-insensitively (`email`, `Email` and `EMAIL` all bind to `Email`),
@@ -116,8 +123,12 @@ r.Forms.Prefill(r.Forms.Mapper.ToForm<Post, PostForm>(existingPost));
 - Properties pair up by name (case-insensitive). `[WebFormMapFrom("Body")]` on a form property names
   the entity property; on an entity property it names the form property.
 - **Form → entity writes only the form's fields** — what binding fills. `[WebIgnore]` properties,
-  properties that are not fields, uploads (`WebUploadedFile`; store them through `IWebUploadSink`),
-  read-only and `init`-only entity properties are never written.
+  properties that are not fields, read-only fields (also when an `IWebFormConfigurator` made them read-only),
+  uploads (`WebUploadedFile`; store them through `IWebUploadSink`), and read-only and `init`-only entity
+  properties are never written.
+- Map the submission instead of its model to also leave out the fields that were hidden (show-when) in that
+  post, so the entity keeps its values instead of getting the model's defaults:
+  `r.Forms.Mapper.ToEntity(submission, existingPost)`.
 - Mark sensitive entity properties `[WebFormMapIgnore]` (owner id, roles, password hash, security
   stamp): they are skipped in both directions, even when a form has a field of the same name.
 - Conversions are safe or skipped: nullable wrappers, enums by name (and defined numeric values),
@@ -133,8 +144,12 @@ r.Forms.Prefill(r.Forms.Mapper.ToForm<Post, PostForm>(existingPost));
 
 `IWebFormOptionsProvider` supplies values for selects, radios, checkbox lists and autocomplete
 (`GetOptionsAsync`, `SearchAsync`, `IsValidAsync`). Posted values are always checked against the
-provider. Providers are private by default: set `AllowAnonymous` or a `Policy`. The client calls
-`/_weblogic/forms/options/{provider}` (rate-limited). `WebFormHttpLookupProvider` proxies an external
+provider with `IsValidAsync`, autocomplete included (only a field explicitly typed `Text` takes free text):
+each distinct value once, and a field posting more than `WebFormService.MaxProviderValuesPerField` (100)
+distinct values is refused without any lookup. Fixed options match case-insensitively and the option's own
+spelling is stored (`DK` binds as `dk`). Providers are private by default: set `AllowAnonymous` or a `Policy`.
+The same rule applies when a form renders: options of a provider the visitor may not read are not written
+into the page (the select renders empty). The client calls `/_weblogic/forms/options/{provider}` (rate-limited). `WebFormHttpLookupProvider` proxies an external
 HTTPS lookup, only to hosts listed in `forms.allowedLookupHosts`.
 
 Remote validation of a single field (`[WebField(Remote = true)]`) is served at
@@ -147,9 +162,13 @@ reset or magic-link form.
 
 `WebUploadedFile` properties are bound from multipart posts with size, count and extension limits,
 magic-byte detection (`DetectedType`) and image dimensions read by WebLogic's own header reader (PNG,
-JPEG, GIF, WebP, BMP). The bytes must match the extension; an extension WebLogic has no signature for
-(for example `.svg` or `.html`) refuses programs and anything that starts like markup, because storage or a
-CDN that picks the content type from the name could serve it as a live page. Nothing is stored automatically; call an `IWebUploadSink` (`web.UseUploadSink<T>()`,
+JPEG, GIF, WebP, BMP; a JPEG whose metadata pushes the frame header past the first 64 KB is read by skipping
+its segments). The bytes must match the extension; an extension WebLogic has no signature for
+(for example `.svg` or `.html`) refuses programs and markup, because storage or a CDN that picks the content
+type from the name could serve it as a live page. Markup is text that starts with a tag, or active markup
+anywhere in the first 64 KB (`<script`, `<svg`, `<html`, `<!doctype`, `<iframe`, ... tags, an `on…=` handler or a
+`javascript:` URL in a tag), in UTF-8, single-byte encodings or UTF-16 with a byte order mark. Text extensions
+(`.txt`, `.csv`, `.md`, `.json`) still accept it and store it as `text/plain`. Nothing is stored automatically; call an `IWebUploadSink` (`web.UseUploadSink<T>()`,
 default on CL.Storage) or handle the stream yourself. Stored names are random; the original name is
 only metadata.
 
@@ -188,7 +207,9 @@ if (!submission.IsComplete || !submission.IsValid)
 ```
 
 Earlier steps travel in a DataProtection-protected token (no server state), each post only accepts
-the current step's fields, and the last step validates everything again.
+the current step's fields, and the last step validates everything again. Files are not carried between
+steps: a file field is checked on its own step only, and the completed submission holds the files of the last
+step. Put upload fields on the last step, or store files on their own step through `IWebUploadSink`.
 
 ## Anti-bot
 

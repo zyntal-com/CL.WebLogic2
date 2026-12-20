@@ -59,7 +59,7 @@ public abstract partial class WebFormRenderer
     {
         var value = values.Count > 0 ? values[0] ?? "" : "";
         var describedBy = string.Join(' ', new[] { string.IsNullOrEmpty(field.Help) ? null : id + "-help", invalid ? errorId : null }.Where(s => s is not null));
-        var options = request.ProviderOptions.TryGetValue(field.Name, out var loaded) ? loaded : field.Options;
+        var options = request.ProviderOptions.TryGetValue(WebFormRenderRequest.OptionsKey(key), out var loaded) ? loaded : field.Options;
         var html = _services.Builders.Get();
 
         switch (field.Type)

@@ -46,7 +46,7 @@ internal static class FormTestServices
         var visible = WebFormVisibility.For(definition, values);
         var errors = new WebFormErrors();
         var model = (T)Binder.Bind(definition, definition.Fields, values, visible, errors);
-        Validator.Validate(definition, definition.Fields, model!, visible, errors);
+        Validator.Validate(definition, definition.Fields, model!, visible, errors, values);
         return (model, errors);
     }
 

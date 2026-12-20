@@ -72,7 +72,10 @@ public sealed partial class WebFormService
         var visible = WebFormVisibility.For(definition, values);
         var fields = lastStep ? definition.Fields : [.. definition.FieldsOf(steps[stepIndex].Name)];
 
-        var model = (TModel)_binder.Bind(definition, definition.Fields, values, visible, errors);
+        // Repeater items keep their posted indexes everywhere (binding, files, rules, errors); an item that
+        // only posted a file still counts as an item.
+        var bound = WithFileKeys(values, form.Files);
+        var model = (TModel)_binder.Bind(definition, definition.Fields, bound, visible, errors);
         WebFormSubmission<TModel> submission;
         if (back)
         {
@@ -81,11 +84,14 @@ public sealed partial class WebFormService
         }
         else
         {
+            var stepFields = definition.FieldsOf(steps.Count == 0 ? null : steps[stepIndex].Name).ToList();
             if (form.Files.Count > 0)
-                await BindFilesAsync(request, definition.Id, definition.FieldsOf(steps.Count == 0 ? null : steps[stepIndex].Name), "", form.Files, model!, visible, errors, cancellationToken).ConfigureAwait(false);
-            _validator.Validate(definition, fields, model!, visible, errors);
+                await BindFilesAsync(request, definition.Id, stepFields, "", form.Files, model!, visible, bound, errors, cancellationToken).ConfigureAwait(false);
+            // Files are not carried between wizard steps: a file field is checked on its own step only.
+            var checkVisible = steps.Count == 0 ? visible : OnStepOrNotFile(definition, stepFields, visible);
+            _validator.Validate(definition, fields, model!, checkVisible, errors, bound);
             if (!errors.Any)
-                await CheckProviderChoicesAsync(definition, fields, values, visible, request, errors, "", cancellationToken).ConfigureAwait(false);
+                await CheckProviderChoicesAsync(definition, fields, bound, visible, request, errors, "", cancellationToken).ConfigureAwait(false);
             if (!errors.Any && lastStep)
                 await RunValidatorsAsync(definition, model, request, null, errors, cancellationToken).ConfigureAwait(false);
 
@@ -119,7 +125,7 @@ public sealed partial class WebFormService
         var visible = WebFormVisibility.For(definition, values);
         var errors = new WebFormErrors();
         var model = _binder.Bind(definition, definition.Fields, values, visible, errors);
-        _validator.Validate(definition, [target], model, visible, errors);
+        _validator.Validate(definition, [target], model, visible, errors, values);
         if (!errors.Has(target.Name))
             await CheckProviderChoicesAsync(definition, [target], values, visible, request, errors, "", cancellationToken).ConfigureAwait(false);
         if (!errors.Has(target.Name))
@@ -173,60 +179,6 @@ public sealed partial class WebFormService
     private static bool IsInternal(string key, WebRequestContext request) =>
         key.StartsWith("__wl_", StringComparison.OrdinalIgnoreCase)
         || string.Equals(key, request.GetRequiredService<Configuration.Services.WebLogicConfigHolder>().Current.Security.Csrf.FieldName, StringComparison.OrdinalIgnoreCase);
-
-    private async Task BindFilesAsync(WebRequestContext request, string formId, IEnumerable<WebFieldDefinition> fields, string prefix, IFormFileCollection files, object model,
-        Func<string, bool> visible, WebFormErrors errors, CancellationToken cancellationToken)
-    {
-        foreach (var field in fields)
-        {
-            var key = prefix + field.Name;
-            if (field.Type == WebFieldType.File && visible(key) && !field.ReadOnly)
-            {
-                var rules = field.File ?? new WebFileRules();
-                if (request.GetService<IWebUploadRules>() is { } adjust)
-                    rules = await adjust.ResolveAsync(request, formId, field, rules, cancellationToken).ConfigureAwait(false);
-                await _uploads.BindAsync(field, key, files, model, errors, rules, cancellationToken).ConfigureAwait(false);
-            }
-            else if (field.Repeater is not null && field.Property.GetValue(model) is System.Collections.IList items)
-            {
-                for (var i = 0; i < items.Count; i++)
-                {
-                    if (items[i] is { } item)
-                        await BindFilesAsync(request, formId, field.Repeater.Fields, $"{key}[{i}].", files, item, visible, errors, cancellationToken).ConfigureAwait(false);
-                }
-            }
-        }
-    }
-
-    // Repeaters recurse: their items' provider fields are posted as "{field}[{index}].{name}".
-    private async Task CheckProviderChoicesAsync(WebFormDefinition definition, IEnumerable<WebFieldDefinition> fields, Dictionary<string, StringValues> values,
-        Func<string, bool> visible, WebRequestContext request, WebFormErrors errors, string prefix, CancellationToken cancellationToken)
-    {
-        foreach (var field in fields)
-        {
-            var key = prefix + field.Name;
-            if (field.Repeater is not null && visible(key))
-            {
-                foreach (var index in WebFormBinder.RepeaterIndexes(field, key, values))
-                    await CheckProviderChoicesAsync(definition, field.Repeater.Fields, values, visible, request, errors, $"{key}[{index}].", cancellationToken).ConfigureAwait(false);
-                continue;
-            }
-            if (field.OptionsProvider is null || field.Options.Count > 0 || field.Type is WebFieldType.Autocomplete or WebFieldType.Text || !visible(key))
-                continue;
-            var provider = _options.Get(field.OptionsProvider);
-            if (provider is null || !values.TryGetValue(key, out var posted))
-                continue;
-            var context = new WebFormOptionsRequest { Identity = request.Identity, Security = request.Security, FormId = definition.Id, Field = field.Name };
-            foreach (var value in posted.Where(v => !string.IsNullOrWhiteSpace(v)))
-            {
-                if (!await provider.IsValidAsync(value!.Trim(), context, cancellationToken).ConfigureAwait(false))
-                {
-                    errors.Add(key, _messages.Format("choice", field.Label));
-                    break;
-                }
-            }
-        }
-    }
 
     private static async Task RunValidatorsAsync<TModel>(WebFormDefinition definition, TModel model, WebRequestContext request, string? onlyField, WebFormErrors errors, CancellationToken cancellationToken)
     {

@@ -34,6 +34,27 @@ public sealed class WebFormRenderRequest
     /// <summary>Extra CSS class on the form element.</summary>
     public string? CssClass { get; init; }
 
-    /// <summary>Options loaded from providers, by field name.</summary>
+    /// <summary>
+    /// Options loaded from providers, by <see cref="OptionsKey"/>: the field name for a top-level field,
+    /// <c>{repeater}.{field}</c> for a field of a repeater item (so a top-level <c>Country</c> and a repeater's
+    /// <c>Country</c> keep their own options).
+    /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<WebFieldOption>> ProviderOptions { get; init; } = new Dictionary<string, IReadOnlyList<WebFieldOption>>();
+
+    /// <summary>The <see cref="ProviderOptions"/> key of a field key: item indexes removed (<c>Lines[3].Country</c> → <c>Lines.Country</c>).</summary>
+    public static string OptionsKey(string fieldKey)
+    {
+        ArgumentNullException.ThrowIfNull(fieldKey);
+        if (!fieldKey.Contains('[', StringComparison.Ordinal))
+            return fieldKey;
+        var builder = new System.Text.StringBuilder(fieldKey.Length);
+        var depth = 0;
+        foreach (var c in fieldKey)
+        {
+            if (c == '[') depth++;
+            else if (c == ']' && depth > 0) depth--;
+            else if (depth == 0) builder.Append(c);
+        }
+        return builder.ToString();
+    }
 }

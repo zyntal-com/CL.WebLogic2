@@ -115,10 +115,8 @@ public sealed class FormsContributor : IWebContributor
     {
         if (!provider.AllowAnonymous && !request.Identity.IsAuthenticated)
             return WebResult.Problem(StatusCodes.Status401Unauthorized, "Sign in to use this lookup");
-        if (provider.Policy is null)
-            return null;
-        var result = await _authorization.AuthorizeAsync(request.Security, provider.Policy, null, cancellationToken).ConfigureAwait(false);
-        return result.Succeeded ? null : WebResult.Problem(result.Challenge ? StatusCodes.Status401Unauthorized : StatusCodes.Status403Forbidden);
+        var status = await WebFormOptionsAccess.CheckAsync(provider, request.Identity, request.Security, _authorization, cancellationToken).ConfigureAwait(false);
+        return status == 0 ? null : WebResult.Problem(status);
     }
 
     private static string? Limit(string? value) => value is { Length: > 0 and <= 128 } ? value : null;
