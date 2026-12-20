@@ -49,6 +49,35 @@ public sealed class CmsEntryAccessTests
     }
 
     [Fact]
+    public async Task An_old_slug_only_redirects_readers_who_may_read_the_entry_and_only_while_it_is_published() // security audit MED-20
+    {
+        await using var site = await CmsTestSite.StartAsync(web => web.UseCmsEntryAccess<InternalOnlyAccess>());
+        var editor = await site.EditorAsync();
+        async Task<long> RenameAsync(string id, string slug, long version) =>
+            (await CmsTestSite.JsonAsync(await CmsTestSite.PostAsync(editor, $"{Api}/entries/{id}/slug", new { slug, version }))).GetProperty("version").GetInt64();
+        var visitor = site.Host.CreateClient();
+
+        var (staffId, staffVersion) = await PublishedAsync(editor, "staff-old", "internal");
+        await RenameAsync(staffId, "staff-new-secret", staffVersion);
+        using (var hidden = await visitor.GetAsync("/blog/staff-old"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+            Assert.Null(hidden.Headers.Location);
+        }
+        using (var hiddenApi = await visitor.GetAsync(Api + "/content/post/staff-old"))
+            Assert.DoesNotContain("staff-new-secret", await hiddenApi.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.MovedPermanently, (await editor.GetAsync("/blog/staff-old")).StatusCode);
+
+        var (openId, openVersion) = await PublishedAsync(editor, "open-old", "public");
+        openVersion = await RenameAsync(openId, "open-new", openVersion);
+        Assert.Equal(HttpStatusCode.MovedPermanently, (await visitor.GetAsync("/blog/open-old")).StatusCode);
+        await CmsTestSite.PostAsync(editor, $"{Api}/entries/{openId}/unpublish", new { version = openVersion });
+        using var takenDown = await visitor.GetAsync("/blog/open-old");
+        Assert.Equal(HttpStatusCode.NotFound, takenDown.StatusCode);
+        Assert.Null(takenDown.Headers.Location);
+    }
+
+    [Fact]
     public async Task Without_a_policy_every_published_entry_stays_public()
     {
         await using var site = await CmsTestSite.StartAsync();

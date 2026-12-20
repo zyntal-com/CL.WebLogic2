@@ -17,7 +17,10 @@ public sealed class ThemePreviewTests
             config.Theme.LocalPath = "themes/main";
             config.Theme.Settings["accent"] = "#00ff00";
         }, web => web.AddContributor(new DelegateContributor(b =>
-            b.MapPage("/home", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/home"))).AllowAnonymous()),
+        {
+            b.MapPage("/home", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/home"))).AllowAnonymous();
+            b.MapPage("/assets-page", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/assets"))).AllowAnonymous();
+        }),
             new CL.WebLogic.Routing.Models.WebContributorDescriptor { Id = "tests.theme", Name = "Theme" }));
 
         host.WriteContentFile("themes/main/theme.json", """{ "name": "Main", "settings": { "accent": { "type": "color", "default": "#000000" } } }""");
@@ -63,6 +66,30 @@ public sealed class ThemePreviewTests
 
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(admin, HttpMethod.Delete)).StatusCode);
         Assert.Contains("<h1>main</h1>", await admin.GetStringAsync("/home"));
+    }
+
+    [Fact]
+    public async Task A_preview_needs_a_real_theme_and_keeps_its_asset_urls_to_itself() // security audit MED-16
+    {
+        await using var host = await StartAsync();
+        host.WriteContentFile("themes/main/templates/assets.html", "<link href=\"{asset:only-dark.css}\">");
+        host.WriteContentFile("themes/dark/assets/only-dark.css", "dark");
+        host.WriteContentFile("themes/notatheme/assets/site.css", "x"); // a folder without theme.json
+        var admin = host.CreateClient();
+        await admin.GetAsync("/signin?user=admin&perms=weblogic.theme.preview");
+        var visitor = host.CreateClient();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(admin, HttpMethod.Post, new { theme = "notatheme" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(admin, HttpMethod.Post, new { theme = "dark" })).StatusCode);
+
+        Assert.Contains("/assets/only-dark.css?v=", await admin.GetStringAsync("/assets-page"));
+        Assert.Contains("\"/assets/only-dark.css\"", await visitor.GetStringAsync("/assets-page")); // not the previewed theme's cached URL
+
+        using var previewed = await admin.GetAsync("/assets/site.css?v=1");
+        Assert.Contains("no-store", previewed.Headers.CacheControl!.ToString());
+        Assert.False(previewed.Headers.CacheControl.Public);
+        using var configured = await visitor.GetAsync("/assets/site.css?v=1");
+        Assert.True(configured.Headers.CacheControl!.Public);
     }
 
     [Fact]

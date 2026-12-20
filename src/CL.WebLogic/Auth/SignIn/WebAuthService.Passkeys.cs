@@ -4,7 +4,8 @@ using CL.WebLogic.Auth.Users;
 using CL.WebLogic.Security.Identity;
 using CL.WebLogic.Security.Pipeline;
 using CL.WebLogic.Security.Sessions;
-using CodeLogic.Core.Results;
+using CodeLogic.Core.Results;
+
 using CL.WebLogic.Auth.Accounts;
 
 namespace CL.WebLogic.Auth.SignIn;
@@ -90,6 +91,8 @@ public sealed partial class WebAuthService
         var user = await SessionUserAsync(security, cancellationToken).ConfigureAwait(false);
         if (user is null || user.IsDisabled)
             return WebSignInResult.Of(WebSignInStatus.NotAllowed);
+        if (WebSuspension.Of(user, _time.GetUtcNow()) is { } suspension)
+            return WebSignInResult.Suspended(user, suspension);
 
         var (failure, verified) = await VerifyFactorAsync(security, user, async u =>
         {

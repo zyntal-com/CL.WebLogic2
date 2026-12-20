@@ -188,7 +188,8 @@ A theme declares typed settings in `theme.json`; the site sets them in `theme.se
 ### Choosing the theme per request
 
 `IWebThemeSelector` picks a theme folder next to the configured one for a request (per tenant or host); the first
-selector that names an existing folder wins. Pages use that theme with its parents, and fragment cache keys
+selector that names a theme folder (one with a `theme.json`, not a link to another folder) wins. Assets of a
+theme other than the configured one are sent `private, no-store`. Pages use that theme with its parents, and fragment cache keys
 include it. A selector should depend only on what the output cache varies by (host, tenant), or on the user being
 signed in (signed-in responses are never output-cached).
 

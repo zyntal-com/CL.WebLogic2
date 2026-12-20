@@ -136,7 +136,7 @@ public sealed partial class WebAuthService
         }
     }
 
-    /// <summary>Reloads the signed-in user (new groups, permissions) into a fresh session; signs out when the user is gone or disabled.</summary>
+    /// <summary>Reloads the signed-in user (new groups, permissions) into a fresh session; signs out when the user is gone, disabled or suspended.</summary>
     public async Task<bool> RefreshAsync(WebSecurityContext security, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(security);
@@ -144,7 +144,7 @@ public sealed partial class WebAuthService
         if (session.AuthStage != WebSessionAuthStage.Authenticated || session.UserId is null)
             return false;
         var user = await _users.FindByIdAsync(session.UserId, cancellationToken).ConfigureAwait(false);
-        if (user is null || user.IsDisabled)
+        if (user is null || user.IsDisabled || WebSuspension.Of(user, _time.GetUtcNow()) is not null)
         {
             await SignOutAsync(security, false, cancellationToken).ConfigureAwait(false);
             return false;

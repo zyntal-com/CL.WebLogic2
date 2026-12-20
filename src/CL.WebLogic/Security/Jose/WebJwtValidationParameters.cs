@@ -26,8 +26,9 @@ public sealed class WebJwtValidationParameters
 
     /// <summary>
     /// The JOSE <c>typ</c> values accepted (compared without case and without an <c>application/</c>
-    /// prefix). Null accepts any type <b>except</b> <see cref="AccessTokenType"/>, so an access token
-    /// can never pass as an ID token; set <c>["at+jwt"]</c> to accept access tokens only.
+    /// prefix). Null accepts ID tokens only: no <c>typ</c> or <c>JWT</c>, so an access token
+    /// (<see cref="AccessTokenType"/>) or a logout token (<c>logout+jwt</c>) never passes as one;
+    /// set <c>["at+jwt"]</c> to accept access tokens only.
     /// </summary>
     public IReadOnlyList<string>? AllowedTypes { get; init; }
 

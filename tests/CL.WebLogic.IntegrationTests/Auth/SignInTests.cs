@@ -198,6 +198,22 @@ public sealed class SignInTests
     }
 
     [Fact]
+    public async Task A_password_change_token_does_not_work_once_the_account_is_disabled() // security audit HIGH-10
+    {
+        await using var host = await AuthTestSite.StartAsync();
+        var user = await AuthTestSite.CreateUserAsync(host, change: u => u with { RequiresPasswordChange = true });
+        var response = await AuthTestSite.PostRawAsync(host.Client, "/auth/login", new { login = "alice", password = AuthTestSite.Password });
+        var token = (await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<System.Text.Json.JsonElement>(response.Content)).GetProperty("token").GetString();
+
+        var users = host.Services.GetRequiredService<IWebUserStore>();
+        await users.UpdateAsync((await users.FindByIdAsync(user.Id, default))! with { IsDisabled = true }, default);
+
+        Assert.Equal("NotAllowed", await AuthTestSite.PostAsync(host.Client, "/auth/complete-change", new { token, newPassword = "a brand new passphrase" }));
+        Assert.Null(await AuthTestSite.MeAsync(host.Client));
+        Assert.Equal(user.PasswordHash, (await users.FindByIdAsync(user.Id, default))!.PasswordHash);
+    }
+
+    [Fact]
     public async Task SignOutEverywhere_EndsOtherSessions()
     {
         await using var host = await AuthTestSite.StartAsync();

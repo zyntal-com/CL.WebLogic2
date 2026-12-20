@@ -52,6 +52,14 @@ public sealed class TemplateParserTests
     public void RejectsUnsafePositions(string source) =>
         Assert.Throws<TemplateParseException>(() => TemplateParser.Parse(source));
 
+    [Fact]
+    public void Nesting_is_limited() // security audit MED-13: deep nesting overflowed the stack
+    {
+        string Nested(int depth) => string.Concat(Enumerable.Repeat("{if:model:x}", depth)) + "x" + string.Concat(Enumerable.Repeat("{/if}", depth));
+        TemplateParser.Parse(Nested(60));
+        Assert.Throws<TemplateParseException>(() => TemplateParser.Parse(Nested(5000)));
+    }
+
     [Theory]
     [InlineData("<script>var n = '{model:n|js}';</script>")]
     [InlineData("<script>var n = \"a {model:n|js} b\"; var m = {model:m|json};</script>")]

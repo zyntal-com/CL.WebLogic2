@@ -44,6 +44,39 @@ public sealed class DashboardTests
         Assert.Equal(first, Id(await saved.Content.ReadFromJsonAsync<JsonElement>()));
     }
 
+    private sealed class MixedDefaults : CL.WebLogic.Dashboard.Services.IWebDashboardDefaults
+    {
+        public ValueTask<IReadOnlyList<CL.WebLogic.Dashboard.Models.WebDashboardItem>> GetAsync(string dashboardKey, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<CL.WebLogic.Dashboard.Models.WebDashboardItem>>(
+            [
+                new() { WidgetName = "greeting", Zone = "main" },
+                new() { WidgetName = "payroll", Zone = "main", Parameters = new Dictionary<string, string> { ["account"] = "ceo" } }
+            ]);
+    }
+
+    [Fact]
+    public async Task Default_items_the_caller_may_not_see_are_left_out() // security audit MED-19
+    {
+        await using var host = await WidgetTestSite.StartAsync(web: w =>
+        {
+            CL.WebLogic.Hosting.Services.WebLogicFeaturesBuilderExtensions.UseDashboardDefaults<MixedDefaults>(w);
+            w.AddContributor(new CL.WebLogic.Testing.Services.DelegateContributor(b => CL.WebLogic.Widgets.Services.WebWidgetContributionExtensions.MapWidget(b, "payroll",
+                    (_, _) => ValueTask.FromResult(CL.WebLogic.Widgets.Models.WebWidgetResult.FromHtml("<p>pay</p>")),
+                    o => o.Access = new CL.WebLogic.Security.Authorization.WebAccessRule { Permissions = ["payroll.read"] })),
+                new CL.WebLogic.Routing.Models.WebContributorDescriptor { Id = "tests.payroll", Name = "Payroll" });
+        });
+        await host.Client.GetAsync("/signin?user=u1");
+        var names = (await host.Client.GetFromJsonAsync<JsonElement>("/_weblogic/dashboard/home")).GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("widgetName").GetString()).ToList();
+        Assert.Equal(["greeting"], names);
+
+        var hr = host.CreateClient();
+        await hr.GetAsync("/signin?user=u2&perms=payroll.read");
+        var allowed = (await hr.GetFromJsonAsync<JsonElement>("/_weblogic/dashboard/home")).GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("widgetName").GetString()).ToList();
+        Assert.Equal(["greeting", "payroll"], allowed);
+    }
+
     [Fact]
     public async Task Dashboards_need_an_owner()
     {

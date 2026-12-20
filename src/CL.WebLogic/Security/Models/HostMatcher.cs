@@ -22,9 +22,17 @@ public sealed class HostMatcher
     {
         if (AllowsAny)
             return true;
-        if (string.IsNullOrEmpty(host))
+        if (string.IsNullOrEmpty(host) || !IsHostSyntax(host))
             return false;
         var h = host.ToLowerInvariant();
         return _exact.Contains(h) || _suffixes.Any(s => h.EndsWith(s, StringComparison.Ordinal) && h.Length > s.Length);
     }
+
+    /// <summary>
+    /// True when <paramref name="host"/> has only the characters of a host name or IP literal: letters, digits,
+    /// <c>.</c>, <c>-</c>, <c>_</c> and, for IPv6, <c>[</c>, <c>]</c> and <c>:</c>. URL delimiters (<c>/ ? # @ \ %</c>)
+    /// and spaces never are, so <c>evil.test/.example.com</c> cannot pass as a subdomain.
+    /// </summary>
+    public static bool IsHostSyntax(string host) =>
+        host.Length is > 0 and <= 255 && host.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' or '[' or ']' or ':');
 }

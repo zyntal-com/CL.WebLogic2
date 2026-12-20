@@ -93,12 +93,18 @@ public sealed class GitThemeSource : IWebThemeSource
         return repository;
     }
 
-    private static string Combine(string root, string subPath)
+    // The theme folder inside the clone: below the root by path (not a sibling sharing its prefix,
+    // like "{RepositoryId}-other"), and not reached through a link the repository carries.
+    internal static string Combine(string root, string subPath)
     {
-        var full = Path.GetFullPath(string.IsNullOrWhiteSpace(subPath) ? root : Path.Combine(root, subPath));
-        var rootFull = Path.GetFullPath(root);
-        return full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)
-            ? full
-            : throw new InvalidOperationException("Theme sub-path must stay inside the repository.");
+        if (!string.IsNullOrWhiteSpace(subPath) && Path.IsPathRooted(subPath))
+            throw new InvalidOperationException("Theme sub-path must be relative to the repository.");
+        var rootFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(string.IsNullOrWhiteSpace(subPath) ? rootFull : Path.Combine(rootFull, subPath)));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var inside = string.Equals(full, rootFull, comparison) || full.StartsWith(rootFull + Path.DirectorySeparatorChar, comparison);
+        if (!inside || (Directory.Exists(full) && ThemeLinks.AnyBelow(rootFull, new DirectoryInfo(full))))
+            throw new InvalidOperationException("Theme sub-path must stay inside the repository.");
+        return full;
     }
 }

@@ -26,6 +26,7 @@ internal static partial class FormsTestSite
             web.AddForm<ContactForm>()
                .AddForm<JoinForm>()
                .AddForm<AvatarForm>()
+               .AddForm<TripForm>()
                .AddFormValidator<ContactForm, TakenNameValidator>()
                .AddFormOptions("countries", [new WebFieldOption("dk", "Denmark"), new WebFieldOption("se", "Sweden"), new WebFieldOption("no", "Norway")])
                .AddFormOptions("staff", [new WebFieldOption("u1", "Ada")], allowAnonymous: false)
@@ -72,6 +73,12 @@ internal static partial class FormsTestSite
             return FormResult.Success(data: new { submission.Model.Email, submission.Model.DisplayName });
         }, "POST").AllowAnonymous();
 
+        b.MapPage("/trip", async (r, ct) => WebResult.Html((await r.Forms.RenderAsync<TripForm>(cancellationToken: ct)).Html)).AllowAnonymous();
+        b.MapPage("/trip", async (r, ct) =>
+        {
+            var submission = await r.Forms.BindAsync<TripForm>(ct);
+            return submission.IsValid ? FormResult.Success("Saved.") : submission.Invalid();
+        }, "POST").AllowAnonymous();
         b.MapPage("/avatar", async (r, ct) => WebResult.Html((await r.Forms.RenderAsync<AvatarForm>(cancellationToken: ct)).Html)).AllowAnonymous();
         b.MapApi("/avatar", async (r, ct) =>
         {

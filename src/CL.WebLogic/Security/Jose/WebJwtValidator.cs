@@ -75,7 +75,7 @@ public static class WebJwtValidator
     {
         var type = NormalizedType(jwt);
         if (allowed is null)
-            return type != WebJwtValidationParameters.AccessTokenType;
+            return type is null or "jwt"; // an ID token: never an access token (at+jwt) or a logout token (logout+jwt)
         return type is not null && allowed.Any(a => Normalize(a) == type);
     }
 

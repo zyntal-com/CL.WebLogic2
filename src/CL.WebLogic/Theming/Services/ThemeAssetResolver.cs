@@ -47,6 +47,12 @@ public sealed class ThemeAssetResolver
         _time = time ?? TimeProvider.System;
     }
 
+    /// <summary>The request's theme (its folders), for caches of what <see cref="TryResolve"/> found.</summary>
+    internal string CurrentKey => _theme.Current.Key;
+
+    /// <summary>True when the request uses the configured theme, not one a selector or preview picked.</summary>
+    internal bool IsConfiguredTheme => string.Equals(_theme.Current.Key, _theme.Configured.Key, StringComparison.Ordinal);
+
     /// <summary>Resolves <paramref name="relativePath"/> (the part after the assets URL prefix) to an existing file.</summary>
     public bool TryResolve(string? relativePath, out FileInfo file)
     {

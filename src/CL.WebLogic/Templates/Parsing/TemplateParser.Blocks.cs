@@ -15,6 +15,17 @@ public sealed partial class TemplateParser
         "partial", "asset", "t", "raw", "model", "page", "query", "route", "item", "param", "loop", "user", "block", "extends", "theme"
     };
 
+    // Each level costs a few stack frames: a crafted theme nesting thousands deep would overflow the stack.
+    private const int MaxNesting = 64;
+
+    private void Enter(int start, bool block = false)
+    {
+        if (!block)
+            _nesting++;
+        if (_nesting + _blockDepth > MaxNesting)
+            throw Error($"Blocks are nested more than {MaxNesting} deep.", start);
+    }
+
     private ForeachNode ParseForeach(string rest, int start)
     {
         var source = rest.Trim();
@@ -30,7 +41,7 @@ public sealed partial class TemplateParser
 
         var selector = SelectorSyntax.TryParseSelector(source, IsAlias) ?? throw Error($"Unknown scope in {{foreach:{rest}}}.", start);
         if (alias is not null) _aliases.Add(alias);
-        _nesting++;
+        Enter(start);
         try
         {
             var body = ParseNodes(TemplateStopKind.Foreach, out var term);
@@ -48,7 +59,7 @@ public sealed partial class TemplateParser
 
     private void ParseSection(string name)
     {
-        _nesting++;
+        Enter(_pos);
         var body = ParseNodes(TemplateStopKind.Section, out _);
         _nesting--;
         _sections.Add(new SectionDefinition(name, body));
@@ -66,6 +77,7 @@ public sealed partial class TemplateParser
             throw Error($"Block '{name}' is defined twice.", start);
 
         _blockDepth++;
+        Enter(start, block: true);
         var body = ParseNodes(TemplateStopKind.Block, out _);
         _blockDepth--;
         if (TemplateContextRules.ValidateMarkupDirective(_html.Current, "/block") is { } error)
@@ -84,7 +96,7 @@ public sealed partial class TemplateParser
         if (negate) condition = new NotCondition(condition);
 
         var stop = negate ? TemplateStopKind.IfNotBody : TemplateStopKind.IfBody;
-        _nesting++;
+        Enter(start);
         try
         {
             return ParseIfBranches(condition, stop, start);
@@ -115,7 +127,7 @@ public sealed partial class TemplateParser
     private SwitchNode ParseSwitch(string rest, int start)
     {
         var subject = SelectorSyntax.TryParseSelector(rest.Trim(), IsAlias) ?? throw Error($"Unknown scope in {{switch:{rest}}}.", start);
-        _nesting++;
+        Enter(start);
         try
         {
             return ParseSwitchBody(subject, start);

@@ -13,6 +13,8 @@ namespace CL.WebLogic.Theming.Services;
 /// </summary>
 public sealed class ThemeAssetUrlResolver : ITemplateAssetUrlResolver
 {
+    private const int MaxEntries = 2048;
+    // Keyed by the request's theme too: a previewed theme's URLs must not be served to the configured one.
     private readonly ConcurrentDictionary<string, (DateTimeOffset CheckedAt, string Prefix, string Url)> _cache = new(StringComparer.Ordinal);
     private readonly ThemeAssetResolver _assets;
     private readonly WebLogicConfigHolder _config;
@@ -38,7 +40,8 @@ public sealed class ThemeAssetUrlResolver : ITemplateAssetUrlResolver
         var theme = _config.Current.Theme;
         var prefix = string.IsNullOrWhiteSpace(theme.AssetsBaseUrl) ? theme.AssetsUrlPrefix.TrimEnd('/') : theme.AssetsBaseUrl.Trim().TrimEnd('/');
         var checkSeconds = theme.TemplateChangeCheckSeconds;
-        if (_cache.TryGetValue(relative, out var cached) && cached.Prefix == prefix
+        var key = _assets.CurrentKey + "\n" + relative;
+        if (_cache.TryGetValue(key, out var cached) && cached.Prefix == prefix
             && (checkSeconds == 0 || now - cached.CheckedAt < TimeSpan.FromSeconds(checkSeconds)))
             return cached.Url;
 
@@ -46,7 +49,9 @@ public sealed class ThemeAssetUrlResolver : ITemplateAssetUrlResolver
             ? ContributedUrl(prefix, relative[..colon], relative[(colon + 1)..].TrimStart('/'))
             : ThemeUrl(prefix, relative);
 
-        _cache[relative] = (now, prefix, url);
+        if (_cache.Count >= MaxEntries)
+            _cache.Clear();
+        _cache[key] = (now, prefix, url);
         return url;
     }
 

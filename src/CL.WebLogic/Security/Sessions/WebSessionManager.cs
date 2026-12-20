@@ -175,7 +175,8 @@ public sealed class WebSessionManager
     private void ExpirePreSessionCookie(HttpContext httpContext)
     {
         var name = WebSessionCookies.Name(httpContext, _config.Current.Security.Csrf.PreSessionCookieName);
-        if (httpContext.Request.Cookies.ContainsKey(name) && !httpContext.Response.HasStarted)
+        // Always: the browser may hold the cookie even when this request did not send it.
+        if (!httpContext.Response.HasStarted)
             httpContext.Response.Cookies.Delete(name, WebSessionCookies.Options(httpContext, null));
     }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using CL.WebLogic.Auth.External;
+using CL.WebLogic.Auth.Tokens;
 using CL.WebLogic.Runtime.Models;
 using CodeLogic.Core.Results;
 
@@ -23,14 +24,18 @@ public sealed partial class SteamOpenIdProvider : IWebExternalLoginProvider
     // OpenID 2.0 §11.4: these must be covered by the signature, or Steam's is_valid says nothing about them.
     private static readonly string[] MustBeSigned = ["op_endpoint", "return_to", "response_nonce", "assoc_handle", "claimed_id", "identity"];
 
+    private const long MaxResponseBytes = 64 * 1024;
+
     private readonly IHttpClientFactory _http;
     private readonly TimeProvider _time;
+    private readonly IWebOneTimeUseStore? _once;
 
-    /// <summary>Creates the provider.</summary>
-    public SteamOpenIdProvider(IHttpClientFactory http, TimeProvider? time = null)
+    /// <summary>Creates the provider; with <paramref name="once"/>, each Steam assertion signs in once only.</summary>
+    public SteamOpenIdProvider(IHttpClientFactory http, TimeProvider? time = null, IWebOneTimeUseStore? once = null)
     {
         _http = http;
         _time = time ?? TimeProvider.System;
+        _once = once;
     }
 
     /// <inheritdoc/>
@@ -67,6 +72,8 @@ public sealed partial class SteamOpenIdProvider : IWebExternalLoginProvider
         ArgumentNullException.ThrowIfNull(challenge);
         var query = request.HttpContext.Request.Query;
         string Get(string key) => query.TryGetValue(key, out var v) ? v.ToString() : string.Empty;
+        if (query.Any(p => p.Key.StartsWith("openid.", StringComparison.Ordinal) && p.Value.Count > 1))
+            return Fail("The Steam response repeats a field.");
 
         if (Get("openid.mode") != "id_res")
             return Fail("The Steam sign-in was cancelled.");
@@ -89,7 +96,9 @@ public sealed partial class SteamOpenIdProvider : IWebExternalLoginProvider
         try
         {
             using var content = new FormUrlEncodedContent(fields);
-            using var response = await _http.CreateClient(WebExternalLoginHttp.ClientName).PostAsync(new Uri(Endpoint), content, cancellationToken).ConfigureAwait(false);
+            using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(Endpoint)) { Content = content };
+            using var response = await _http.CreateClient(WebExternalLoginHttp.ClientName).SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            await response.Content.LoadIntoBufferAsync(MaxResponseBytes, cancellationToken).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode || !body.Split('\n').Any(line => line.Trim() == "is_valid:true"))
                 return Fail("Steam did not confirm the sign-in.");
@@ -98,6 +107,14 @@ public sealed partial class SteamOpenIdProvider : IWebExternalLoginProvider
         {
             return Fail("Steam could not be reached; try again.");
         }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Fail("Steam did not answer in time; try again.");
+        }
+
+        // check_authentication is stateless: Steam confirms the same assertion again, so spend its nonce here.
+        if (_once is not null && !await _once.TryUseAsync("steam-nonce:" + Get("openid.response_nonce"), _time.GetUtcNow() + NonceMaxAge + TimeSpan.FromMinutes(2), cancellationToken).ConfigureAwait(false))
+            return Fail("This Steam sign-in was already used; sign in again.");
 
         return Result<WebExternalLoginInfo>.Success(new WebExternalLoginInfo { Provider = Name, ProviderKey = match.Groups[1].Value });
     }

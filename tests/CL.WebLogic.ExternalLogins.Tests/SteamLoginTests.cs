@@ -80,6 +80,18 @@ public sealed class SteamLoginTests
     }
 
     [Fact]
+    public async Task An_assertion_signs_in_once() // security audit MED-09: check_authentication confirms a replay too
+    {
+        using var steam = new FakeSteam(valid: true);
+        await using var host = await StartAsync(steam);
+        var issued = DateTimeOffset.UtcNow;
+
+        Assert.Equal("ok:" + SteamId, await host.Client.GetStringAsync((await ChallengeAsync(host, issued: issued)).Callback));
+        Assert.Equal("failed:This Steam sign-in was already used; sign in again.",
+            await host.Client.GetStringAsync((await ChallengeAsync(host, issued: issued)).Callback));
+    }
+
+    [Fact]
     public async Task Unconfirmed_or_foreign_identities_are_refused()
     {
         using var steam = new FakeSteam(valid: false);

@@ -81,9 +81,9 @@ public sealed partial class WebCmsContributor
             return problem;
         if (_options.FindType(request.GetRouteValue("type")) is not { } type)
             return WebResult.Problem(StatusCodes.Status404NotFound, detail: "Unknown content type.");
-        var (entry, redirect) = await _cms.ResolveAsync(Tenant(request), type, request.GetRouteValue("slug") ?? "", cancellationToken).ConfigureAwait(false);
+        var (entry, redirect, target) = await _cms.ResolveWithTargetAsync(Tenant(request), type, request.GetRouteValue("slug") ?? "", cancellationToken).ConfigureAwait(false);
         if (entry?.Published is null || !await _access.CanReadAsync(entry, request.HttpContext, cancellationToken).ConfigureAwait(false))
-            return redirect is null
+            return redirect is null || target is null || !await _access.CanReadAsync(target, request.HttpContext, cancellationToken).ConfigureAwait(false)
                 ? WebResult.Problem(StatusCodes.Status404NotFound, detail: "Not found.")
                 : WebResult.Json(new { redirect }, StatusCodes.Status404NotFound);
         Tag(request, WebCmsPublisher.AllTag, WebCmsPublisher.EntryTag(entry.Id));

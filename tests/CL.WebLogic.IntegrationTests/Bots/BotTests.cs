@@ -55,6 +55,7 @@ public sealed class BotTests
             web.AddContributor(new DelegateContributor(b =>
             {
                 b.MapPage("/about", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/about"))).AllowAnonymous().WithMarkdown();
+                b.MapPage("/docs/{name}", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/about"))).AllowAnonymous().WithMarkdown();
                 b.MapPage("/plain", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/about"))).AllowAnonymous().WithRobots("noai, noimageai");
                 b.MapPage("/private", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/about"))).WithRobots("all").WithMarkdown();
             }), new Routing.Models.WebContributorDescriptor { Id = "tests.bots", Name = "Bots" });
@@ -114,6 +115,20 @@ public sealed class BotTests
         Assert.Contains("- [/plain](https://example.com/plain)\n", text);
         Assert.DoesNotContain("/private", text);
         Assert.Contains("## Optional\n\n- [Docs](https://docs.example.com/): Reference\n", text);
+    }
+
+    [Fact]
+    public async Task Link_headers_keep_the_path_escaped() // security audit MED-14
+    {
+        await using var host = await StartAsync();
+
+        using var page = await host.Client.GetAsync("/docs/a%3E;%20rel=preload;%20x=%3C");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var link = Assert.Single(page.Headers.GetValues("Link"), l => l.Contains("text/markdown"));
+        Assert.StartsWith("</docs/a%3E;%20rel=preload;%20x=%3C.md>; rel=\"alternate\"", link);
+
+        using var markdown = await host.Client.GetAsync("/docs/a%3E;%20rel=preload.md");
+        Assert.Contains(markdown.Headers.GetValues("Link"), l => l.StartsWith("<https://example.com/docs/a%3E;%20rel=preload>;", StringComparison.Ordinal));
     }
 
     [Fact]

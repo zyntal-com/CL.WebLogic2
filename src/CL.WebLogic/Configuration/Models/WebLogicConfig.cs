@@ -121,7 +121,7 @@ public sealed class WebLogicConfig : ConfigModelBase
                 errors.Add("Theme.RepositoryUrl is required when Theme.Source is Git");
             if (string.IsNullOrWhiteSpace(Theme.RepositoryId) || !Theme.RepositoryId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') || Theme.RepositoryId.Contains(".."))
                 errors.Add("Theme.RepositoryId may only contain letters, digits, '-', '_' and '.'");
-            if (Theme.ThemeSubPath.Contains("..", StringComparison.Ordinal))
+            if (Theme.ThemeSubPath.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(Theme.ThemeSubPath))
                 errors.Add("Theme.ThemeSubPath must stay inside the repository");
         }
 

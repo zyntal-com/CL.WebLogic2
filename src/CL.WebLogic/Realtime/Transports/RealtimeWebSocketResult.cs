@@ -14,6 +14,7 @@ namespace CL.WebLogic.Realtime.Transports;
 internal sealed class RealtimeWebSocketResult : WebResult
 {
     private const int MaxMessageBytes = 16 * 1024;
+    private const int MaxFramesPerMessage = 64;
     private static readonly byte[] Pong = Encoding.UTF8.GetBytes("{\"type\":\"pong\"}");
 
     private readonly WebRealtimeHub _hub;
@@ -83,12 +84,19 @@ internal sealed class RealtimeWebSocketResult : WebResult
         while (socket.State == WebSocketState.Open && !linked.IsCancellationRequested)
         {
             var length = 0;
+            var frames = 0;
             WebSocketReceiveResult result;
             do
             {
                 if (length == buffer.Length)
                 {
                     await socket.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "message too large", CancellationToken.None).ConfigureAwait(false);
+                    return;
+                }
+                // Tiny or empty continuation frames would loop here without ever paying the message rate limit.
+                if (++frames > MaxFramesPerMessage)
+                {
+                    await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "too many frames", CancellationToken.None).ConfigureAwait(false);
                     return;
                 }
                 var received = await socket.ReceiveAsync(buffer.AsMemory(length), linked.Token).ConfigureAwait(false);

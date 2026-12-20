@@ -68,8 +68,7 @@ public sealed class ThemePreviewContributor : IWebContributor
         {
             var body = await request.ReadJsonAsync<PreviewRequest>(ct).ConfigureAwait(false);
             var configured = _theme.Configured.RootPath;
-            if (body?.Theme is not { } name || !WebThemeManifestReader.IsFolderName(name)
-                || !Directory.Exists(Path.Combine(Path.GetDirectoryName(configured) ?? configured, name)))
+            if (body?.Theme is not { } name || ThemeLinks.SiblingTheme(configured, name) is null)
                 return WebResult.Problem(StatusCodes.Status400BadRequest, "Unknown theme");
             return _preview.Start(request.HttpContext, name) ? WebResult.NoContent() : WebResult.Problem(StatusCodes.Status403Forbidden);
         }, "POST").WithName("weblogic.theme.preview.start").WithDescription("Start previewing a theme");

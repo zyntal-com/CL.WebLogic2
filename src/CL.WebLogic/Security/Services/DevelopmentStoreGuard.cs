@@ -15,7 +15,7 @@ public sealed class DevelopmentStoreGuard : IHostedService
     public static IReadOnlyList<Type> GuardedContracts { get; } =
     [
         typeof(IWebSessionStore), typeof(Auth.Users.IWebUserStore), typeof(Auth.ApiKeys.IWebApiKeyStore),
-        typeof(Auth.TwoFactor.IWebRecoveryCodeStore), typeof(Auth.Notifications.IWebSecurityNotifier)
+        typeof(Auth.TwoFactor.IWebRecoveryCodeStore), typeof(Auth.Notifications.IWebSecurityNotifier), typeof(Auth.Passkeys.IWebPasskeyStore)
     ];
 
     /// <summary>App data contracts: an in-memory default only loses data, so it is a warning outside Development, not an error.</summary>

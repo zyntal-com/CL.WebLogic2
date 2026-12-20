@@ -112,6 +112,22 @@ public sealed class FormSubmissionTests
     }
 
     [Fact]
+    public async Task Provider_choices_inside_repeaters_are_offered_and_checked() // security audit MED-18
+    {
+        await using var host = await FormsTestSite.StartAsync();
+        var page = await host.Client.GetStringAsync("/trip");
+        Assert.Contains("Denmark", page);
+
+        var bad = await ClientPostAsync(host.Client, "/trip", FormsTestSite.Post(page, ("Stops[0].Country", "dk"), ("Stops[3].Country", "xx")));
+        var errors = (await bad.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.Equal("Country contains a choice that is not available.", errors.GetProperty("Stops[3].Country")[0].GetString());
+
+        var good = await ClientPostAsync(host.Client, "/trip", FormsTestSite.Post(page, ("Stops[0].Country", "dk"), ("Stops[1].Country", "se")));
+        Assert.Equal(HttpStatusCode.OK, good.StatusCode);
+        Assert.Equal("{}", (await good.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").ToString());
+    }
+
+    [Fact]
     public async Task Plain_posts_redirect_or_rerender_the_page_with_errors()
     {
         await using var host = await FormsTestSite.StartAsync();

@@ -82,7 +82,8 @@ public sealed class WebMarkdownMiddleware
             response.Headers.Remove("ETag");
             response.Headers.Remove("Content-Encoding");
             var baseUrl = _config.Current.PublicBaseUrl.Trim().TrimEnd('/');
-            response.Headers.Append("Link", "<" + (baseUrl.Length > 0 ? baseUrl : request.PathBase.Value) + pagePath + ">; rel=\"canonical\"");
+            // Escaped: a decoded path ("%3E; rel=preload") would add its own Link parameters.
+            response.Headers.Append("Link", "<" + (baseUrl.Length > 0 ? baseUrl : request.PathBase.ToUriComponent()) + new PathString(pagePath).ToUriComponent() + ">; rel=\"canonical\"");
             if (byAccept)
                 response.Headers.Append("Vary", "Accept");
             if (!HttpMethods.IsHead(request.Method))

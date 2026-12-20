@@ -53,8 +53,11 @@ public sealed partial class WebAuthService
         var validated = await _tokens.ValidateAsync(WebTokenPurposes.PasswordChange, token, consume: false, cancellationToken).ConfigureAwait(false);
         if (validated.IsFailure)
             return WebSignInResult.Of(WebSignInStatus.InvalidCredentials);
+        // The token may be up to 15 minutes old: an account disabled, suspended or locked since cannot use it.
+        if (Evaluate(security, validated.Value!.User) is { Status: WebSignInStatus.NotAllowed or WebSignInStatus.LockedOut or WebSignInStatus.Suspended } refused)
+            return refused;
 
-        var changed = await _accounts.SetPasswordAsync(validated.Value!.User, newPassword, viaReset: false, cancellationToken).ConfigureAwait(false);
+        var changed = await _accounts.SetPasswordAsync(validated.Value.User, newPassword, viaReset: false, cancellationToken).ConfigureAwait(false);
         if (changed.IsFailure)
             return new WebSignInResult { Status = WebSignInStatus.RequiresPasswordChange, User = validated.Value.User, PasswordChangeToken = token, Error = changed.Error };
 

@@ -56,7 +56,9 @@ public sealed class WebPerformanceHeaders
             return;
         if (http.GetEndpoint()?.Metadata.GetMetadata<Routing.Models.WebRouteMetadata>() is { Markdown: true })
         {
-            response.Headers.Append("Link", "<" + http.Request.PathBase + Seo.Services.WebMarkdownRoutes.MarkdownPath(http.Request.Path.Value ?? "/")
+            // Escaped: a decoded path ("%3E; rel=preload") would add its own Link parameters.
+            response.Headers.Append("Link", "<" + http.Request.PathBase.ToUriComponent()
+                + new PathString(Seo.Services.WebMarkdownRoutes.MarkdownPath(http.Request.Path.Value ?? "/")).ToUriComponent()
                 + ">; rel=\"alternate\"; type=\"text/markdown\"");
             if (_config.Current.Bots.MarkdownForAcceptHeader)
                 response.Headers.Append("Vary", "Accept");

@@ -97,7 +97,8 @@ public sealed partial class WebFormBinder
         field.Property.SetValue(model, WebValueConverter.CreateCollection(field.Property.PropertyType, field.ElementType!, items));
     }
 
-    private void BindRepeater(WebFieldDefinition field, string key, IReadOnlyDictionary<string, StringValues> values, Func<string, bool> isVisible, WebFormErrors errors, object model)
+    /// <summary>The posted item indexes of repeater <paramref name="key"/>, in order, as many as are bound.</summary>
+    internal static IEnumerable<int> RepeaterIndexes(WebFieldDefinition field, string key, IReadOnlyDictionary<string, StringValues> values)
     {
         var indexes = new SortedSet<int>();
         var prefix = key + "[";
@@ -109,9 +110,13 @@ public sealed partial class WebFormBinder
             if (match.Success && match.Index == prefix.Length && int.TryParse(match.Groups[1].Value, out var index) && index < 10_000)
                 indexes.Add(index);
         }
+        return indexes.Take(field.RepeaterMax + 1);
+    }
 
+    private void BindRepeater(WebFieldDefinition field, string key, IReadOnlyDictionary<string, StringValues> values, Func<string, bool> isVisible, WebFormErrors errors, object model)
+    {
         var items = new List<object?>();
-        foreach (var index in indexes.Take(field.RepeaterMax + 1))
+        foreach (var index in RepeaterIndexes(field, key, values))
             items.Add(Bind(field.Repeater!, field.Repeater!.Fields, values, isVisible, errors, $"{key}[{index}]."));
         // Re-number the errors of renumbered items is not needed: items keep their posted index order.
         field.Property.SetValue(model, WebValueConverter.CreateCollection(field.Property.PropertyType, field.ElementType!, items));

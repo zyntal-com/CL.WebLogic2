@@ -29,6 +29,21 @@ public sealed class LookupProviderTests
         Assert.True(context.Log.Contains(LogLevel.Warning, "not in Forms.AllowedLookupHosts"));
     }
 
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    public async Task Dot_terms_never_reach_the_upstream_path(string term) // security audit MED-18
+    {
+        // "/items/.." would climb to the parent path of the lookup URL; such terms are answered empty before any URL is built.
+        using var context = new FakeWebLogicContext();
+        var provider = new WebFormHttpLookupProvider("lookup", "https://lookup.example.test/items/{term}", context.Config, context);
+
+        Assert.Empty(await provider.SearchAsync(term, new WebFormOptionsRequest(), CancellationToken.None));
+        Assert.False(context.Log.Contains(LogLevel.Warning, "not in Forms.AllowedLookupHosts"));
+        await provider.SearchAsync("x", new WebFormOptionsRequest(), CancellationToken.None);
+        Assert.True(context.Log.Contains(LogLevel.Warning, "not in Forms.AllowedLookupHosts")); // an ordinary term does build the URL
+    }
+
     [Fact]
     public async Task Static_provider_searches_and_checks_validity()
     {

@@ -106,6 +106,14 @@ test('signIn runs begin, the browser ceremony and finish with the state', async 
   assert.equal(events.find((e) => e[0] === 'passkey:done')[1].kind, 'get');
 });
 
+test('passkey endpoints must be on this site', async () => {
+  // Security audit MED-22: a programmatic call could post the credential anywhere and run the answer's commands.
+  const { passkeys, posts } = harness();
+  await assert.rejects(passkeys.signIn('https://evil.test/begin', '/pk/finish'));
+  await assert.rejects(passkeys.signIn('/pk/begin', '//evil.test/finish'));
+  assert.equal(posts.length, 0);
+});
+
 test('register uses navigator.credentials.create', async () => {
   const { passkeys, posts, calls } = harness();
   await passkeys.register('/pk/r/begin', '/pk/r/finish', { name: 'Laptop' });

@@ -46,7 +46,8 @@ public sealed class WebOidcMetadata
             Required(root, "issuer"), Required(root, "authorization_endpoint"), Required(root, "token_endpoint"),
             Optional(root, "userinfo_endpoint"), Required(root, "jwks_uri"));
         // OpenID Connect Discovery 1.0 §4.3: the issuer must be the authority the document came from.
-        if (configuration.Issuer.TrimEnd('/') != authority.TrimEnd('/') && !configuration.Issuer.Contains("{tenantid}", StringComparison.Ordinal))
+        // A multi-tenant template ("…/{tenantid}/v2.0") must still be on the authority's own origin.
+        if (configuration.Issuer.TrimEnd('/') != authority.TrimEnd('/') && !IsTenantTemplateOf(configuration.Issuer, authority))
             throw new InvalidOperationException($"Discovery for '{authority}' names a different issuer ('{configuration.Issuer}').");
         foreach (var url in new[] { configuration.AuthorizationEndpoint, configuration.TokenEndpoint, configuration.JwksUri })
             RequireHttps(url);
@@ -76,6 +77,12 @@ public sealed class WebOidcMetadata
             throw new InvalidOperationException($"'{url}' is not an absolute https URL.");
     }
 
+    private static bool IsTenantTemplateOf(string issuer, string authority) =>
+        issuer.Contains("{tenantid}", StringComparison.Ordinal)
+        && Uri.TryCreate(issuer.Replace("{tenantid}", "tenant", StringComparison.Ordinal), UriKind.Absolute, out var template)
+        && Uri.TryCreate(authority, UriKind.Absolute, out var origin)
+        && string.Equals(template.GetLeftPart(UriPartial.Authority), origin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
+
     private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken cancellationToken)
     {
         RequireHttps(url);
@@ -83,6 +90,7 @@ public sealed class WebOidcMetadata
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > MaxDocumentBytes)
             throw new InvalidOperationException($"'{url}' returned a document that is too large.");
+        await response.Content.LoadIntoBufferAsync(MaxDocumentBytes, cancellationToken).ConfigureAwait(false); // chunked answers have no length
         return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 

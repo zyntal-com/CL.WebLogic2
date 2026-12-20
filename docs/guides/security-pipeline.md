@@ -6,7 +6,7 @@ cached page can never skip authorization. Stage order is validated at startup.
 
 | Order | Stage (`name`) | Phase | What it does |
 |---|---|---|---|
-| 100 | `forwarded-headers` | request | Off by default. `X-Forwarded-For/Proto/Host/Prefix` only from `trustedProxies`/`trustedNetworks`, walking right to left, `forwardLimit` hops. A forwarded host must be an allowed host. |
+| 100 | `forwarded-headers` | request | Off by default. `X-Forwarded-For/Proto/Host/Prefix` only from `trustedProxies`/`trustedNetworks`, walking right to left, `forwardLimit` hops. A forwarded host must be a plain host name (and port) and an allowed host. |
 | 150 | `host-filter` | request | `allowedHosts`; optional redirect to the canonical host (from `PublicBaseUrl`, never from `Host`). |
 | 200 | `https` | request | Redirect to HTTPS when `https.enforce`. Probe paths are exempt. |
 | 250 | `tenant` | request | Resolves the tenant (`IWebTenantResolver`), used by limits, caching, realtime and authorization. |

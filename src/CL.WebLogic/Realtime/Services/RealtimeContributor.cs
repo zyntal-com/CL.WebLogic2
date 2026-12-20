@@ -149,9 +149,13 @@ public sealed class RealtimeContributor : IWebContributor
         var origin = request.HttpContext.Request.Headers.Origin.ToString();
         if (origin.Length == 0)
             return true; // not a browser: cross-site WebSocket hijacking needs one
+        // "null" (sandboxed frames, file:) and malformed origins normalize to "": never a match.
+        var normalized = WebSecuritySettings.NormalizeOrigin(origin);
+        if (normalized.Length == 0)
+            return false;
         // This site's origins (request, PublicBaseUrl, SiteOrigins) plus Realtime.AllowedOrigins.
         return request.GetRequiredService<IWebSiteOrigins>().IsSiteOrigin(request.HttpContext, origin)
-            || _config.Current.Realtime.AllowedOrigins.Any(o => WebSecuritySettings.NormalizeOrigin(o) == WebSecuritySettings.NormalizeOrigin(origin));
+            || _config.Current.Realtime.AllowedOrigins.Any(o => WebSecuritySettings.NormalizeOrigin(o) == normalized);
     }
 
     private static string? LastEventId(WebRequestContext request)

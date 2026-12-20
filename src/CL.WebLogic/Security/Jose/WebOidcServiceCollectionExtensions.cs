@@ -15,7 +15,8 @@ public static class WebOidcServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         if (services.Any(d => d.ServiceType == typeof(WebOidcMetadata)))
             return services;
-        services.AddHttpClient(WebOidcMetadata.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddHttpClient(WebOidcMetadata.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
         services.TryAddSingleton<WebOidcMetadata>();
         return services;
     }

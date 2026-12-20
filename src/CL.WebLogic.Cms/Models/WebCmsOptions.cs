@@ -22,8 +22,9 @@ public sealed class WebCmsOptions
     public string? ApiPath { get; set; } = "/api/cms/v1";
 
     /// <summary>
-    /// A scope bearer tokens need to read the delivery API (published content); null leaves it public. Session users
-    /// can always read it.
+    /// A scope bearer tokens need to read the delivery API; null lets every token read it. It does not make the API
+    /// private: requests without credentials and session users can always read published content. To keep entries from
+    /// some readers, use <c>IWebCmsEntryAccess</c>; <see cref="ApiPath"/> null leaves out the whole JSON API.
     /// </summary>
     public string? DeliveryScope { get; set; }
 

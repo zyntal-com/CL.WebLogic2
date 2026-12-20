@@ -17,6 +17,17 @@ public sealed class PipelineTests
             options: new WebLogicTestHostOptions { EnvironmentName = "Production", AllowDevelopmentStores = false }));
 
         Assert.Contains("IWebSessionStore", error.Message);
+        Assert.DoesNotContain("IWebPasskeyStore", error.Message); // the null default is fine
+    }
+
+    [Fact]
+    public async Task An_in_memory_passkey_store_is_refused_in_production() // security audit LOW-03
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => SecurityTestSite.StartAsync(
+            web: w => CL.WebLogic.Hosting.Services.WebLogicAuthBuilderExtensions.UsePasskeyStore<CL.WebLogic.Auth.Passkeys.InMemoryWebPasskeyStore>(w),
+            options: new WebLogicTestHostOptions { EnvironmentName = "Production", AllowDevelopmentStores = false }));
+
+        Assert.Contains("IWebPasskeyStore", error.Message);
     }
 
     [Fact]
