@@ -90,6 +90,8 @@ public sealed partial class WebOidcTokenService
         var grant = await _store.FindGrantAsync(record.GrantId, cancellationToken).ConfigureAwait(false);
         if (grant is null || !grant.IsActive(now))
             return WebOidcTokenResult.Fail("invalid_grant", "The authorization was revoked.");
+        if (!IssuedHere(grant, client))
+            return WebOidcTokenResult.Fail("invalid_grant", "The code is not valid.");
         var user = await _users.FindByIdAsync(grant.UserId!, cancellationToken).ConfigureAwait(false);
         if (!UserMayUse(user, grant))
         {
@@ -120,12 +122,15 @@ public sealed partial class WebOidcTokenService
             _context.Logger.Warning($"OIDC: a refresh token of client {record.ClientId} was presented by {client.ClientId}; grant revoked.");
             return WebOidcTokenResult.Fail("invalid_grant", "The refresh token is not valid.");
         }
+        // A grant counts only at the provider (issuer and tenant) that issued it, retries included.
+        var grant = await _store.FindGrantAsync(record.GrantId, cancellationToken).ConfigureAwait(false);
+        if (grant is not null && !IssuedHere(grant, client))
+            return WebOidcTokenResult.Fail("invalid_grant", "The refresh token is not valid.");
         if (record.UsedAt is not null)
             return await ReusedAsync(record, cancellationToken).ConfigureAwait(false);
         if (record.ExpiresAt <= now)
             return WebOidcTokenResult.Fail("invalid_grant", "The refresh token has expired.");
 
-        var grant = await _store.FindGrantAsync(record.GrantId, cancellationToken).ConfigureAwait(false);
         if (grant is null || !grant.IsActive(now))
             return WebOidcTokenResult.Fail("invalid_grant", "The authorization was revoked or has expired.");
         var user = grant.UserId is null ? null : await _users.FindByIdAsync(grant.UserId, cancellationToken).ConfigureAwait(false);
@@ -201,6 +206,8 @@ public sealed partial class WebOidcTokenService
             Id = WebOidcCrypto.NewId(),
             ClientId = client.ClientId,
             Scopes = scopes,
+            TenantId = _endpoints.RequestTenantId,
+            Issuer = _endpoints.Issuer,
             CreatedAt = now,
             ExpiresAt = now + (client.AccessTokenLifetime ?? _options.AccessTokenLifetime)
         };
@@ -250,10 +257,10 @@ public sealed partial class WebOidcTokenService
         var stored = await _store.FindGrantAsync(grantId, cancellationToken).ConfigureAwait(false);
         if (stored is null || !stored.IsActive(now))
             return null;
-        // One grant store serves every tenant: a token only counts on the issuer it was issued by
-        // (JWTs carry iss; opaque tokens are found by hash alone, so check their client's tenant).
+        // One grant store serves every tenant: a token only counts at the issuer and on the tenant its grant was
+        // issued on (opaque tokens are found by hash alone, and without an issuer resolver every tenant shares one iss).
         var client = await _clients.FindAnyAsync(stored.ClientId, cancellationToken).ConfigureAwait(false);
-        if (client is null || !string.Equals(_endpoints.IssuerFor(client.TenantId), _endpoints.Issuer, StringComparison.Ordinal))
+        if (client is null || !IssuedHere(stored, client))
             return null;
         WebUser? user = null;
         if (stored.UserId is not null)
@@ -263,6 +270,21 @@ public sealed partial class WebOidcTokenService
                 return null;
         }
         return new WebOidcAccessToken { Id = id, Grant = stored, User = user, Scopes = scopes, IssuedAt = issuedAt, ExpiresAt = expiresAt, ClientTenantId = client.TenantId };
+    }
+
+    /// <summary>
+    /// True when <paramref name="grant"/> was issued by the current request's issuer on its tenant, so its tokens may be
+    /// used here. A grant saved by an earlier version (no <see cref="WebOidcGrant.Issuer"/>) falls back to its client's
+    /// tenant.
+    /// </summary>
+    internal bool IssuedHere(WebOidcGrant grant, WebOidcClient? client)
+    {
+        var tenant = _endpoints.RequestTenantId;
+        var issuer = _endpoints.Issuer;
+        if (grant.Issuer is not null)
+            return string.Equals(grant.Issuer, issuer, StringComparison.Ordinal) && string.Equals(grant.TenantId, tenant, StringComparison.Ordinal);
+        return client is not null && (client.TenantId is null || string.Equals(client.TenantId, tenant, StringComparison.Ordinal))
+            && string.Equals(_endpoints.IssuerFor(client.TenantId), issuer, StringComparison.Ordinal);
     }
 
     /// <summary>True when <paramref name="token"/> is a JWT whose issuer is this provider (signature not checked).</summary>
@@ -287,7 +309,8 @@ public sealed partial class WebOidcTokenService
         var now = Now;
         var payload = new JsonObject
         {
-            ["iss"] = _endpoints.IssuerFor(client.TenantId),
+            // The issuer the user signed in to the app with (the ID token's iss).
+            ["iss"] = grant.Issuer ?? _endpoints.IssuerFor(client.TenantId),
             ["aud"] = client.ClientId,
             ["iat"] = now.ToUnixTimeSeconds(),
             ["exp"] = now.AddMinutes(2).ToUnixTimeSeconds(),

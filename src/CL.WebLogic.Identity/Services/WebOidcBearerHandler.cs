@@ -41,6 +41,10 @@ public sealed class WebOidcBearerHandler : IWebAuthenticationHandler
             return WebAuthenticationResult.Fail("bearer-invalid");
 
         var user = access.User;
+        // Like API keys: a token of one tenant never signs anybody in on another tenant's host.
+        var tenantId = user?.TenantId ?? access.Grant.TenantId ?? access.ClientTenantId;
+        if (context.TenantId is not null && tenantId is not null && !string.Equals(context.TenantId, tenantId, StringComparison.Ordinal))
+            return WebAuthenticationResult.Fail("bearer-tenant");
         var claims = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["sub"] = access.Subject,
@@ -61,7 +65,7 @@ public sealed class WebOidcBearerHandler : IWebAuthenticationHandler
             Groups = user?.Groups ?? [],
             Permissions = user?.Permissions ?? [],
             Scopes = access.Scopes,
-            TenantId = user?.TenantId ?? access.ClientTenantId,
+            TenantId = tenantId,
             AuthenticationMethods = access.Grant.AuthenticationMethods.Count > 0 ? access.Grant.AuthenticationMethods : ["bearer"],
             AuthenticatedAt = access.Grant.AuthTime,
             Claims = claims

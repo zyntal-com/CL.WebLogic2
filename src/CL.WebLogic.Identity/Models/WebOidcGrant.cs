@@ -30,6 +30,18 @@ public sealed record WebOidcGrant
     /// <summary>The user's security stamp when granted; a changed stamp ends the grant.</summary>
     public string? SecurityStamp { get; init; }
 
+    /// <summary>
+    /// The tenant of the request the grant was issued on (null: no tenant). Its tokens are accepted only on that
+    /// tenant's host. Stores must keep it; a grant saved by an earlier version has none and falls back to the client's tenant.
+    /// </summary>
+    public string? TenantId { get; init; }
+
+    /// <summary>
+    /// The issuer (<c>iss</c>) the grant was issued by. Its tokens are accepted only at that issuer, and logout tokens
+    /// are signed with it. Null for a grant saved by an earlier version (the client's tenant decides then).
+    /// </summary>
+    public string? Issuer { get; init; }
+
     /// <summary>When it was granted.</summary>
     public required DateTimeOffset CreatedAt { get; init; }
 

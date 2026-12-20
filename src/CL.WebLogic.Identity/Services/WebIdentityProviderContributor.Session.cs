@@ -65,18 +65,20 @@ public sealed partial class WebIdentityProviderContributor
 
     private async ValueTask<WebResult> UserInfoAsync(WebRequestContext request, CancellationToken cancellationToken)
     {
-        var identity = request.Identity;
-        if (identity.Scheme != WebAuthenticationSchemes.Bearer || !identity.Claims.TryGetValue(WebIdentityClaims.GrantId, out var grantId)
-            || !identity.Claims.ContainsKey(WebOidcBearerHandler.ClientIdClaim))
+        // Only the provider's own access token counts: the request identity could come from any bearer handler (an
+        // external JWT from AddJwtBearer carries whatever grant_id and client_id claims its issuer put in), so the
+        // token itself is checked again (grant active, account unchanged, issued on this tenant and issuer).
+        var authorization = request.GetHeader("Authorization");
+        var token = authorization is not null && authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? authorization[7..].Trim() : null;
+        if (string.IsNullOrEmpty(token))
             return WebResult.Status(StatusCodes.Status401Unauthorized).WithHeader("WWW-Authenticate", "Bearer").WithHeader("Cache-Control", "no-store");
-        if (!identity.Scopes.Contains("openid", StringComparer.Ordinal))
+        var access = await _tokens.ValidateAccessTokenAsync(token, cancellationToken).ConfigureAwait(false);
+        if (access?.User is not { } user)
+            return WebResult.Status(StatusCodes.Status401Unauthorized).WithHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"").WithHeader("Cache-Control", "no-store");
+        if (!access.Scopes.Contains("openid", StringComparer.Ordinal))
             return WebResult.Status(StatusCodes.Status403Forbidden).WithHeader("WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"openid\"");
-        var grant = await _store.FindGrantAsync(grantId, cancellationToken).ConfigureAwait(false);
-        var user = grant?.UserId is { } userId ? await _users.FindByIdAsync(userId, cancellationToken).ConfigureAwait(false) : null;
-        if (user is null)
-            return WebResult.Status(StatusCodes.Status401Unauthorized).WithHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
         var claims = new JsonObject { ["sub"] = user.Id };
-        await _tokens.AddUserClaimsAsync(user, identity.Scopes, claims, cancellationToken).ConfigureAwait(false);
+        await _tokens.AddUserClaimsAsync(user, access.Scopes, claims, cancellationToken).ConfigureAwait(false);
         return Json(claims);
     }
 
