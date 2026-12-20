@@ -25,13 +25,29 @@ public sealed class WebUploadChecker
     }
 
     /// <summary>Checks and binds the files of <paramref name="field"/>.</summary>
-    public async Task BindAsync(WebFieldDefinition field, string key, IFormFileCollection files, object model, WebFormErrors errors, CancellationToken cancellationToken)
+    public Task BindAsync(WebFieldDefinition field, string key, IFormFileCollection files, object model, WebFormErrors errors, CancellationToken cancellationToken)
     {
-        var rules = field.File ?? new WebFileRules();
+        ArgumentNullException.ThrowIfNull(field);
+        return BindAsync(field, key, files, model, errors, field.File ?? new WebFileRules(), cancellationToken);
+    }
+
+    /// <summary>As above with the rules of this request (see <see cref="IWebUploadRules"/>) instead of the field's declared ones.</summary>
+    public async Task BindAsync(WebFieldDefinition field, string key, IFormFileCollection files, object model, WebFormErrors errors, WebFileRules rules, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(errors);
+        ArgumentNullException.ThrowIfNull(rules);
         var posted = files.GetFiles(key).Where(f => f.Length > 0).ToList();
         if (posted.Count > rules.MaxFiles)
         {
             errors.Add(key, _messages.Format("fileCount", field.Label, rules.MaxFiles));
+            return;
+        }
+
+        if (rules.MaxTotalBytes is { } maxTotal && posted.Sum(f => f.Length) > maxTotal)
+        {
+            errors.Add(key, _messages.Format("filesTooLarge", field.Label, FormatBytes(maxTotal)));
             return;
         }
 
