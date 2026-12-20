@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.1.30-preview (2026-12-21)
 
 Fixes from the final whole-code security audit (December 2026). Every fix comes with a regression test. A few
 behaviour changes close real holes; they are listed under Breaking with what to do.

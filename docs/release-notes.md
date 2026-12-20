@@ -17,6 +17,102 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
+## 5.1.30-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-danger">Security</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="rn-date">21 December 2026 · <code>weblogic-preview-v30</code></span>
+</div>
+
+The final whole-code security audit: about 60 more findings across every area, each fixed and covered by a
+regression test.
+
+#### 🔒 Security
+
+- **Accounts and sessions:**
+  - Taking back an account someone registered with your address removes their passkeys, two-factor, external
+    logins and API keys, and ends their sessions.
+  - A session revoked while one of its requests is running can no longer come back.
+  - `RefreshAsync` no longer keeps a session alive after a security stamp change elsewhere.
+  - A pending second factor only completes on its own tenant.
+- **Identity provider and bearer tokens:**
+  - Tokens only work on the tenant that issued them, and bearer tokens of another tenant are refused.
+  - Introspection only answers for the caller's own tokens.
+  - Userinfo re-checks the access token.
+  - Unknown JWT key ids can no longer cause a JWKS fetch storm.
+- **Templates:**
+  - `{partial}`, `{rendersection}` and `{section}` may only be used in element text.
+  - `{if}`/`{switch}` branches are tracked separately.
+  - Comments and RCDATA/RAWTEXT elements follow the HTML spec.
+  - A URL value can't turn `/` into `//host`.
+  - New `|markdown_ugc` filter for visitor Markdown.
+- **Forms:**
+  - The default `action` and the success redirect use the encoded path (`/%5Chost` no longer posts cross-site).
+  - Provider-backed autocomplete values are validated.
+  - Private option providers aren't rendered to visitors who may not read them.
+  - Upload markup detection looks deeper and reads UTF-16.
+- **Network and caching:**
+  - Guarded outbound clients never use a proxy.
+  - An app's output-cache policy can't undo WebLogic's rules.
+  - Cache paths are case-sensitive.
+  - CMS caching respects custom access rules.
+  - Requests no route matched get the body limit and the CSRF check.
+- **Realtime:**
+  - Bridged events can target a tenant.
+  - Connections re-check permissions, and close on lockout and when their token expires.
+  - Tickets refuse ended sessions.
+- **Browser:** the CSRF field isn't sent to other origins, `el()` refuses `srcdoc`, and same-origin checks honour
+  `<base>`.
+- **SEO and themes:**
+  - Markdown copies and `llms.txt` escape page text.
+  - Asset letter-case tricks no longer cost a fresh compression each time.
+  - Sitemap counts are cached.
+
+#### 🐛 Fixed
+
+- **Sign-in:**
+  - Passwordless accounts are no longer locked out by password guesses.
+  - Re-authentication checks the signed-in user by id.
+  - Passkeys count as a second factor after a forced password change.
+  - IP-bound sessions survive restarts.
+  - `max_age=0` works.
+- **Forms:**
+  - Repeater indexes stay consistent through validation and file binding.
+  - A required file from an earlier wizard step no longer blocks completion.
+  - Large JPEG metadata is accepted.
+- **Hosting:** a timeout in an audit sink or other background service no longer stops the host.
+- **Client:**
+  - Realtime no longer opens duplicate connections.
+  - Fast dashboard moves no longer cause false 409s, and saving no longer drops hidden widgets.
+  - GET forms work.
+  - Back over an `#anchor` keeps unsaved input.
+- **Other:**
+  - The HTML sanitizer no longer swallows content after `<embed>` or a lone `<option>`.
+  - Theme syncs clear every theme cache.
+  - Static export skips unsafe paths instead of aborting.
+
+#### 🔧 Changed
+
+- **New members with default implementations**, so existing custom stores keep compiling:
+  `IWebSessionStore.UpdateAsync`, `IWebCredentialValidator.ValidateUserAsync` and
+  `IWebCmsEntryAccess.SameForEveryAnonymousReader`.
+- **New APIs:** `WebIdentity.ExpiresAt`, `WebOidcClient.MayIntrospectAnyToken` and `IWebThemeCache`.
+- **Client requests:** `http.request` keys only cancel earlier GET/HEAD requests; other methods queue.
+- **CMS:** `tenant_id` columns hold 128 characters.
+
+#### ⚠️ Breaking
+
+- **Templates** that were already unsafe now fail to parse with a clear message.
+- **Sessions:** `RefreshAsync` after a security change needs the user loaded with `GetCurrentUserAsync()` first.
+- **User stores:** `UpdateAsync` no longer writes the lockout fields; use `IWebUserLockoutStore`.
+- **Identity provider:** introspecting other clients' tokens needs `MayIntrospectAnyToken`.
+- **Themes:** asset URLs must match the file name's letter case on every platform.
+- **Middleware:** endpoint-less middleware is now covered by the body limit and the CSRF check.
+
+---
+
 ## 5.1.29-preview
 
 <div class="rn-meta">
