@@ -136,6 +136,22 @@ public sealed class JwtBearerTests : IDisposable
     }
 
     [Fact]
+    public async Task Regression_A_realtime_connection_ends_when_its_token_expires() // security audit M7
+    {
+        await using var host = await StartAsync();
+        var client = host.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer " + _issuer.CreateToken("user-7", Audience, now: _clock.GetUtcNow()));
+        await using var stream = await Realtime.SseStream.OpenAsync(client, "/_weblogic/realtime/sse");
+        var hub = host.Services.GetRequiredService<CL.WebLogic.Realtime.Services.WebRealtimeHub>();
+        Assert.Equal(_clock.GetUtcNow().AddMinutes(10).ToUnixTimeSeconds(), hub.Connections.Single().Identity.ExpiresAt!.Value.ToUnixTimeSeconds());
+
+        _clock.Advance(TimeSpan.FromMinutes(11)); // before realtime.maxConnectionMinutes (60)
+
+        Assert.Null(await stream.NextAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(0, hub.ConnectionCount);
+    }
+
+    [Fact]
     public void Options_are_checked_at_startup()
     {
         Assert.Throws<InvalidOperationException>(() => new WebJwtBearerOptions { Authority = "http://idp.test", Audience = Audience }.Validate());

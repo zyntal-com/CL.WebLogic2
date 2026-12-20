@@ -154,6 +154,20 @@ public sealed partial class WebOutboundSender : BackgroundService, IWebOutboundS
     }
 
     /// <summary>
+    /// A handler whose connections only reach public addresses (<see cref="ConnectAsync"/>): no redirects, no cookies and
+    /// no proxy. A proxy (the system one, or <c>HTTPS_PROXY</c>) would make the connect callback see only the proxy's
+    /// address, and the proxy would then reach whatever the URL names, internal hosts included.
+    /// </summary>
+    public static SocketsHttpHandler CreateGuardedHandler() => new()
+    {
+        ConnectCallback = ConnectAsync,
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    };
+
+    /// <summary>
     /// The connect callback of the <c>weblogic-outbound</c> handler: resolves the host and connects only to a public
     /// address, so a name that resolves to an internal one (now or after a DNS change) is never reached.
     /// </summary>

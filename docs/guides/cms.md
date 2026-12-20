@@ -25,7 +25,7 @@ web.UseCmsDataStore("Default");    // CodeLogic.WebLogic.Cms.Data; without it co
 | `PageSize` | 20 | Entries per listing page |
 | `InSitemap` | true | List published entries in the sitemap and submit them to IndexNow |
 | `Markdown` | true | Serve a Markdown copy at `{path}.md` ([Bots and AI crawlers](bots.md)) |
-| `OutputCachePolicy` | none | An output cache policy (`web.AddOutputCachePolicy`) for entry and listing pages; publishing evicts them at once |
+| `OutputCachePolicy` | none | An output cache policy (`web.AddOutputCachePolicy`) for entry and listing pages; publishing evicts them at once. Ignored with an `IWebCmsEntryAccess` that is not `SameForEveryAnonymousReader` |
 
 An entry template gets `model:entry` (`id`, `type`, `slug`, `url`, `title`, `summary`, `body`, `fields`, `revision`,
 `published_at`, `updated_at`) and `model:preview` (true on a preview link). `body` is HTML that was sanitized when it
@@ -123,6 +123,9 @@ public sealed class ArticleAccess : IWebCmsEntryAccess
     public ValueTask<bool> CanReadAsync(WebCmsEntry entry, HttpContext? httpContext, CancellationToken ct) =>
         ValueTask.FromResult(entry.Published!.Fields.GetValueOrDefault("visibility")?.ToString() != "internal"
                              || httpContext?.User.Identity?.IsAuthenticated == true);
+
+    // Only the identity decides, and signed-in readers never use the output cache: anonymous pages can be shared.
+    public bool SameForEveryAnonymousReader => true;
 }
 ```
 
@@ -130,6 +133,11 @@ The policy applies to entry pages (and their Markdown copies), listing pages, th
 `llms.txt`. For the sitemap `httpContext` is `null`: answer for an anonymous visitor. A listing page or API page is
 filtered after it is read, so it can hold fewer entries than `PageSize`/`take`. Preview links and the management API
 are not affected.
+
+With your own access rule, the types' `OutputCachePolicy` is ignored unless the rule sets
+`SameForEveryAnonymousReader` to `true`: a page cached for one anonymous visitor is served to every other, so a rule
+that looks at anything in the request besides the signed-in user (the client address, a header, a cookie of your own)
+must leave it `false`.
 
 ## Stores
 

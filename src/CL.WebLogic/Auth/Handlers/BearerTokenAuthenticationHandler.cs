@@ -55,6 +55,7 @@ public sealed class BearerTokenAuthenticationHandler : IWebAuthenticationHandler
             TenantId = identity.TenantId,
             AuthenticationMethods = identity.AuthenticationMethods.Count > 0 ? identity.AuthenticationMethods : ["bearer"],
             AuthenticatedAt = identity.AuthenticatedAt,
+            ExpiresAt = identity.ExpiresAt,
             Claims = identity.Claims
         });
     }

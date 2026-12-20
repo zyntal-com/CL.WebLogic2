@@ -56,7 +56,8 @@ public sealed class WebDataSweepService : BackgroundService
                 if (deleted > 0)
                     _context.Logger.Debug($"WebLogic data sweep removed {deleted} expired rows.");
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // A database timeout (TaskCanceledException) is an ordinary failure, not shutdown: escaping here would stop the host.
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 _context.Logger.Warning($"WebLogic data sweep failed: {ex.Message}");
             }

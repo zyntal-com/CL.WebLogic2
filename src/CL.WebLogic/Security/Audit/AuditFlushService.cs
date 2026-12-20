@@ -50,7 +50,9 @@ public sealed class AuditFlushService : BackgroundService
         {
             await _sink.WriteAsync([.. batch], cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // A sink timeout (TaskCanceledException) is an ordinary failure: only shutdown may end the service,
+        // or the default BackgroundServiceExceptionBehavior stops the host.
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _context.Logger.Error($"Audit sink failed; {batch.Count} entries lost: {ex.Message}", ex);
         }

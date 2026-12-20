@@ -22,10 +22,22 @@ public sealed class WebPermissionService
         if (!security.Identity.IsAuthenticated)
             return [];
 
-        var resolved = await _resolver.ResolveAsync(security.Identity, cancellationToken).ConfigureAwait(false);
-        var merged = security.Identity.Permissions.Concat(resolved).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        security.HttpContext.Items[CacheKey] = (security.Identity, (IReadOnlyCollection<string>)merged);
+        var merged = await ResolveAsync(security.Identity, cancellationToken).ConfigureAwait(false);
+        security.HttpContext.Items[CacheKey] = (security.Identity, merged);
         return merged;
+    }
+
+    /// <summary>
+    /// The permissions of <paramref name="identity"/> resolved now, outside a request and without the per-request cache
+    /// (realtime connections re-check theirs with it): the identity's own plus the resolver's.
+    /// </summary>
+    public async ValueTask<IReadOnlyCollection<string>> ResolveAsync(WebIdentity identity, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        if (!identity.IsAuthenticated)
+            return [];
+        var resolved = await _resolver.ResolveAsync(identity, cancellationToken).ConfigureAwait(false);
+        return identity.Permissions.Concat(resolved).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Permissions already resolved for this request (and identity), or null.</summary>

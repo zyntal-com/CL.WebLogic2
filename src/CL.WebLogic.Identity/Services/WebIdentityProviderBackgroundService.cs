@@ -73,7 +73,17 @@ public sealed class WebIdentityProviderBackgroundService : BackgroundService
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
-                await _store.PurgeExpiredAsync(_time.GetUtcNow(), stoppingToken).ConfigureAwait(false);
+            {
+                try
+                {
+                    await _store.PurgeExpiredAsync(_time.GetUtcNow(), stoppingToken).ConfigureAwait(false);
+                }
+                // A failing or timed-out store must not end the service (and with it the host): try again next round.
+                catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+                {
+                    _context.Logger.Warning($"Identity provider purge failed: {ex.Message}");
+                }
+            }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

@@ -1,6 +1,11 @@
+using CL.WebLogic.Security.Identity;
+
 namespace CL.WebLogic.Realtime.Models;
 
-/// <summary>What a connection is allowed to receive, captured when it opens.</summary>
+/// <summary>
+/// What a connection is allowed to receive, captured when it opens. <c>RealtimeSessionMonitor</c> re-checks it every
+/// round (session, key, grant, expiry, groups and permissions) and closes the connection when it no longer holds.
+/// </summary>
 public sealed record WebRealtimeIdentity
 {
     /// <summary>Anonymous.</summary>
@@ -18,7 +23,10 @@ public sealed record WebRealtimeIdentity
     /// <summary>The OAuth grant behind a bearer token (claim <c>WebIdentityClaims.GrantId</c>), so the connection can end when it is revoked.</summary>
     public string? GrantId { get; init; }
 
-    /// <summary>Tenant.</summary>
+    /// <summary>
+    /// Tenant: the identity's own, or for anonymous visitors the tenant of the host they connected to (so tenant
+    /// messages reach them). Null for a tenant-less identity on a tenant-less host.
+    /// </summary>
     public string? TenantId { get; init; }
 
     /// <summary>Groups.</summary>
@@ -29,6 +37,15 @@ public sealed record WebRealtimeIdentity
 
     /// <summary>Member of the Internal audience.</summary>
     public bool IsInternal { get; init; }
+
+    /// <summary>When the credential behind the connection expires (a bearer token's <c>exp</c>); the connection closes then.</summary>
+    public DateTimeOffset? ExpiresAt { get; init; }
+
+    /// <summary>
+    /// The identity the connection was opened with, minus resolved permissions (its scheme, groups, own permissions and
+    /// scopes), so its rights can be resolved again while it is open. Null for anonymous connections.
+    /// </summary>
+    internal WebIdentity? Source { get; init; }
 
     /// <summary>True when signed in.</summary>
     public bool IsAuthenticated => UserId is not null;

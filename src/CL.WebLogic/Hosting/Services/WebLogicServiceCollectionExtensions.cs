@@ -86,13 +86,7 @@ public static class WebLogicServiceCollectionExtensions
         services.TryAddSingleton<Outbound.Services.IWebOutboundSender>(sp => sp.GetRequiredService<Outbound.Services.WebOutboundSender>());
         services.AddHostedService(sp => sp.GetRequiredService<Outbound.Services.WebOutboundSender>());
         services.AddHttpClient(Outbound.Services.WebOutboundSender.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-            {
-                ConnectCallback = Outbound.Services.WebOutboundSender.ConnectAsync,
-                AllowAutoRedirect = false,
-                UseCookies = false,
-                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-            });
+            .ConfigurePrimaryHttpMessageHandler(Outbound.Services.WebOutboundSender.CreateGuardedHandler);
         services.TryAddSingleton<Seo.Services.WebMarkdownRoutes>();
         services.TryAddSingleton<Performance.Services.WebPerformanceContributor>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebThemeSource, LocalThemeSource>());

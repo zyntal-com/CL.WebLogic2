@@ -32,7 +32,8 @@ public sealed class SessionSweeperService : BackgroundService
                     if (removed > 0)
                         _context.Logger.Debug($"Removed {removed} expired sessions");
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                // A store timeout (TaskCanceledException) is an ordinary failure, not shutdown: escaping here would stop the host.
+                catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
                     _context.Logger.Error($"Session sweep failed: {ex.Message}", ex);
                 }
