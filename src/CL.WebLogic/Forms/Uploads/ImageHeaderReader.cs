@@ -76,6 +76,73 @@ public static class ImageHeaderReader
         return false;
     }
 
+    /// <summary>True when <paramref name="data"/> starts like a JPEG (its frame header may lie further on).</summary>
+    internal static bool IsJpegStart(ReadOnlySpan<byte> data) => data.Length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
+
+    /// <summary>
+    /// Reads a JPEG's dimensions from a stream by skipping segments by their length, for files whose metadata
+    /// (EXIF, ICC, XMP) pushes the frame header past the bytes <see cref="TryRead"/> was given. Only segment headers are
+    /// read; at most <paramref name="maxSegments"/> segments are walked and the stream is never read past its end.
+    /// </summary>
+    internal static async ValueTask<ImageInfo?> ReadJpegAsync(Stream stream, int maxSegments, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        var buffer = new byte[9];
+        if (!await ReadExactlyAsync(stream, buffer.AsMemory(0, 2), cancellationToken).ConfigureAwait(false) || buffer[0] != 0xFF || buffer[1] != 0xD8)
+            return null;
+        for (var segments = 0; segments < maxSegments; segments++)
+        {
+            if (!await ReadExactlyAsync(stream, buffer.AsMemory(0, 2), cancellationToken).ConfigureAwait(false) || buffer[0] != 0xFF)
+                return null;
+            var marker = buffer[1];
+            while (marker == 0xFF)
+            {
+                if (!await ReadExactlyAsync(stream, buffer.AsMemory(1, 1), cancellationToken).ConfigureAwait(false))
+                    return null;
+                marker = buffer[1];
+            }
+            if (marker is 0xD8 or 0x01 or (>= 0xD0 and <= 0xD7))
+                continue;
+            if (!await ReadExactlyAsync(stream, buffer.AsMemory(0, 2), cancellationToken).ConfigureAwait(false))
+                return null;
+            var length = BinaryPrimitives.ReadUInt16BigEndian(buffer);
+            if (length < 2)
+                return null;
+            if (marker is >= 0xC0 and <= 0xCF and not 0xC4 and not 0xC8 and not 0xCC)
+            {
+                if (length < 7 || !await ReadExactlyAsync(stream, buffer.AsMemory(0, 5), cancellationToken).ConfigureAwait(false))
+                    return null;
+                return Make("image/jpeg", BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(3)), BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(1)), out var info) ? info : null;
+            }
+            if (!await SkipAsync(stream, length - 2, cancellationToken).ConfigureAwait(false))
+                return null;
+        }
+        return null;
+    }
+
+    private static async ValueTask<bool> ReadExactlyAsync(Stream stream, Memory<byte> buffer, CancellationToken cancellationToken) =>
+        await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false) == buffer.Length;
+
+    private static async ValueTask<bool> SkipAsync(Stream stream, int count, CancellationToken cancellationToken)
+    {
+        if (stream.CanSeek)
+        {
+            if (stream.Position + count > stream.Length)
+                return false;
+            stream.Seek(count, SeekOrigin.Current);
+            return true;
+        }
+        var scratch = new byte[Math.Min(count, 8192)];
+        while (count > 0)
+        {
+            var read = await stream.ReadAsync(scratch.AsMemory(0, Math.Min(count, scratch.Length)), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                return false;
+            count -= read;
+        }
+        return true;
+    }
+
     private static bool Make(string type, int width, int height, out ImageInfo info)
     {
         info = new ImageInfo(type, width, height);
