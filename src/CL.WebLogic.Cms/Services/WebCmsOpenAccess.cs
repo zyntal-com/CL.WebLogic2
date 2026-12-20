@@ -8,4 +8,7 @@ public sealed class WebCmsOpenAccess : IWebCmsEntryAccess
 {
     /// <inheritdoc/>
     public ValueTask<bool> CanReadAsync(WebCmsEntry entry, HttpContext? httpContext, CancellationToken cancellationToken) => ValueTask.FromResult(true);
+
+    /// <inheritdoc/>
+    public bool SameForEveryAnonymousReader => true;
 }

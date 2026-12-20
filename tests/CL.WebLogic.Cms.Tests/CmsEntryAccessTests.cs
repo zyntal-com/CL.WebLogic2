@@ -4,6 +4,7 @@ using CL.WebLogic.Cms.Hosting;
 using CL.WebLogic.Cms.Models;
 using CL.WebLogic.Cms.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CL.WebLogic.Cms.Tests;
 
@@ -78,12 +79,51 @@ public sealed class CmsEntryAccessTests
     }
 
     [Fact]
+    public async Task Regression_A_custom_access_rule_turns_off_the_output_cache() // security audit MED-20 item 2
+    {
+        // The "page" type has an output-cache policy: a page cached for an intranet visitor reached everyone.
+        await using var site = await CmsTestSite.StartAsync(web => web.UseCmsEntryAccess<IntranetAccess>());
+        var editor = await site.EditorAsync();
+        var created = await CmsTestSite.JsonAsync(await CmsTestSite.PostAsync(editor, Api + "/entries",
+            new { type = "page", slug = "handbook", title = "Handbook", body = "<p>Body</p>", fields = new { visibility = "internal" } }));
+        await CmsTestSite.PostAsync(editor, $"{Api}/entries/{created.GetProperty("id").GetString()}/publish", new { version = created.GetProperty("version").GetInt64() });
+
+        using var intranet = new HttpRequestMessage(HttpMethod.Get, "/handbook");
+        intranet.Headers.Add("X-Intranet", "1");
+        Assert.Equal(HttpStatusCode.OK, (await site.Host.CreateClient().SendAsync(intranet)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await site.Host.CreateClient().GetAsync("/handbook")).StatusCode);
+    }
+
+    [Fact]
+    public async Task With_open_access_cms_pages_are_still_output_cached()
+    {
+        await using var site = await CmsTestSite.StartAsync();
+        var editor = await site.EditorAsync();
+        var created = await CmsTestSite.JsonAsync(await CmsTestSite.PostAsync(editor, Api + "/entries",
+            new { type = "page", slug = "about", title = "About", body = "<p>Body</p>" }));
+        await CmsTestSite.PostAsync(editor, $"{Api}/entries/{created.GetProperty("id").GetString()}/publish", new { version = created.GetProperty("version").GetInt64() });
+
+        var route = site.Host.Services.GetRequiredService<CL.WebLogic.Routing.Services.WebRouteRegistry>().Routes.Single(r => r.Metadata.Name == "weblogic.cms.page");
+        Assert.Equal("cms-pages", route.Metadata.OutputCachePolicy);
+    }
+
+    [Fact]
     public async Task Without_a_policy_every_published_entry_stays_public()
     {
         await using var site = await CmsTestSite.StartAsync();
         var editor = await site.EditorAsync();
         await PublishedAsync(editor, "staff-article", "internal");
         Assert.Equal(HttpStatusCode.OK, (await site.Host.CreateClient().GetAsync("/blog/staff-article")).StatusCode);
+    }
+}
+
+/// <summary>Entries whose <c>visibility</c> field is <c>internal</c> are only for requests from the intranet (a request property, not the identity).</summary>
+internal sealed class IntranetAccess : IWebCmsEntryAccess
+{
+    public ValueTask<bool> CanReadAsync(WebCmsEntry entry, HttpContext? httpContext, CancellationToken cancellationToken)
+    {
+        var internalOnly = entry.Published!.Fields.TryGetValue("visibility", out var v) && v?.ToString() == "internal";
+        return ValueTask.FromResult(!internalOnly || httpContext?.Request.Headers["X-Intranet"].ToString() == "1");
     }
 }
 

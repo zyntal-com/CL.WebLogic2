@@ -7,9 +7,9 @@ using Microsoft.Extensions.Hosting;
 namespace CL.WebLogic.Realtime.Services;
 
 /// <summary>
-/// Starts the realtime subscriptions: app bridges, closing a user's connections on sign-out and
-/// password change (they reconnect with their new identity), and config notices to the Internal
-/// audience (property names only, never values).
+/// Starts the realtime subscriptions: app bridges, closing a user's connections on sign-out, password or
+/// security-stamp change, lockout and deletion (they reconnect with their new identity), and config notices to the
+/// Internal audience (property names only, never values; only operators without a tenant receive them).
 /// </summary>
 public sealed class RealtimeStartupService : IHostedService
 {
@@ -36,6 +36,7 @@ public sealed class RealtimeStartupService : IHostedService
         _subscriptions.Add(_context.Events.Subscribe<UserSignedOutEvent>(e => _hub.CloseUser(e.UserId)));
         _subscriptions.Add(_context.Events.Subscribe<PasswordChangedEvent>(e => _hub.CloseUser(e.UserId)));
         _subscriptions.Add(_context.Events.Subscribe<UserDeletedEvent>(e => _hub.CloseUser(e.UserId)));
+        _subscriptions.Add(_context.Events.Subscribe<UserLockedOutEvent>(e => _hub.CloseUser(e.UserId)));
         _subscriptions.Add(_context.Events.Subscribe<SessionEndedEvent>(e => _hub.CloseSession(e.IdHash)));
         _subscriptions.Add(_context.Events.Subscribe<SecurityStampChangedEvent>(e => _hub.CloseUser(e.UserId)));
         _subscriptions.Add(_context.Events.Subscribe<WebGrantRevokedEvent>(e => _hub.CloseGrant(e.GrantId)));

@@ -27,10 +27,8 @@ public sealed class WebLogicOutputCachePolicy : IOutputCachePolicy
     {
         ArgumentNullException.ThrowIfNull(context);
         var http = context.HttpContext;
-        var security = WebSecurityContext.Get(http);
-        var cacheable = HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method);
         var config = http.RequestServices?.GetService(typeof(Configuration.Services.WebLogicConfigHolder)) as Configuration.Services.WebLogicConfigHolder;
-        cacheable &= !WebResponsePrivacy.IsPersonalRequest(http, config?.Current);
+        var cacheable = IsCacheableRequest(http, config);
 
         // The stored HTML holds the nonce of the request that rendered it. The output cache keeps the headers as they
         // are when the response starts, which is before the Content-Security-Policy header is written, so the nonce
@@ -45,13 +43,7 @@ public sealed class WebLogicOutputCachePolicy : IOutputCachePolicy
         // No request coalescing: with locking, concurrent misses wait for the first request's render, and when that
         // visitor goes away its cancellation fails every waiter with a 500. A cold page renders a few times instead.
         context.AllowLocking = false;
-        context.CacheVaryByRules.VaryByHost = true;
-        context.CacheVaryByRules.HeaderNames = new Microsoft.Extensions.Primitives.StringValues(["X-Requested-With", "Accept", "Origin"]);
-        context.CacheVaryByRules.VaryByValues["wl-tenant"] = security?.TenantId ?? "";
-        if (Localization.Models.WebRequestCulture.Get(http) is { } culture)
-            context.CacheVaryByRules.VaryByValues["wl-culture"] = culture.Name;
-        if (http.RequestServices?.GetService(typeof(Theming.Services.WebActiveTheme)) is Theming.Services.WebActiveTheme theme)
-            context.CacheVaryByRules.VaryByValues["wl-theme"] = theme.For(http).Key;
+        ApplyVaryRules(context);
 
         // The output cache stores the headers as the response starts (ServeResponseAsync runs after that), and the
         // tags are only complete once every policy ran: add the CDN headers when the response starts.
@@ -105,6 +97,32 @@ public sealed class WebLogicOutputCachePolicy : IOutputCachePolicy
     private static List<string> CdnTags(IEnumerable<string> tags) =>
         [.. tags.Where(t => t.Length is > 0 and <= 128 && t.All(c => c is > ' ' and < (char)127 && c != ','))
             .Distinct(StringComparer.Ordinal).Take(64)];
+
+    /// <summary>True for a GET or HEAD request that carries nothing personal (credentials, session cookie, flash message).</summary>
+    internal static bool IsCacheableRequest(HttpContext http, Configuration.Services.WebLogicConfigHolder? config) =>
+        (HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method))
+        && !WebResponsePrivacy.IsPersonalRequest(http, config?.Current);
+
+    /// <summary>
+    /// What every entry varies by: host, the headers that change the answer (added to any the policy named), tenant,
+    /// culture and theme. Applied again after the app's policies (<see cref="WebLogicOutputCacheGuardPolicy"/>).
+    /// </summary>
+    internal static void ApplyVaryRules(OutputCacheContext context)
+    {
+        var http = context.HttpContext;
+        var rules = context.CacheVaryByRules;
+        rules.VaryByHost = true;
+        string?[] required = ["X-Requested-With", "Accept", "Origin"];
+        var names = rules.HeaderNames;
+        var missing = required.Where(h => !names.Any(n => string.Equals(n, h, StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (missing.Length > 0)
+            rules.HeaderNames = Microsoft.Extensions.Primitives.StringValues.Concat(names, new Microsoft.Extensions.Primitives.StringValues(missing));
+        rules.VaryByValues["wl-tenant"] = WebSecurityContext.Get(http)?.TenantId ?? "";
+        if (Localization.Models.WebRequestCulture.Get(http) is { } culture)
+            rules.VaryByValues["wl-culture"] = culture.Name;
+        if (http.RequestServices?.GetService(typeof(Theming.Services.WebActiveTheme)) is Theming.Services.WebActiveTheme theme)
+            rules.VaryByValues["wl-theme"] = theme.For(http).Key;
+    }
 
     /// <summary>True when this response comes from the output cache.</summary>
     internal static bool IsServedFromCache(HttpContext http) => http.Items.ContainsKey(ServedFromCacheKey);

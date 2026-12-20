@@ -68,6 +68,7 @@ public sealed class WebOidcBearerHandler : IWebAuthenticationHandler
             TenantId = tenantId,
             AuthenticationMethods = access.Grant.AuthenticationMethods.Count > 0 ? access.Grant.AuthenticationMethods : ["bearer"],
             AuthenticatedAt = access.Grant.AuthTime,
+            ExpiresAt = access.ExpiresAt,
             Claims = claims
         });
     }

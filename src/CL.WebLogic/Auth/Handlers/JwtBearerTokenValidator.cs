@@ -99,6 +99,7 @@ public sealed class JwtBearerTokenValidator : IWebBearerTokenValidator
             TenantId = _options.TenantClaim is { } tenant ? Text(claims, tenant) : null,
             AuthenticationMethods = List(claims, "amr", splitSpaces: false) is { Count: > 0 } amr ? amr : ["bearer"],
             AuthenticatedAt = Number(claims, "auth_time") is { } authTime ? DateTimeOffset.FromUnixTimeSeconds(authTime) : null,
+            ExpiresAt = Number(claims, "exp") is { } exp ? DateTimeOffset.FromUnixTimeSeconds(exp) : null,
             Claims = claims.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String)
                 .ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal)
         };

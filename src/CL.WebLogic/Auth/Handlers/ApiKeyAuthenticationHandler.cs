@@ -95,6 +95,7 @@ public sealed class ApiKeyAuthenticationHandler : IWebAuthenticationHandler
             Scopes = key.Scopes,
             TenantId = tenantId ?? context.TenantId,
             AuthenticationMethods = ["apikey"],
+            ExpiresAt = key.ExpiresAt,
             Claims = claims
         });
     }

@@ -47,13 +47,7 @@ internal static class WebLogicSecurityRegistration
         services.TryAddSingleton<Bots.Services.WebBotVerifier>();
         // Range files come from the crawlers' public sites: public addresses only, no redirects.
         services.AddHttpClient(Bots.Services.HttpBotRangeSource.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-            {
-                ConnectCallback = Outbound.Services.WebOutboundSender.ConnectAsync,
-                AllowAutoRedirect = false,
-                UseCookies = false,
-                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-            });
+            .ConfigurePrimaryHttpMessageHandler(Outbound.Services.WebOutboundSender.CreateGuardedHandler);
         services.TryAddSingleton<Security.Webhooks.WebWebhookVerifier>();
 
         // Stages (built-in names are validated for order at startup)

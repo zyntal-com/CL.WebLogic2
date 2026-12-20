@@ -177,7 +177,11 @@ public sealed partial class WebRealtimeHub : IDisposable
             Disconnect(connection);
     }
 
-    /// <summary>Messages to send a resuming connection: those after <paramref name="lastEventId"/> it may receive, or a resync notice.</summary>
+    /// <summary>
+    /// Messages to send a resuming connection: those after <paramref name="lastEventId"/> it may receive, or a resync
+    /// notice. The connection is already open, so a message published meanwhile is both replayed and queued: the
+    /// connection remembers what was replayed and skips the queued copy.
+    /// </summary>
     public IReadOnlyList<WebRealtimeEnvelope> Replay(WebRealtimeConnection connection, string? lastEventId)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -190,7 +194,9 @@ public sealed partial class WebRealtimeHub : IDisposable
             var json = JsonSerializer.Serialize(new Frame(null, ReplayGapType, null, null, now.ToString("O", System.Globalization.CultureInfo.InvariantCulture)), WebJson.Default);
             return [new WebRealtimeEnvelope("", ReplayGapType, null, WebRealtimeAudience.Public, json, now)];
         }
-        return [.. messages.Where(connection.Accepts)];
+        List<WebRealtimeEnvelope> replay = [.. messages.Where(connection.Accepts)];
+        connection.MarkReplayed(replay);
+        return replay;
     }
 
     /// <summary>True for a valid type or channel name.</summary>

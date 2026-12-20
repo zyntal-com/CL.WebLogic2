@@ -167,5 +167,9 @@ public sealed class WebRequestContext
     public Task<WebJsonBinding<T>> BindJsonAsync<T>(CancellationToken cancellationToken) =>
         WebJsonBinder.BindAsync<T>(this, BodyLimit, GetRequiredService<WebJsonValidator>(), GetRequiredService<WebFormMessages>(), cancellationToken);
 
-    private long BodyLimit => Route.MaxBodyBytes ?? WebRequestBodyReader.DefaultMaxBodyBytes;
+    /// <summary>The route's body limit, else <c>Security.Limits.MaxBodyBytes</c> (what the request-limits stage enforces).</summary>
+    internal long BodyLimit => Route.MaxBodyBytes
+        ?? WebSecurityContext.Get(HttpContext)?.Settings.Config.Limits.MaxBodyBytes
+        ?? (Services.GetService(typeof(Configuration.Services.WebLogicConfigHolder)) as Configuration.Services.WebLogicConfigHolder)?.Current.Security.Limits.MaxBodyBytes
+        ?? WebRequestBodyReader.DefaultMaxBodyBytes;
 }

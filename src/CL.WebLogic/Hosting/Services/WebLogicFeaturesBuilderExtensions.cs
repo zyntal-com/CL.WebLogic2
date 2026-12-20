@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CL.WebLogic.Caching.Services;
 using CL.WebLogic.Dashboard.Services;
 using CL.WebLogic.Realtime.Models;
@@ -37,20 +38,33 @@ public static class WebLogicFeaturesBuilderExtensions
     public static WebLogicBuilder UseRealtimeReceiver<TReceiver>(this WebLogicBuilder builder) where TReceiver : class, IWebRealtimeReceiver =>
         Replace<IWebRealtimeReceiver, TReceiver>(builder);
 
-    /// <summary>Publishes every <typeparamref name="TEvent"/> to realtime clients.</summary>
-    public static WebLogicBuilder BridgeEvent<TEvent>(this WebLogicBuilder builder, string type, Func<TEvent, WebRealtimeAudience> audience, Func<TEvent, object?> data, Func<TEvent, string?>? channel = null)
+    /// <summary>Publishes every <typeparamref name="TEvent"/> to realtime clients of every tenant.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static WebLogicBuilder BridgeEvent<TEvent>(this WebLogicBuilder builder, string type, Func<TEvent, WebRealtimeAudience> audience, Func<TEvent, object?> data, Func<TEvent, string?>? channel)
+        where TEvent : IEvent =>
+        BridgeEvent(builder, type, audience, data, channel, null);
+
+    /// <summary>
+    /// Publishes every <typeparamref name="TEvent"/> to realtime clients; with <paramref name="tenant"/>, only to the
+    /// tenant it returns for the event (null: every tenant). Multi-tenant apps give one for tenant data, or a bridged
+    /// <c>Group("admins")</c> message reaches the admins of every tenant.
+    /// </summary>
+    public static WebLogicBuilder BridgeEvent<TEvent>(this WebLogicBuilder builder, string type, Func<TEvent, WebRealtimeAudience> audience, Func<TEvent, object?> data, Func<TEvent, string?>? channel = null,
+        Func<TEvent, string?>? tenant = null)
         where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(builder);
         if (!WebRealtimeHub.IsValidName(type))
             throw new ArgumentException($"Realtime type '{type}' must match ^[\\w.:-]{{1,100}}$.", nameof(type));
-        builder.Services.AddSingleton(new WebRealtimeBridgeRegistration(bridge => bridge.Register(type, audience, data, channel)));
+        builder.Services.AddSingleton(new WebRealtimeBridgeRegistration(bridge => bridge.Register(type, audience, data, channel, tenant)));
         return builder;
     }
 
     /// <summary>
     /// Adds a named output-cache policy for <c>.WithOutputCache(name)</c>. WebLogic's safety policy
-    /// (anonymous GET/HEAD only, nothing stored with cookies, CSRF tokens or session writes) runs first.
+    /// (anonymous GET/HEAD only, nothing stored with cookies, CSRF tokens or session writes) runs first, and its rules
+    /// are applied again after <paramref name="configure"/>'s policies, so they cannot be undone (storage turned back
+    /// on, <c>SetVaryByHost(false)</c>, a replaced header list).
     /// </summary>
     public static WebLogicBuilder AddOutputCachePolicy(this WebLogicBuilder builder, string name, Action<OutputCachePolicyBuilder> configure)
     {
@@ -61,6 +75,7 @@ public static class WebLogicFeaturesBuilderExtensions
         {
             policy.AddPolicy<WebLogicOutputCachePolicy>();
             configure(policy);
+            policy.AddPolicy<WebLogicOutputCacheGuardPolicy>();
         }));
         return builder;
     }

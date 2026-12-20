@@ -20,10 +20,17 @@ WebLogic's policy refuses to look up or store a response when:
 - the handler set a cookie, used the CSRF token or wrote the session,
 - the status is not 200, or the method is not GET/HEAD.
 
-Cache keys vary by tenant automatically, by the theme when an `IWebThemeSelector` picks another one
-([Templates](templates.md#choosing-the-theme-per-request)), and by the request culture when
-[localization](localization.md) is enabled. Concurrent misses for the same page render it once. So a cached page never contains another user's data or a
-CSRF token. A page that renders `{form:...}` includes a token and is therefore not cached; buttons and
+Cache keys vary by host, scheme, path base and path (case-sensitive: `/u/Ada` and `/u/ada` are different entries),
+by tenant automatically, by the theme when an `IWebThemeSelector` picks another one
+([Templates](templates.md#choosing-the-theme-per-request)), by the request culture when
+[localization](localization.md) is enabled, and by the `X-Requested-With`, `Accept` and `Origin` headers. So a cached
+page never contains another user's data or a CSRF token.
+
+Your part of a policy (`configure` in `AddOutputCachePolicy`) runs between WebLogic's policy and a guard that applies
+these rules again, so it can add rules (tags, expiry, `SetVaryByQuery`, more headers) but not take any away: a custom
+policy that turns storage back on, `SetVaryByHost(false)` or a replaced header list does not make a personal response
+shareable. Policies you register with ASP.NET directly (`AddOutputCache(o => o.AddPolicy(...))`) do not get either
+WebLogic policy; use `web.AddOutputCachePolicy` for WebLogic routes. A page that renders `{form:...}` includes a token and is therefore not cached; buttons and
 scripts on cached pages can still post through the client (`WebLogic.http.post`, `data-wl-action`),
 which fetches a token from `/_weblogic/csrf` when it needs one.
 
@@ -106,7 +113,19 @@ var report = await request.Cache.GetOrAddAsync("sales:daily", async ct =>
 - Stale-while-revalidate: with `new WebFragmentCacheOptions { Duration = …, StaleFor = TimeSpan.FromMinutes(10) }`
   (`request.Cache.GetOrAddAsync(key, factory, options, ct)`), a value older than `Duration` is still returned at once
   while one background call refreshes it; a failed refresh keeps the old value until `Duration + StaleFor`. Evicting
-  a tag removes the value outright, so nobody sees content that was evicted.
+  a tag removes the value outright, so nobody sees content that was evicted. A failed background refresh is logged.
+- A factory can outlive the request that started it: other callers wait for it, and a stale refresh runs after the
+  response was sent. So a factory must not capture the request's token or its scoped services (a database context
+  from the request would be disposed). Use the token the factory receives, and when it needs scoped services use the
+  overload that gives it a DI scope of its own:
+
+  ```csharp
+  var menu = await request.Cache.GetOrAddAsync("menu", (services, ct) =>
+      services.GetRequiredService<MenuRepository>().LoadAsync(ct), options, ct);
+  ```
+
+  If another caller's factory is cancelled or hits a disposed service anyway, the callers waiting for it run their own
+  factory instead of failing.
 - Entries expire by time and are evicted by tag through the same `IWebCacheInvalidator`.
 - The default `MemoryFragmentCache` is bounded (`cache.fragmentMaxEntries`). Supply a shared one with
   `web.UseFragmentCache<T>()` (`IWebFragmentCache`) when nodes must agree.

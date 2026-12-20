@@ -27,6 +27,7 @@ What WebLogic protects, with what, and where your application has to take over.
 | Resource exhaustion | Body and field limits, bounded rate-limit and throttle stores, bounded Markdown scanning, regex timeouts, realtime limits |
 | Cross-user data in widgets/dashboards | Owner resolved on the server; settings keyed by owner and instance; placement access enforced |
 | SSRF in form lookups | Absolute allowlisted hosts only |
+| SSRF in webhooks, back-channel logout, crawler ranges | `weblogic-outbound` / `weblogic-bots` clients: https, public addresses only (checked at connect time, after DNS), no redirects, never through a proxy |
 | Upload abuse | Size/count/extension limits, magic-byte detection, image header checks, random stored names |
 | Insecure production setup | Startup refuses in-memory security stores, the outbox notifier, and (cluster mode) node-local stores |
 
@@ -54,9 +55,9 @@ These are documented trade-offs, not open bugs:
   only a crawler User-Agent from a public address that is provably someone else's is refused. Reverse DNS that times
   out or is over the lookup cap leaves the request unverified, never refused.
 
-- **Endpoints outside WebLogic.** Minimal APIs or controllers you map yourself pass the request-level
-  stages and get hardened responses, but WebLogic's authorization and CSRF stages only know WebLogic
-  routes. Protect them with ASP.NET authorization (the `WebLogic` scheme carries the identity) or map
+- **Endpoints outside WebLogic.** Minimal APIs, controllers and middleware you add yourself pass the request-level
+  stages, the body limit and (when WebLogic cookies were sent) the CSRF check, and get hardened responses, but
+  WebLogic's authorization stage only knows WebLogic routes. Protect them with ASP.NET authorization (the `WebLogic` scheme carries the identity) or map
   them through a contributor.
 - **Realtime tickets** are valid for `realtime.ticketSeconds` (60 s) and open one connection each; do not
   log them while they are unused.
@@ -96,8 +97,17 @@ These are documented trade-offs, not open bugs:
 - **Bearer-token realtime connections.** Session and API-key connections close when the session ends or
   the key is revoked, every connection of a user closes when their security stamp changes (password, e-mail,
   passkey, two-factor), and connections opened with a token of the identity provider add-on close when its grant is
-  revoked (`WebGrantRevokedEvent`). Identities from another custom bearer validator are not re-checked until
-  `realtime.maxConnectionMinutes`, unless it sets the `grant_id` claim and publishes that event.
+  revoked (`WebGrantRevokedEvent`). Every connection ends when its token expires (`WebIdentity.ExpiresAt`, from
+  `exp`), and its groups and permissions are resolved again every `realtime.sessionCheckSeconds`. A token revoked
+  before it expires by another custom bearer validator is not noticed until then, unless the validator sets the
+  `grant_id` claim and publishes that event. A lockout on another node closes connections within that check only when
+  the lockout also ends the user's sessions.
+- **Egress proxies.** The guarded outbound clients (`weblogic-outbound`, `weblogic-bots`) never use a proxy, not
+  even the system one or `HTTPS_PROXY`: through a proxy the public-address check would only see the proxy. A host
+  that can only reach the internet through a proxy has to replace the handler itself
+  (`services.AddHttpClient(WebOutboundSender.HttpClientName).ConfigurePrimaryHttpMessageHandler(...)`), and the
+  proxy then has to refuse internal addresses. OIDC metadata (`WebOidcMetadata`) and external-login clients call
+  URLs from your configuration, not from users, and do use the proxy.
 - **Upload markup detection** reads the first 64 KB. For extensions WebLogic has no signature for (`.svg`, `.html`, ...)
   it refuses tags that run code (`<script`, `<svg`, `<iframe`, ...), `on…=` handlers and `javascript:` URLs found there,
   in UTF-8, single-byte encodings and UTF-16 with a byte order mark. Markup further into a file, or in UTF-16 without a
