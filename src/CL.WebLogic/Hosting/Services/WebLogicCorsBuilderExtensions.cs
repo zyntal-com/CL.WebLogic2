@@ -63,6 +63,9 @@ public static class WebLogicCorsBuilderExtensions
             return;
         if (policy.Origins.Count == 0)
             throw new InvalidOperationException($"CORS policy '{name}' allows credentials, so it must list its origins (WithOrigins).");
+        // WithOrigins(...) plus a permissive SetIsOriginAllowed predicate would allow every origin.
+        if (policy.IsOriginAllowed("https://weblogic-origin-check.invalid"))
+            throw new InvalidOperationException($"CORS policy '{name}' allows credentials for any origin (SetIsOriginAllowed): list the origins instead.");
         foreach (var origin in policy.Origins)
         {
             if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || WebSecuritySettings.NormalizeOrigin(origin).Length == 0

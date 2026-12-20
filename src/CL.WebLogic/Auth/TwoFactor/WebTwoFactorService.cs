@@ -80,7 +80,9 @@ public sealed class WebTwoFactorService
         if (step is null || !await UseStepAsync(user.Id, step.Value, cancellationToken).ConfigureAwait(false))
             return Result<IReadOnlyList<string>>.Failure(Error.Validation(WebAuthErrorCodes.CodeInvalid, "The code is not valid."));
 
-        await _tokens.ValidateAsync(WebTokenPurposes.TwoFactorEnrollment, enrollmentToken, consume: true, cancellationToken).ConfigureAwait(false);
+        // Spend the enrollment token; a concurrent confirmation that already spent it does not enroll twice.
+        if ((await _tokens.ValidateAsync(WebTokenPurposes.TwoFactorEnrollment, enrollmentToken, consume: true, cancellationToken).ConfigureAwait(false)).IsFailure)
+            return Result<IReadOnlyList<string>>.Failure(Error.Validation(WebAuthErrorCodes.EnrollmentInvalid, "The enrollment expired; start again."));
         var updated = token.Value.User with { TwoFactorSecret = token.Value.Data, SecurityStamp = WebUser.NewStamp() };
         await _users.UpdateAsync(updated, cancellationToken).ConfigureAwait(false);
         var codes = await ReplaceRecoveryCodesAsync(updated, cancellationToken).ConfigureAwait(false);

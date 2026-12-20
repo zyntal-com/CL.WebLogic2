@@ -7,7 +7,7 @@
  * buttons toggle it.
  */
 
-import { isLocalUrl } from './url.js';
+import { isLocalUrl, isSameOrigin } from './url.js';
 
 /**
  * The layout as the DOM shows it: items in zone order with their parameters.
@@ -126,7 +126,8 @@ export function createDashboard({ http, ui, bus, swap, enhance, unmount, root: e
     const zones = [...dashboard.querySelectorAll('[data-wl-dashboard-zone]')].map((zone) => 'zone=' + encodeURIComponent(zone.getAttribute('data-wl-dashboard-zone')));
     const wasEditing = editing(dashboard);
     const result = await http.request(url + '?format=html' + (zones.length ? '&' + zones.join('&') : ''), { headers: { Accept: 'text/html' }, key: 'dashboard-html:' + url });
-    if (result.headers.get('X-WebLogic-Fragment') !== '1' || typeof result.data !== 'string') return dashboard;
+    if (result.headers.get('X-WebLogic-Fragment') !== '1' || typeof result.data !== 'string'
+      || (result.response?.url && !isSameOrigin(result.response.url, globalThis.location.origin))) return dashboard;
     unmount(dashboard);
     const [next] = swap(dashboard, result.data, 'outer');
     if (!next) return dashboard;

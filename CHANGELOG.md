@@ -64,6 +64,48 @@ Fixes from the December 2026 security audit. Every one comes with a regression t
   client's tenant. `WebOidcTokenService` takes `WebOidcClients` (DI supplies it).
 - **API keys without a tenant worked on every tenant.** A key with no `TenantId` of its own now belongs to its owner's
   tenant: it fails on other tenants' hosts and its identity carries the owner's tenant.
+- **CSRF: a token from before sign-in worked after it.** The pre-session cookie is now always removed at sign-in, and
+  its token is accepted only while no user is signed in.
+- **Forwarded headers: `X-Forwarded-Host` must be a host name.** Values with paths, user info or other characters are
+  ignored, and a malformed one no longer throws.
+- **Steam sign-in: an assertion could be used twice.** Each `openid.response_nonce` is spent once Steam confirms it
+  (`IWebOneTimeUseStore`), duplicated `openid.*` parameters are refused, and Steam's answer is size-limited.
+- **Outbound HTTP: redirects, response sizes and addresses.** The external-login, OIDC metadata and bot-range clients
+  no longer follow redirects, read at most a fixed size, and the bot-range client connects through the same
+  public-address check as webhooks. NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) addresses are checked by the IPv4
+  address inside them, and the IPv4-compatible, Teredo and other special IPv6 ranges count as non-public. A tenant
+  issuer template (`{tenantid}`) must stay on the authority's origin. Bot range files cannot list very wide or
+  non-public networks.
+- **Realtime: an empty `Origin` (`null`) passed the origin check, and a message could be split into endless empty
+  frames.** Both are refused; a message of more than 64 frames closes the socket.
+- **Accounts: a suspended or disabled user could still finish a password change, refresh a session or re-authenticate
+  with a passkey.** All three now check the account first.
+- **JWTs: without `AllowedTypes`, every `typ` except `at+jwt` passed.** A logout token (`logout+jwt`) signed with the
+  same key could pass as an ID token. The default now accepts only no `typ` or `JWT`; set `AllowedTypes` for others.
+- **Identity provider: a malformed client secret hash in configuration threw on every token request.** It now never
+  matches.
+- **Two-factor enrollment: confirming the same enrollment twice at once enrolled twice.** The enrollment token is now
+  spent before the secret is saved, and a second confirmation fails.
+- **Client: HTML swapped into the page is defused more thoroughly.** Nested `<template>` contents (which repeaters
+  clone), `<base>`, `<meta http-equiv>`, `<object>`, `<embed>`, `srcdoc` and SVG animations of links are removed.
+  Widget, dashboard and passkey responses that a redirect answered from another origin are not swapped in and their
+  commands do not run, and passkey begin/finish URLs must be on the site.
+- **Startup: an in-memory passkey store is refused outside Development**, like the other account stores, and a
+  credentialed CORS policy whose `SetIsOriginAllowed` accepts any origin is refused.
+- **Templates: blocks nested more than 64 deep fail to parse** instead of overflowing the stack.
+- **Markdown `Link` headers carry the escaped path.** A decoded path such as `/a%3E;rel=preload` added its own link
+  parameters.
+- **Git themes: `ThemeSubPath` must stay inside the clone.** A sibling folder sharing the clone's name as prefix, a
+  rooted path or a link inside the repository no longer works.
+- **Themes: `{asset:…}` URLs were cached across themes**, so a previewed theme's URL could reach other visitors. The
+  cache is per theme and bounded, assets of a previewed or selected theme are sent `private, no-store`, and preview
+  and theme selectors only accept sibling folders with a `theme.json` that are not links.
+- **Forms: provider choices inside repeaters were not checked**, and repeater fields got no provider options. Both
+  work now. HTTP lookup providers answer the terms `.` and `..` with nothing, so they cannot climb the upstream path.
+- **Dashboards: the layout API returned default widgets the caller may not see**, with their instance ids and
+  parameters. Layouts now only list widgets the caller may use.
+- **CMS: an old slug redirected to its entry's new slug even when that entry was taken down or the reader may not read
+  it**, which told the new slug. It now answers 404 then.
 
 ### Fixed
 

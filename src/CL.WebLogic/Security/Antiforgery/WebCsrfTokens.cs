@@ -50,8 +50,14 @@ public sealed class WebCsrfTokens : IWebCsrfTokens, ITemplateCsrfProvider
     {
         if (Unmask(token) is not { } candidate)
             return false;
-        return Matches(SessionSecret(httpContext), candidate) || Matches(PreSessionSecret(httpContext, create: false), candidate);
+        if (Matches(SessionSecret(httpContext), candidate))
+            return true;
+        // A token from before the sign-in never works for a signed-in session (sign-in rotates the session's secret).
+        return !SignedIn(httpContext) && Matches(PreSessionSecret(httpContext, create: false), candidate);
     }
+
+    private static bool SignedIn(HttpContext httpContext) =>
+        httpContext.Features.Get<IWebSession>() is LazyWebSession { IsPersisted: true, UserId: not null };
 
     private static byte[]? SessionSecret(HttpContext httpContext) =>
         httpContext.Features.Get<IWebSession>() is LazyWebSession { IsPersisted: true, CsrfSecret: { } secret } ? Decode(secret) : null;

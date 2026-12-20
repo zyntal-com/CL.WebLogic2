@@ -59,8 +59,9 @@ public sealed class ThemeAssetContributor : IWebContributor
             contentType = "application/octet-stream";
 
         var fingerprinted = !string.IsNullOrEmpty(request.GetQuery("v"));
-        var cacheControl = fingerprinted
-            ? "public, max-age=31536000, immutable"
+        // A previewed or selected theme answers the same URL differently: keep it out of shared caches.
+        var cacheControl = !_resolver.IsConfiguredTheme ? "private, no-store"
+            : fingerprinted ? "public, max-age=31536000, immutable"
             : "public, max-age=" + _config.Current.Theme.AssetCacheSeconds.ToString(CultureInfo.InvariantCulture);
 
         var etag = file.LastWriteTimeUtc.Ticks.ToString("x", CultureInfo.InvariantCulture) + "-" + file.Length.ToString("x", CultureInfo.InvariantCulture);

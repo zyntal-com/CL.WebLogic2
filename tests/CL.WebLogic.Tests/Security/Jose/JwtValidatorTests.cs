@@ -114,6 +114,7 @@ public sealed class JwtValidatorTests : IDisposable
         var accessToken = _signer.Sign(Claims(), extraHeader: new { typ = "at+jwt" });
         Assert.Equal("wrong token type", WebJwtValidator.Validate(accessToken, Keys(), Parameters()).Error);
         Assert.Equal("wrong token type", WebJwtValidator.Validate(_signer.Sign(Claims(), extraHeader: new { typ = "application/AT+JWT" }), Keys(), Parameters()).Error);
+        Assert.Equal("wrong token type", WebJwtValidator.Validate(_signer.Sign(Claims(), extraHeader: new { typ = "logout+jwt" }), Keys(), Parameters()).Error); // security audit LOW-07
 
         var accessOnly = new WebJwtValidationParameters { Issuer = "https://idp.test", Audience = "client-1", Now = Now, AllowedTypes = ["at+jwt"], CheckAuthorizedParty = false };
         Assert.Null(WebJwtValidator.Validate(accessToken, Keys(), accessOnly).Error);

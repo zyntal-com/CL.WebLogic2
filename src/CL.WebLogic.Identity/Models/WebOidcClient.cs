@@ -81,10 +81,12 @@ public sealed class WebOidcClient
             return false;
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(secret));
         var match = false;
+        Span<byte> bytes = stackalloc byte[SHA256.HashSizeInBytes];
         foreach (var stored in SecretHashes)
         {
-            var bytes = Base64Url.DecodeFromChars(stored);
-            match |= CryptographicOperations.FixedTimeEquals(bytes, hash);
+            // A malformed configured hash never matches (it used to throw: a 500 on the token endpoint).
+            match |= Base64Url.IsValid(stored, out var length) && length == bytes.Length
+                && Base64Url.TryDecodeFromChars(stored, bytes, out _) && CryptographicOperations.FixedTimeEquals(bytes, hash);
         }
         return match;
     }

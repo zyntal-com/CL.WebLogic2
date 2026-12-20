@@ -54,9 +54,7 @@ public sealed partial class WebActiveTheme
         {
             if (selector.SelectTheme(context) is not { } name)
                 continue;
-            var configured = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_root.RootPath));
-            var folder = Path.Combine(Path.GetDirectoryName(configured) ?? configured, name);
-            if (!WebThemeManifestReader.IsFolderName(name) || !Directory.Exists(folder))
+            if (ThemeLinks.SiblingTheme(_root.RootPath, name) is not { } folder)
             {
                 if (_logger is not null)
                     LogIgnored(_logger, name, selector.GetType().Name);

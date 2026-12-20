@@ -56,8 +56,11 @@ public sealed partial class WebFormService
     private async Task<IReadOnlyDictionary<string, IReadOnlyList<WebFieldOption>>> LoadProviderOptionsAsync(HttpContext httpContext, WebFormDefinition definition, CancellationToken cancellationToken)
     {
         var loaded = new Dictionary<string, IReadOnlyList<WebFieldOption>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var field in definition.Fields)
+        // Repeater item fields too: the renderer looks options up by field name.
+        foreach (var field in Flatten(definition.Fields))
         {
+            if (loaded.ContainsKey(field.Name))
+                continue;
             if (field.OptionsProvider is null || field.Options.Count > 0 || field.Type is WebFieldType.Autocomplete or WebFieldType.Text)
                 continue;
             if (_options.Get(field.OptionsProvider) is not { } provider)
@@ -70,4 +73,7 @@ public sealed partial class WebFormService
         }
         return loaded;
     }
+
+    private static IEnumerable<WebFieldDefinition> Flatten(IEnumerable<WebFieldDefinition> fields) =>
+        fields.SelectMany(f => f.Repeater is null ? [f] : Flatten(f.Repeater.Fields));
 }

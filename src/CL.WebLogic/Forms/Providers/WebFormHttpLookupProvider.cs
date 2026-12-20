@@ -64,7 +64,8 @@ public sealed class WebFormHttpLookupProvider : WebFormOptionsProvider
 
     private async Task<IReadOnlyList<WebFieldOption>> FetchAsync(string term, CancellationToken cancellationToken)
     {
-        if (term.Length > 100)
+        // "." and ".." stay as they are when escaped: in a path segment they would climb the upstream URL.
+        if (term.Length > 100 || (term.Length > 0 && term.All(c => c == '.')))
             return [];
         if (_cache.TryGet(term, out var cached))
             return cached;

@@ -35,6 +35,21 @@ test('parseHtml removes event handlers and script URLs', () => {
   assert.equal(fragment.querySelector('button').getAttribute('formaction'), '/ok');
 });
 
+test('parseHtml defuses nested templates and drops elements that act without script', () => {
+  // Security audit HIGH-15: selectors never reach inside <template>.content, which repeaters clone into the page.
+  const fragment = parseHtml('<template id="t"><template><img src="/x.png" onerror="window.__pwned=1"><script>window.__pwned=1</script><a href="javascript:x">a</a></template></template>'
+    + '<base href="https://evil.test/"><meta http-equiv="refresh" content="0;url=https://evil.test"><object data="javascript:x"></object><embed src="/x">'
+    + '<iframe srcdoc="&lt;script&gt;parent.__pwned=1&lt;/script&gt;"></iframe>'
+    + '<svg><a href="/ok"><animate attributeName="href" to="javascript:alert(1)"/><animate attributeName="opacity" to="0"/><text>x</text></a></svg>');
+  const inner = fragment.querySelector('#t').content.querySelector('template').content;
+  assert.equal(inner.querySelector('img').hasAttribute('onerror'), false);
+  assert.equal(inner.querySelectorAll('script').length, 0);
+  assert.equal(inner.querySelector('a').hasAttribute('href'), false);
+  assert.equal(fragment.querySelectorAll('base, meta, object, embed').length, 0);
+  assert.equal(fragment.querySelector('iframe').hasAttribute('srcdoc'), false);
+  assert.equal(fragment.querySelectorAll('animate').length, 1); // only the link animation goes
+});
+
 test('the page enforces Trusted Types and parseHtml uses the weblogic policy', () => {
   if (!globalThis.trustedTypes) return; // browsers without Trusted Types
   let refused = false;

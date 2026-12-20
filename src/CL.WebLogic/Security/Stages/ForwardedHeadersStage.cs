@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using CL.WebLogic.Hosting.Services;
+using CL.WebLogic.Security.Models;
 using CL.WebLogic.Security.Pipeline;
 using CL.WebLogic.Security.Services;
 using Microsoft.AspNetCore.Http;
@@ -72,8 +73,8 @@ public sealed class ForwardedHeadersStage : IWebSecurityStage
             request.Scheme = proto!.ToLowerInvariant();
 
         var host = LastValue(request.Headers["X-Forwarded-Host"]);
-        if (!settings.AllowedHosts.AllowsAny && host is not null && HostString.FromUriComponent(host) is { HasValue: true } forwardedHost
-            && settings.AllowedHosts.IsAllowed(forwardedHost.Host))
+        if (!settings.AllowedHosts.AllowsAny && ParseHost(host) is { HasValue: true } forwardedHost
+            && HostMatcher.IsHostSyntax(forwardedHost.Value) && settings.AllowedHosts.IsAllowed(forwardedHost.Host))
             request.Host = forwardedHost;
 
         var prefix = LastValue(request.Headers["X-Forwarded-Prefix"]);
@@ -81,6 +82,21 @@ public sealed class ForwardedHeadersStage : IWebSecurityStage
             request.PathBase = new PathString(prefix!.TrimEnd('/')) + request.PathBase;
 
         return ValueTask.FromResult(WebSecurityDecision.Continue);
+    }
+
+    // A malformed punycode name makes HostString throw: such a header is ignored.
+    private static HostString? ParseHost(string? host)
+    {
+        if (host is null)
+            return null;
+        try
+        {
+            return HostString.FromUriComponent(host);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     // Per-client limits (rate limits, throttles, realtime caps) key on the client address. Without

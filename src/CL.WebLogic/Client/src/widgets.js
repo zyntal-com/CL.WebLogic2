@@ -99,15 +99,16 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
   }
 
   function apply(element, result, into, mode) {
-    const fragment = result.headers.get('X-WebLogic-Fragment') === '1' && typeof result.data === 'string'
-      && isSameOrigin(result.response.url || globalThis.location.href, globalThis.location.origin);
+    // A redirect to another origin answers with that site's content: never swap it in or run its commands.
+    const sameOrigin = isSameOrigin(result.response.url || globalThis.location.href, globalThis.location.origin);
+    const fragment = result.headers.get('X-WebLogic-Fragment') === '1' && typeof result.data === 'string' && sameOrigin;
     if (fragment && into) {
       if (mode === 'outer') unmount(into);
       else for (const child of [...into.children]) unmount(child);
       for (const inserted of swap(into, result.data, mode === 'outer' ? 'outer' : 'inner')) enhance(inserted);
       return;
     }
-    const data = result.data && typeof result.data === 'object' ? result.data : {};
+    const data = sameOrigin && result.data && typeof result.data === 'object' ? result.data : {};
     if (typeof data.message === 'string' && data.message) ui.toast(data.message, 'success');
     if (Array.isArray(data.commands)) commands.run(data.commands);
   }

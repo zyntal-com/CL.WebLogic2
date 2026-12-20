@@ -5,7 +5,7 @@
  * data-wl-passkey-finish="/url">, plus data-wl-passkey="autofill" for passkey autofill on a
  * username field (autocomplete="username webauthn").
  */
-import { isLocalUrl } from './url.js';
+import { isLocalUrl, isSameOrigin } from './url.js';
 
 /** base64url (no padding) → ArrayBuffer. */
 export function toBuffer(value) {
@@ -107,9 +107,13 @@ export function createPasskeys({ http, ui, bus, commands, navigate, credentials,
 
   /** begin (POST) → browser ceremony → finish (POST { credential, state, ...extra }); resolves with the finish response data. */
   async function run(kind, beginUrl, finishUrl, extra = {}, options = {}) {
+    if (!isLocalUrl(beginUrl) || !isLocalUrl(finishUrl)) throw new Error('WebLogic: passkey endpoints must be on this site.');
     const begin = (await http.post(beginUrl, {})).data;
     const credential = kind === 'create' ? await create(begin.options, options) : await get(begin.options, options);
-    const data = (await http.post(finishUrl, { ...extra, credential, state: begin.state })).data;
+    const finished = await http.post(finishUrl, { ...extra, credential, state: begin.state });
+    // A finish answer redirected to another origin is not ours: no messages, commands or redirects from it.
+    const answeredBy = finished.response?.url;
+    const data = !answeredBy || isSameOrigin(answeredBy, globalThis.location.origin) ? finished.data : {};
     bus.emit('passkey:done', { kind, data });
     return data;
   }

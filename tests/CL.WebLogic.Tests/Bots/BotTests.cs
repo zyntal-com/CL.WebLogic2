@@ -166,6 +166,14 @@ public sealed class BotTests
         Assert.Equal(WebBotVerification.Unknown, await verifier.VerifyAsync(Bot(verifier, "Baiduspider"), IPAddress.Parse("180.76.15.1"), CancellationToken.None));
     }
 
+    [Fact]
+    public void Range_files_cannot_widen_a_crawler_to_everyone() // security audit HIGH-08
+    {
+        var networks = HttpBotRangeSource.Parse(
+            "{\"prefixes\":[{\"ipv4Prefix\":\"0.0.0.0/0\"},{\"ipv6Prefix\":\"::/0\"},{\"ipv4Prefix\":\"10.0.0.0/8\"},{\"ipv4Prefix\":\"66.249.64.0/27\"}]}"u8);
+        Assert.Equal([IPNetwork.Parse("66.249.64.0/27")], networks);
+    }
+
     [Theory]
     [InlineData("8.8.8.8", true)]
     [InlineData("2606:4700::1", true)]
@@ -183,6 +191,11 @@ public sealed class BotTests
     [InlineData("224.0.0.1", false)]
     [InlineData("0.0.0.0", false)]
     [InlineData("fe80::1", false)]
+    [InlineData("64:ff9b::a9fe:a9fe", false)] // security audit MED-07: NAT64 of 169.254.169.254
+    [InlineData("64:ff9b::808:808", true)] // NAT64 of 8.8.8.8
+    [InlineData("2002:a00:1::1", false)] // 6to4 of 10.0.0.1
+    [InlineData("2001:0:4136:e378::1", false)] // Teredo
+    [InlineData("::a00:1", false)] // IPv4-compatible 10.0.0.1
     public void Only_public_addresses_can_be_refused(string address, bool isPublic) =>
         Assert.Equal(isPublic, BotVerificationStage.IsPublic(IPAddress.Parse(address)));
 }

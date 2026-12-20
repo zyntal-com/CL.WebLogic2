@@ -112,6 +112,28 @@ public sealed class HeadersAndNetworkTests
         Assert.DoesNotContain("evil.test", body);
     }
 
+    [Theory]
+    [InlineData("evil.test/.example.test")] // security audit HIGH-07: URL delimiters before an allowed suffix
+    [InlineData("evil.test?.example.test")]
+    [InlineData("evil.test#.example.test")]
+    [InlineData("evil.test@a.example.test")]
+    [InlineData("xn--a.example.test")] // invalid punycode threw (500)
+    public async Task ForwardedHost_MustBeAHostName(string forwarded)
+    {
+        await using var host = await SecurityTestSite.StartAsync(c =>
+        {
+            c.Security.ForwardedHeaders.Enabled = true;
+            c.Security.ForwardedHeaders.TrustedProxies.Add("127.0.0.1");
+            c.Security.Hosts.AllowedHosts.AddRange(["127.0.0.1", "*.example.test"]);
+        });
+
+        var body = await Send(host.Client, "/whoami", ("X-Forwarded-Host", forwarded));
+
+        Assert.DoesNotContain("evil", body);
+        Assert.Contains("|127.0.0.1", body);
+        Assert.Contains("a.example.test", await Send(host.Client, "/whoami", ("X-Forwarded-Host", "a.example.test")));
+    }
+
     [Fact]
     public async Task UnknownHost_IsRejected_ProbesAreExempt()
     {

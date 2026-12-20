@@ -76,8 +76,9 @@ public sealed partial class WebCmsContributor : IWebContributor
     private async ValueTask<WebResult> EntryPageAsync(WebRequestContext request, WebCmsType type, CancellationToken cancellationToken)
     {
         var slug = request.GetRouteValue("slug") ?? "";
-        var (entry, redirect) = await _cms.ResolveAsync(Tenant(request), type, slug, cancellationToken).ConfigureAwait(false);
-        if (redirect is not null)
+        var (entry, redirect, target) = await _cms.ResolveWithTargetAsync(Tenant(request), type, slug, cancellationToken).ConfigureAwait(false);
+        // A redirect tells where the entry lives now: only to readers who may read it there.
+        if (redirect is not null && target is not null && await _access.CanReadAsync(target, request.HttpContext, cancellationToken).ConfigureAwait(false))
             return WebResult.Redirect(redirect, permanent: true);
         if (entry?.Published is not { } content || !await _access.CanReadAsync(entry, request.HttpContext, cancellationToken).ConfigureAwait(false))
             return WebResult.Status(StatusCodes.Status404NotFound);

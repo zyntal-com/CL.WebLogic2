@@ -42,6 +42,18 @@ public sealed class JoinForm
     public string? DisplayName { get; set; }
 }
 
+public sealed class TripForm
+{
+    [WebRepeater(Min = 1, Max = 3)]
+    public List<TripStop> Stops { get; set; } = [];
+}
+
+public sealed class TripStop
+{
+    [WebOptions(Provider = "countries")]
+    public string? Country { get; set; }
+}
+
 public sealed class AvatarForm
 {
     [Required, WebFile(Extensions = ".png", MaxBytes = 2048, ImagesOnly = true, MaxWidth = 64, MaxHeight = 64)]

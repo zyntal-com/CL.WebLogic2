@@ -217,14 +217,49 @@ public sealed class RealtimeTests
     }
 
     [Fact]
+    public async Task Regression_A_websocket_message_split_into_endless_empty_frames_is_closed() // security audit MED-04
+    {
+        await using var host = await SecurityTestSite.StartAsync();
+        var url = new Uri(host.BaseAddress.ToString().Replace("http://", "ws://", StringComparison.Ordinal) + "_weblogic/realtime/ws");
+        using var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Origin", host.BaseAddress.GetLeftPart(UriPartial.Authority));
+        await socket.ConnectAsync(url, CancellationToken.None);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            for (var i = 0; i < 200; i++)
+                await socket.SendAsync(ReadOnlyMemory<byte>.Empty, WebSocketMessageType.Text, false, timeout.Token);
+        }
+        catch (WebSocketException)
+        {
+            // the server may close while frames are still being sent
+        }
+        // The server ends the connection (a close frame, or a reset while frames are still in flight) instead of looping.
+        var buffer = new byte[1024];
+        try
+        {
+            WebSocketReceiveResult result;
+            do result = await socket.ReceiveAsync(buffer, timeout.Token);
+            while (result.MessageType != WebSocketMessageType.Close);
+            Assert.Equal(WebSocketCloseStatus.PolicyViolation, socket.CloseStatus);
+        }
+        catch (WebSocketException)
+        {
+            Assert.False(timeout.IsCancellationRequested);
+        }
+    }
+
+    [Fact]
     public async Task WebSockets_check_the_origin_and_answer_pings()
     {
         await using var host = await SecurityTestSite.StartAsync();
         var url = new Uri(host.BaseAddress.ToString().Replace("http://", "ws://", StringComparison.Ordinal) + "_weblogic/realtime/ws");
 
-        using (var evil = new ClientWebSocket())
+        foreach (var origin in new[] { "https://evil.test", "null" }) // security audit MED-02: "null" never matches
         {
-            evil.Options.SetRequestHeader("Origin", "https://evil.test");
+            using var evil = new ClientWebSocket();
+            evil.Options.SetRequestHeader("Origin", origin);
             evil.Options.CollectHttpResponseDetails = true;
             await Assert.ThrowsAnyAsync<WebSocketException>(() => evil.ConnectAsync(url, CancellationToken.None));
             Assert.Equal(HttpStatusCode.Forbidden, evil.HttpStatusCode);

@@ -70,6 +70,7 @@ public sealed partial class WebOAuthLoginProvider
         using var response = await _http.CreateClient(WebExternalLoginHttp.ClientName).SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (response.Content.Headers.ContentLength > MaxResponseBytes)
             throw new InvalidOperationException("response too large");
+        await response.Content.LoadIntoBufferAsync(MaxResponseBytes, cancellationToken).ConfigureAwait(false); // chunked answers have no length
         var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode && Text(document.RootElement, "error") is null)
         {

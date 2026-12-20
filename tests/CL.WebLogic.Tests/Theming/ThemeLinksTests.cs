@@ -37,4 +37,37 @@ public sealed class ThemeLinksTests
             temp.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public void A_git_theme_folder_stays_inside_its_clone() // security audit MED-15
+    {
+        var temp = Directory.CreateTempSubdirectory("wl-git-");
+        try
+        {
+            var clone = Directory.CreateDirectory(Path.Combine(temp.FullName, "site"));
+            Directory.CreateDirectory(Path.Combine(clone.FullName, "theme"));
+            Directory.CreateDirectory(Path.Combine(temp.FullName, "site-other"));
+
+            Assert.Equal(Path.Combine(clone.FullName, "theme"), GitThemeSource.Combine(clone.FullName, "theme"));
+            Assert.Equal(clone.FullName, GitThemeSource.Combine(clone.FullName, ""));
+            Assert.Throws<InvalidOperationException>(() => GitThemeSource.Combine(clone.FullName, Path.Combine("..", "site-other")));
+            Assert.Throws<InvalidOperationException>(() => GitThemeSource.Combine(clone.FullName, Path.Combine(temp.FullName, "site-other")));
+            Assert.Contains(new WebLogic.Configuration.Models.WebLogicConfig { Theme = { Source = WebLogic.Configuration.Models.ThemeSourceKind.Git, RepositoryUrl = "https://git.test/x.git", RepositoryId = "x", ThemeSubPath = Path.Combine(temp.FullName, "y") } }.Validate().Errors,
+                e => e.Contains("ThemeSubPath", StringComparison.Ordinal));
+
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(clone.FullName, "linked"), Path.Combine(temp.FullName, "site-other"));
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                return; // Windows without the symlink privilege; Linux CI runs the rest.
+            }
+            Assert.Throws<InvalidOperationException>(() => GitThemeSource.Combine(clone.FullName, "linked"));
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
 }

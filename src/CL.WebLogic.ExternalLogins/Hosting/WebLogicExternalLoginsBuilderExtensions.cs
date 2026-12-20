@@ -58,7 +58,9 @@ public static class WebLogicExternalLoginsBuilderExtensions
         if (!services.Any(d => d.ServiceType == typeof(ExternalLoginsMarker)))
         {
             services.AddSingleton<ExternalLoginsMarker>();
-            services.AddHttpClient(WebExternalLoginHttp.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+            // Providers answer directly: a redirect would carry a token request (with the client secret) elsewhere.
+            services.AddHttpClient(WebExternalLoginHttp.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10))
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
         }
         services.AddWebOidcMetadata();
     }

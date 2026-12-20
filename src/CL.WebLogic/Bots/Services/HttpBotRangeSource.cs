@@ -42,7 +42,12 @@ public sealed class HttpBotRangeSource : IWebBotRangeSource
         return Parse(buffer.ToArray());
     }
 
-    /// <summary>Reads every <c>ipv4Prefix</c> / <c>ipv6Prefix</c> in a range file.</summary>
+    // A crawler's range is public and narrow: "0.0.0.0/0" or a private range in a poisoned file would verify anyone.
+    private static bool IsPlausible(IPNetwork network) =>
+        network.PrefixLength >= (network.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 8 : 19)
+        && Security.Services.WebNetworkPolicy.IsPublic(network.BaseAddress);
+
+    /// <summary>Reads every <c>ipv4Prefix</c> / <c>ipv6Prefix</c> in a range file; private and very wide ranges are skipped.</summary>
     public static IReadOnlyList<IPNetwork> Parse(ReadOnlySpan<byte> json)
     {
         var networks = new List<IPNetwork>();
@@ -53,7 +58,7 @@ public sealed class HttpBotRangeSource : IWebBotRangeSource
             if (reader.TokenType == JsonTokenType.PropertyName)
                 property = reader.GetString();
             else if (reader.TokenType == JsonTokenType.String && property is "ipv4Prefix" or "ipv6Prefix"
-                && IPNetwork.TryParse(reader.GetString(), out var network))
+                && IPNetwork.TryParse(reader.GetString(), out var network) && IsPlausible(network))
                 networks.Add(network);
         }
         if (networks.Count == 0)

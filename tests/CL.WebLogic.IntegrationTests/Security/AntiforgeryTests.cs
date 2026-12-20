@@ -91,6 +91,35 @@ public sealed class AntiforgeryTests
         Assert.Equal(HttpStatusCode.OK, (await SecurityTestSite.PostWithTokenAsync(host.Client, "/submit", freshToken)).StatusCode);
     }
 
+    [Fact]
+    public async Task A_kept_pre_sign_in_cookie_and_its_token_do_not_work_for_a_signed_in_session() // security audit HIGH-06
+    {
+        await using var host = await SecurityTestSite.StartAsync();
+        using var browser = new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { BaseAddress = host.BaseAddress };
+        var cookies = new Dictionary<string, string>(StringComparer.Ordinal);
+        async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+        {
+            if (cookies.Count > 0)
+                request.Headers.Add("Cookie", string.Join("; ", cookies.Select(c => c.Key + "=" + c.Value)));
+            var response = await browser.SendAsync(request);
+            foreach (var header in response.Headers.TryGetValues("Set-Cookie", out var values) ? values : [])
+            {
+                var pair = header.Split(';')[0].Split('=', 2);
+                if (pair[1].Length > 0)
+                    cookies[pair[0]] = pair[1];
+            }
+            return response;
+        }
+
+        var csrf = await SendAsync(new HttpRequestMessage(HttpMethod.Get, "/_weblogic/csrf"));
+        var anonymousToken = System.Text.Json.JsonElement.Parse(await csrf.Content.ReadAsStringAsync()).GetProperty("token").GetString()!;
+        await SendAsync(new HttpRequestMessage(HttpMethod.Get, "/signin?user=alice")); // the deletion of the pre-session cookie is ignored above
+
+        var post = new HttpRequestMessage(HttpMethod.Post, "/submit") { Content = new StringContent("{}") };
+        post.Headers.Add("X-CSRF-Token", anonymousToken);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(post)).StatusCode);
+    }
+
     [Theory]
     [InlineData("Origin", "https://evil.test")]
     [InlineData("Referer", "https://evil.test/page")]
@@ -155,6 +184,7 @@ public sealed class AntiforgeryTests
         var web = new WebLogicBuilder(new ServiceCollection());
         Assert.Throws<InvalidOperationException>(() => web.AddCorsPolicy("a", p => p.SetIsOriginAllowed(_ => true).AllowCredentials()));
         Assert.Throws<InvalidOperationException>(() => web.AddCorsPolicy("b", p => p.WithOrigins("http://app.example.test").AllowCredentials()));
+        Assert.Throws<InvalidOperationException>(() => web.AddCorsPolicy("d", p => p.WithOrigins("https://app.example.test").SetIsOriginAllowed(_ => true).AllowCredentials())); // security audit LOW-05
         web.AddCorsPolicy("c", p => p.WithOrigins("https://app.example.test").AllowCredentials());
         Assert.Throws<InvalidOperationException>(() => web.AddCorsPolicy("c", p => p.WithOrigins("https://other.example.test")));
     }

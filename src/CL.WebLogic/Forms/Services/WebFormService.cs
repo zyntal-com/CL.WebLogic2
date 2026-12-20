@@ -85,7 +85,7 @@ public sealed partial class WebFormService
                 await BindFilesAsync(request, definition.Id, definition.FieldsOf(steps.Count == 0 ? null : steps[stepIndex].Name), "", form.Files, model!, visible, errors, cancellationToken).ConfigureAwait(false);
             _validator.Validate(definition, fields, model!, visible, errors);
             if (!errors.Any)
-                await CheckProviderChoicesAsync(definition, fields, values, visible, request, errors, cancellationToken).ConfigureAwait(false);
+                await CheckProviderChoicesAsync(definition, fields, values, visible, request, errors, "", cancellationToken).ConfigureAwait(false);
             if (!errors.Any && lastStep)
                 await RunValidatorsAsync(definition, model, request, null, errors, cancellationToken).ConfigureAwait(false);
 
@@ -121,7 +121,7 @@ public sealed partial class WebFormService
         var model = _binder.Bind(definition, definition.Fields, values, visible, errors);
         _validator.Validate(definition, [target], model, visible, errors);
         if (!errors.Has(target.Name))
-            await CheckProviderChoicesAsync(definition, [target], values, visible, request, errors, cancellationToken).ConfigureAwait(false);
+            await CheckProviderChoicesAsync(definition, [target], values, visible, request, errors, "", cancellationToken).ConfigureAwait(false);
         if (!errors.Has(target.Name))
             await RunValidatorsAsync(definition, model, request, target.Name, errors, cancellationToken).ConfigureAwait(false);
         return errors.For(target.Name);
@@ -194,22 +194,30 @@ public sealed partial class WebFormService
         }
     }
 
+    // Repeaters recurse: their items' provider fields are posted as "{field}[{index}].{name}".
     private async Task CheckProviderChoicesAsync(WebFormDefinition definition, IEnumerable<WebFieldDefinition> fields, Dictionary<string, StringValues> values,
-        Func<string, bool> visible, WebRequestContext request, WebFormErrors errors, CancellationToken cancellationToken)
+        Func<string, bool> visible, WebRequestContext request, WebFormErrors errors, string prefix, CancellationToken cancellationToken)
     {
         foreach (var field in fields)
         {
-            if (field.OptionsProvider is null || field.Options.Count > 0 || field.Type is WebFieldType.Autocomplete or WebFieldType.Text || !visible(field.Name))
+            var key = prefix + field.Name;
+            if (field.Repeater is not null && visible(key))
+            {
+                foreach (var index in WebFormBinder.RepeaterIndexes(field, key, values))
+                    await CheckProviderChoicesAsync(definition, field.Repeater.Fields, values, visible, request, errors, $"{key}[{index}].", cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+            if (field.OptionsProvider is null || field.Options.Count > 0 || field.Type is WebFieldType.Autocomplete or WebFieldType.Text || !visible(key))
                 continue;
             var provider = _options.Get(field.OptionsProvider);
-            if (provider is null || !values.TryGetValue(field.Name, out var posted))
+            if (provider is null || !values.TryGetValue(key, out var posted))
                 continue;
             var context = new WebFormOptionsRequest { Identity = request.Identity, Security = request.Security, FormId = definition.Id, Field = field.Name };
             foreach (var value in posted.Where(v => !string.IsNullOrWhiteSpace(v)))
             {
                 if (!await provider.IsValidAsync(value!.Trim(), context, cancellationToken).ConfigureAwait(false))
                 {
-                    errors.Add(field.Name, _messages.Format("choice", field.Label));
+                    errors.Add(key, _messages.Format("choice", field.Label));
                     break;
                 }
             }

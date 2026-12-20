@@ -186,17 +186,32 @@ public sealed partial class WebCmsService
         return Result<bool>.Success(true);
     }
 
-    /// <summary>A published entry by slug, or where its old slug points now.</summary>
+    /// <summary>
+    /// A published entry by slug, or where its old slug points now. An old slug only redirects to an entry that is
+    /// published: the new slug of an entry taken down stays unknown.
+    /// </summary>
     public async Task<(WebCmsEntry? Entry, string? RedirectTo)> ResolveAsync(string tenantId, WebCmsType type, string slug, CancellationToken cancellationToken)
+    {
+        var (entry, redirectTo, _) = await ResolveWithTargetAsync(tenantId, type, slug, cancellationToken).ConfigureAwait(false);
+        return (entry, redirectTo);
+    }
+
+    // Also returns the published entry a redirect leads to, so callers can check the reader may see it.
+    internal async Task<(WebCmsEntry? Entry, string? RedirectTo, WebCmsEntry? Target)> ResolveWithTargetAsync(string tenantId, WebCmsType type, string slug, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(type);
         if (!WebCmsSlugs.IsValid(slug))
-            return (null, null);
+            return (null, null, null);
         var entry = await _store.FindBySlugAsync(tenantId, type.Name, slug, cancellationToken).ConfigureAwait(false);
         if (entry is not null)
-            return (entry.Status == WebCmsEntryStatus.Published ? entry : null, null);
+            return (entry.Status == WebCmsEntryStatus.Published ? entry : null, null, null);
         var redirect = await _store.FindRedirectAsync(tenantId, type.Name, slug, cancellationToken).ConfigureAwait(false);
-        return (null, redirect is null ? null : WebCmsPublisher.PathOf(type, redirect.ToSlug));
+        if (redirect is null)
+            return (null, null, null);
+        var target = await _store.FindBySlugAsync(tenantId, type.Name, redirect.ToSlug, cancellationToken).ConfigureAwait(false);
+        return target is { Status: WebCmsEntryStatus.Published }
+            ? (null, WebCmsPublisher.PathOf(type, redirect.ToSlug), target)
+            : (null, null, null);
     }
 
     /// <summary>

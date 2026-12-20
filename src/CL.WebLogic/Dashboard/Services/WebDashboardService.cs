@@ -47,7 +47,7 @@ public sealed class WebDashboardService
         if (owner.IsFailure)
             return Result<WebDashboardLayout>.Failure(owner.Error!);
         var stored = await _store.GetAsync(owner.Value!, dashboardKey, cancellationToken).ConfigureAwait(false);
-        return Result<WebDashboardLayout>.Success(stored ?? new WebDashboardLayout
+        var layout = stored ?? new WebDashboardLayout
         {
             OwnerKey = owner.Value!,
             DashboardKey = dashboardKey,
@@ -56,7 +56,17 @@ public sealed class WebDashboardService
                 .Select((item, position) => string.IsNullOrEmpty(item.InstanceId)
                     ? item with { InstanceId = WebDashboardLayouts.DefaultInstanceId(owner.Value!, dashboardKey, position, item.WidgetName) }
                     : item))
-        });
+        };
+        // Only what the caller may see: restricted widgets, their instance ids and parameters stay out of the answer.
+        var security = WebSecurityContext.Get(httpContext);
+        var visible = new List<WebDashboardItem>(layout.Items.Count);
+        foreach (var item in layout.Items)
+        {
+            if (_widgets.Find(item.WidgetName) is { } widget && await AllowsAsync(security, widget, cancellationToken).ConfigureAwait(false)
+                && !WebWidgetPlacementAccess.IsPlacementInstance(_widgets, item.InstanceId))
+                visible.Add(item);
+        }
+        return Result<WebDashboardLayout>.Success(visible.Count == layout.Items.Count ? layout : layout with { Items = visible });
     }
 
     /// <summary>Validates and saves the caller's items.</summary>

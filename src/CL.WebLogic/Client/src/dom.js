@@ -8,7 +8,14 @@ export const INERT_SCRIPT_TYPES = new Set(['application/json', 'application/ld+j
 
 /** True when a script element would run (or change how modules load) if inserted. */
 export const isExecutableScript = (script) => !INERT_SCRIPT_TYPES.has((script.getAttribute('type') || '').trim().toLowerCase().split(';')[0].trim());
-const URL_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster']);
+const URL_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'data', 'ping', 'background']);
+/**
+ * Elements that act on the page without script: a base URL, a refresh/CSP/cookie meta, plugins.
+ * The CSP blocks plugins and most bases, but not every site keeps the default CSP.
+ */
+const ACTIVE_ELEMENTS = 'base, meta[http-equiv], object, embed, applet';
+/** SVG animation that can rewrite a link to javascript: after the attributes were checked. */
+const LINK_ANIMATIONS = new Set(['href', 'xlink:href']);
 
 /** @param {ParentNode} root @param {string} selector */
 export const qs = (root, selector) => root.querySelector(selector);
@@ -79,17 +86,25 @@ export function trustedHtml(html) {
 
 /**
  * Removes what could run from parsed markup: executable scripts (JSON data blocks stay), inline
- * event handlers (on*) and javascript:/vbscript:/data: URLs in URL attributes.
+ * event handlers (on*), javascript:/vbscript:/data: URLs in URL attributes, srcdoc documents,
+ * base / meta http-equiv / plugin elements and SVG animations of links. Nested
+ * &lt;template&gt; contents are defused too (selectors do not reach inside them, and their
+ * content may be cloned into the page later, as repeaters do).
  * @param {ParentNode} root
  */
 export function defuse(root) {
+  for (const template of root.querySelectorAll('template')) defuse(template.content);
   for (const script of root.querySelectorAll('script')) {
     if (isExecutableScript(script)) script.remove();
+  }
+  for (const node of root.querySelectorAll(ACTIVE_ELEMENTS)) node.remove();
+  for (const node of root.querySelectorAll('animate, set')) {
+    if (LINK_ANIMATIONS.has((node.getAttribute('attributeName') || '').trim().toLowerCase())) node.remove();
   }
   for (const node of root.querySelectorAll('*')) {
     for (const attribute of [...node.attributes]) {
       const name = attribute.name.toLowerCase();
-      if (name.startsWith('on') || (URL_ATTRIBUTES.has(name) && !isSafeUrlValue(attribute.value))) node.removeAttribute(attribute.name);
+      if (name.startsWith('on') || name === 'srcdoc' || (URL_ATTRIBUTES.has(name) && !isSafeUrlValue(attribute.value))) node.removeAttribute(attribute.name);
     }
   }
   return root;
