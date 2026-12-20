@@ -1,5 +1,137 @@
 # Changelog
 
+## Unreleased
+
+Fixes from the final whole-code security audit (December 2026). Every fix comes with a regression test. A few
+behaviour changes close real holes; they are listed under Breaking with what to do.
+
+### Security
+
+- **Accounts: taking back a squatted account removes the squatter.** Claiming an account whose e-mail address was
+  never confirmed (magic link or password reset) now removes everything the earlier registrant set up — password,
+  two-factor, recovery codes, passkeys, external logins and API keys — rotates the security stamp and ends every
+  session. Passkey sign-in honours `auth.requireConfirmedEmail`.
+- **Sessions: a revoked session can no longer come back.** A loaded session is written back with the new update-only
+  `IWebSessionStore.UpdateAsync`; a session revoked while one of its requests was running is not recreated, and its
+  cookie is expired. Only newly issued ids are inserted.
+- **Sessions: `RefreshAsync` no longer adopts a security stamp changed elsewhere**; the session ends instead.
+- **Identity provider: tokens only work on the tenant that issued them.** Grants record their tenant and issuer
+  (`WebOidcGrant.TenantId`, `Issuer`); code exchange, refresh, access tokens, introspection, revocation and userinfo
+  are refused on another tenant's host, for site-wide clients too. Back-channel logout tokens carry the grant's issuer.
+- **Bearer tokens of another tenant are refused** by both `WebOidcBearerHandler` and `BearerTokenAuthenticationHandler`
+  (`bearer-tenant`), as API keys already were.
+- **Introspection is limited to the caller's own tokens** unless the client sets `MayIntrospectAnyToken`.
+- **Userinfo re-validates the access token**, so a foreign JWT carrying `grant_id`/`client_id` claims releases nothing.
+- **JWT bearer: unknown key ids can no longer cause a JWKS fetch storm**; concurrent refreshes share one fetch and an
+  unreachable issuer gives 401 instead of 500.
+- **Templates: `{partial}`, `{rendersection}` and `{section}` may only be used in element text.** Inside a script, an
+  attribute or a comment a partial's values were encoded for the wrong context and could run script with a valid nonce.
+- **Templates: `{if}`/`{switch}` branches are tracked separately.** A value written where branches leave the markup in
+  different places is a parse error (`<a {if:x}href{else}title{/if}="{model:url}">` let `javascript:` through). Blocks
+  and markup directives are refused inside comments.
+- **Templates: the context tracker follows the HTML spec more closely**: comments end at `<!-->`, `<!--->` and `--!>`,
+  bogus comments are modelled, `textarea`/`title` are RCDATA and `xmp`/`iframe`/`noembed`/`noframes`/`noscript`
+  RAWTEXT. Values inside comments use a new `Comment` context that also encodes `-`.
+- **Templates: a URL value after `/` or `\` cannot start another slash**, so `src="/{model:x}.js"` can no longer become
+  `//evil.example/…`. `meta content` and SVG `set`/`animate` `to`/`from`/`values`/`by` are scheme-checked URLs.
+- **Templates: new `|markdown_ugc` filter** for visitor Markdown (`rel="nofollow ugc noopener noreferrer"`, no images).
+- **Forms: the default `action` and the success redirect use the URL-encoded path.** `/%5Chost` no longer becomes
+  `/\host`, which posted the form and its CSRF token cross-site. Local redirects are always percent-encoded and never
+  `//host`; non-ASCII paths no longer cause a 500.
+- **Forms: provider-backed autocomplete values are checked with `IsValidAsync`**, and rendered forms apply the
+  provider's `AllowAnonymous`/`Policy` before writing options into the page.
+- **Forms: provider checks run once per distinct value**, at most 100 per field (`WebFormService.MaxProviderValuesPerField`).
+- **Uploads: active markup is detected anywhere in the first 64 KB** and in UTF-16 with a byte order mark, for
+  extensions without a signature (`.html`, `.svg`, …).
+- **Outbound: the guarded clients (`weblogic-outbound`, `weblogic-bots`) never use a proxy**, so `HTTPS_PROXY` or the
+  system proxy can no longer bypass the public-address check.
+- **Output cache: an app's policy can no longer undo WebLogic's rules.** Personal responses are never stored and
+  entries always vary by host, headers, tenant, culture and theme. Cache paths are case-sensitive.
+- **CMS: a type's output-cache policy is ignored with a custom `IWebCmsEntryAccess`** unless the rule sets
+  `SameForEveryAnonymousReader`.
+- **Requests no endpoint matched** (`app.Run`, `Map` branches after WebLogic) now get the body limit, and the CSRF
+  check when WebLogic cookies were sent.
+- **Realtime:** bridged events can name a tenant (`tenant:` selector); tenant-less `Internal` messages only reach
+  operators without a tenant; connections re-check groups and permissions every round, close on lockout and when their
+  token expires (`WebIdentity.ExpiresAt`); identities keep their own tenant; tickets refuse an ended session.
+- **Client:** `data-wl-form` no longer sends the CSRF field to another origin or puts it in a GET query string;
+  `WebLogic.dom.el()` refuses `srcdoc`; same-origin checks resolve against `document.baseURI`, as `fetch` does.
+- **SEO:** page text in `/{page}.md` and `/llms.txt` is Markdown-escaped and code gets a fence it cannot close, so page
+  content can no longer add live links or raw HTML.
+- **Themes: asset paths must match the file name's letter case on every platform**, so on Windows each casing no
+  longer gets its own slow compression. On-demand compression uses Brotli quality 5 / GZip Optimal, and a full cache
+  evicts entries instead of emptying.
+- **Sitemaps: the entry count is cached per tenant** for `CacheSeconds`, and pages past the end return 404 without a
+  catalog scan.
+- **A pending second factor completes only on its own tenant**, and user stores no longer overwrite lockout state from
+  a stale `UpdateAsync` copy.
+
+### Fixed
+
+- Wrong passwords no longer lock out accounts that have no password.
+- Re-authentication and password change check the signed-in user by id, not by name; re-authenticating as another
+  account reports `InvalidCredentials`.
+- A passkey counts as the second factor after a required password change.
+- Session values no longer carry over to a different user; a failing session store can no longer keep a signed-out
+  browser signed in.
+- IP-bound sessions survive restarts and node switches without `security.audit.ipHashKey`.
+- JWT bearer identities keep `auth_time`, so `RequireRecentSignIn` works for them.
+- Identity provider: `max_age=0` works, and a huge `max_age` is `invalid_request` instead of a 500.
+- Forms: repeater items keep their posted indexes for validation, show-when, errors and files; a required file from an
+  earlier wizard step no longer blocks completion; fixed choices store the option's own spelling; a repeater field no
+  longer gets a top-level field's options; JPEGs with over 64 KB of metadata are accepted.
+- `WebFormMapper.ToEntity` skips fields made read-only by a configurator.
+- The HTML sanitizer no longer drops everything after a dropped void element (`embed`, `frame`) or a lone `<option>`.
+- The template scanner no longer goes quadratic on long lines.
+- A timeout in an audit sink, session store, notifier, data sweep or identity-provider purge no longer stops the host.
+- Body readers and `WebWebhookVerifier` honour `security.limits.maxBodyBytes`.
+- Realtime: one failing lookup no longer aborts a check round; a message published during resume is sent once; a late
+  `close` from a replaced client connection no longer opens duplicates.
+- Fragment-cache background refresh failures are logged, and waiters survive a cancelled first caller.
+- Dashboard: quick moves no longer fail with a spurious 409; saving no longer deletes items the caller can't see; null
+  fields give 400 instead of 500.
+- Client: `data-wl-form` with `method="get"` works; Back over an in-page `#anchor` no longer reloads the page; widgets
+  sharing a URL no longer cancel each other; cancelled requests show no error toast; removing a repeater item unmounts
+  its modules.
+- A theme sync drops every theme cache, not only templates; theme caches compare paths as the platform does.
+- Bot verification no longer leaks a lookup when the client aborts.
+- The static exporter lists unsafe percent-encoded paths in `Skipped` instead of aborting the export.
+
+### Changed
+
+- New members with default implementations: `IWebSessionStore.UpdateAsync`,
+  `IWebUserExternalLoginStore.RemoveExternalLoginsAsync`, `IWebCredentialValidator.ValidateUserAsync`,
+  `IWebCmsEntryAccess.SameForEveryAnonymousReader`.
+- New APIs: `WebOidcGrant.TenantId`/`Issuer`, `WebOidcClient.MayIntrospectAnyToken`, `WebOidcEndpoints.RequestTenantId`,
+  `WebIdentity.ExpiresAt`, `WebRealtimeIdentity.ExpiresAt`, `WebPermissionService.ResolveAsync(WebIdentity)`,
+  `WebOutboundSender.CreateGuardedHandler()`, scoped-factory `request.Cache.GetOrAddAsync` overloads,
+  `IWebThemeCache`, `WebSitemapService.GetListedCountAsync`, `WebDashboardLayouts.MergeHidden`,
+  `WebFormMapper.ToEntity(submission, entity)`, `WebFieldValidator.Validate` with posted values,
+  `WebFormRenderRequest.OptionsKey`, `TemplateEncodingContext.Comment`.
+- `http.request` `key`: only GET/HEAD cancel an earlier request with the same key; other methods queue.
+- CMS `tenant_id` columns hold 128 characters like the other tables (the `production` schema sync widens them).
+- Anonymous realtime visitors belong to the host's tenant.
+
+### Breaking
+
+- **Templates** that were already unsafe now fail to parse: `{partial}`/`{rendersection}`/`{section}` inside a tag,
+  attribute, comment, script, style, textarea or title; a block or markup directive inside a comment or RCDATA/RAWTEXT
+  element; a value after `{if}`/`{switch}` branches that end in different places; a `{foreach}` body that doesn't end
+  where it starts.
+- **`RefreshAsync` after a security change** keeps the session only if the request confirmed the stamp first: load the
+  user with `request.Auth.GetCurrentUserAsync()` before changing it.
+- **User stores** (Data, in-memory) ignore `FailedAccessCount`/`LockoutEnd` in `UpdateAsync`; use `IWebUserLockoutStore`.
+- **Introspection** of other clients' tokens returns `{"active":false}` until the client sets `MayIntrospectAnyToken`.
+- **Site-wide OIDC clients with an issuer resolver**: tokens work on the tenant host that issued them, not the root host.
+- **Endpoint-less middleware** now gets 413 over `maxBodyBytes` and 403 for unsafe requests with WebLogic cookies and
+  no CSRF token.
+- **Realtime**: operators with a tenant no longer get tenant-less `Internal` notices; a tenant-less identity on a
+  tenant's host connects as anonymous.
+- **CMS output caching** turns off with a custom access rule until it opts in.
+- **Theme asset URLs** whose letter case differs from the file name return 404 on Windows and macOS, as on Linux.
+- **Forms**: a private options provider renders its select empty for visitors who may not read it; autocomplete fields
+  with fixed options only accept those options.
+
 ## 5.1.29-preview (2026-12-20)
 
 The December 2026 security audit, and an option to switch the culture by form post only. Two small API changes,
