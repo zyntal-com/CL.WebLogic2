@@ -17,6 +17,23 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
+## 5.1.32
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-success">Stable</span>
+<span class="rn-date">21 December 2026 · <code>weblogic-v32</code></span>
+</div>
+
+A small addition to 5.1.31.
+
+#### ✨ What's new
+
+- **`AccountClaimedEvent`**: published when someone takes back an account registered with their unconfirmed address
+  (magic link or password reset), right after `SecurityStampChangedEvent`. Subscribe to it to notify the owner, audit
+  the take-over or clean up the earlier registrant's app data.
+
+---
+
 ## 5.1.31
 
 <div class="rn-meta">
