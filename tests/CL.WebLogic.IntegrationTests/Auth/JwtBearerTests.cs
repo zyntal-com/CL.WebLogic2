@@ -3,6 +3,8 @@ using System.Text.Json;
 using CL.WebLogic.Auth.Handlers;
 using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Security.Jose;
+using CL.WebLogic.Security.Pipeline;
+using CL.WebLogic.Security.Tenancy;
 using CL.WebLogic.Testing.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,26 +17,35 @@ public sealed class JwtBearerTests : IDisposable
 
     private const string Audience = "https://api.site.test";
     private readonly WebTestTokenIssuer _issuer = new();
+    private readonly FailingJwks _network;
     private readonly ManualTimeProvider _clock = new(DateTimeOffset.UtcNow);
 
-    private Task<WebLogicTestHost> StartAsync(Func<WebJwtBearerOptions, WebJwtBearerOptions>? change = null)
+    public JwtBearerTests() => _network = new FailingJwks(_issuer);
+
+    private Task<WebLogicTestHost> StartAsync(Func<WebJwtBearerOptions, WebJwtBearerOptions>? change = null, Action<WebLogicBuilder>? web = null)
     {
         var options = new WebJwtBearerOptions { Authority = _issuer.Issuer, Audience = Audience };
-        return AuthTestSite.StartAsync(web: w => w.AddJwtBearer(change?.Invoke(options) ?? options), options: new WebLogicTestHostOptions
+        return AuthTestSite.StartAsync(web: w =>
+        {
+            w.AddJwtBearer(change?.Invoke(options) ?? options);
+            web?.Invoke(w);
+        }, options: new WebLogicTestHostOptions
         {
             ConfigureServices = services =>
             {
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(_clock));
                 services.AddHttpClient(WebOidcMetadata.HttpClientName)
-                    .ConfigurePrimaryHttpMessageHandler(() => _issuer).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+                    .ConfigurePrimaryHttpMessageHandler(() => _network).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
             }
         });
     }
 
-    private static async Task<HttpResponseMessage> MeAsync(WebLogicTestHost host, string token)
+    private static async Task<HttpResponseMessage> MeAsync(WebLogicTestHost host, string token, string? hostName = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/me");
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+        if (hostName is not null)
+            request.Headers.Host = hostName;
         return await host.Client.SendAsync(request);
     }
 
@@ -94,11 +105,63 @@ public sealed class JwtBearerTests : IDisposable
     }
 
     [Fact]
+    public async Task An_unreachable_issuer_during_a_key_refresh_refuses_the_token_instead_of_failing_the_request() // security audit M13
+    {
+        await using var host = await StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await MeAsync(host, _issuer.CreateToken("u", Audience, now: _clock.GetUtcNow()))).StatusCode);
+
+        _network.Fail = true;
+        _issuer.KeyId = "rotated";
+        _clock.Advance(TimeSpan.FromSeconds(31));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await MeAsync(host, _issuer.CreateToken("u", Audience, now: _clock.GetUtcNow()))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_token_of_another_tenant_is_refused_on_this_tenants_host() // security audit H2 / MED-08
+    {
+        await using var host = await StartAsync(o => o with { TenantClaim = "tid" }, w => w.UseTenantResolver<HostTenants>());
+        var token = _issuer.CreateToken("u", Audience, new { tid = "ta" }, now: _clock.GetUtcNow());
+        Assert.Equal(HttpStatusCode.OK, (await MeAsync(host, token, "a.test")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await MeAsync(host, token, "b.test")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_auth_time_of_a_token_is_kept_for_recent_sign_in_checks()
+    {
+        await using var host = await StartAsync();
+        var authTime = _clock.GetUtcNow().AddMinutes(-2).ToUnixTimeSeconds();
+        var response = await MeAsync(host, _issuer.CreateToken("u", Audience, new { auth_time = authTime }, now: _clock.GetUtcNow()));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(authTime, JsonElement.Parse(await response.Content.ReadAsStringAsync()).GetProperty("authenticatedAt").GetInt64());
+    }
+
+    [Fact]
     public void Options_are_checked_at_startup()
     {
         Assert.Throws<InvalidOperationException>(() => new WebJwtBearerOptions { Authority = "http://idp.test", Audience = Audience }.Validate());
         Assert.Throws<InvalidOperationException>(() => new WebJwtBearerOptions { Authority = _issuer.Issuer, Audience = " " }.Validate());
     }
 
-    public void Dispose() => _issuer.Dispose();
+    public void Dispose()
+    {
+        _network.Dispose();
+        _issuer.Dispose();
+    }
+
+    private sealed class HostTenants : IWebTenantResolver
+    {
+        public ValueTask<string?> ResolveAsync(WebSecurityContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<string?>(context.HttpContext.Request.Host.Host switch { "a.test" => "ta", "b.test" => "tb", _ => null });
+    }
+
+    // The issuer, with a switch that makes its key set unreachable.
+    private sealed class FailingJwks(HttpMessageHandler issuer) : DelegatingHandler(issuer)
+    {
+        public bool Fail { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Fail && request.RequestUri!.AbsolutePath.EndsWith("/jwks", StringComparison.Ordinal)
+                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway))
+                : base.SendAsync(request, cancellationToken);
+    }
 }

@@ -35,7 +35,10 @@ public sealed class WebOidcEndpoints
     public bool HasIssuerResolver => _resolver is not null;
 
     /// <summary>The issuer for the current request: that of its tenant when there is a resolver, else <c>PublicBaseUrl</c>.</summary>
-    public string Issuer => IssuerFor(_http?.HttpContext is { } context ? WebSecurityContext.Get(context)?.TenantId : null);
+    public string Issuer => IssuerFor(RequestTenantId);
+
+    /// <summary>The tenant of the current request; null outside a request or when the request has no tenant.</summary>
+    public string? RequestTenantId => _http?.HttpContext is { } context ? WebSecurityContext.Get(context)?.TenantId : null;
 
     /// <summary>
     /// The issuer for <paramref name="tenantId"/> (for work outside a request, such as logout notices): the resolver's

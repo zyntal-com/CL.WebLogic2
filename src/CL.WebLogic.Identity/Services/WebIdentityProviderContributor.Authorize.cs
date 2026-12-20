@@ -13,6 +13,9 @@ public sealed partial class WebIdentityProviderContributor
     private const string PendingParameter = "pending";
     private static readonly string[] PromptValues = ["none", "login", "consent", "select_account"];
 
+    // The largest max_age accepted (about 68 years): anything above is refused as invalid_request.
+    private const long MaxAgeLimit = int.MaxValue;
+
     // An authorization request that failed: a page when the redirect URI is not trusted yet, else an error redirect.
     private sealed record Checked(WebOidcAuthorizationRequest? Request, string? PageError, string? Error, string? Description, string? RedirectUri, string? State);
 
@@ -96,8 +99,10 @@ public sealed partial class WebIdentityProviderContributor
         long? maxAge = null;
         if (p.TryGetValue("max_age", out var maxAgeText))
         {
-            if (!long.TryParse(maxAgeText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
-                return Fail("invalid_request", "max_age must be a number of seconds.");
+            // Bounded, so the arithmetic on it cannot overflow (it used to be a 500).
+            if (!long.TryParse(maxAgeText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+                || seconds > MaxAgeLimit)
+                return Fail("invalid_request", "max_age must be a number of seconds (at most " + MaxAgeLimit + ").");
             maxAge = seconds;
         }
         return new Checked(new WebOidcAuthorizationRequest
@@ -129,7 +134,8 @@ public sealed partial class WebIdentityProviderContributor
             var next = authorization with
             {
                 SentToSignIn = true,
-                AuthenticatedAfter = stale ? now.AddSeconds(-1) : authorization.AuthenticatedAfter,
+                // The sign-in this sends the user to satisfies prompt=login and max_age (even max_age=0).
+                AuthenticatedAfter = stale || authorization.MaxAge is not null ? now.AddSeconds(-1) : authorization.AuthenticatedAfter,
                 Prompt = [.. authorization.Prompt.Where(v => v != "login")]
             };
             var nextHandle = await SavePendingAsync(next, handle, cancellationToken).ConfigureAwait(false);
@@ -213,6 +219,9 @@ public sealed partial class WebIdentityProviderContributor
             AuthTime = identity.AuthenticatedAt ?? sessionCreated ?? now,
             AuthenticationMethods = identity.AuthenticationMethods,
             SecurityStamp = user.SecurityStamp,
+            // Its tokens are valid only here: on this tenant, at this issuer.
+            TenantId = request.Security.TenantId,
+            Issuer = _endpoints.Issuer,
             CreatedAt = now,
             ExpiresAt = now + (offline ? _options.RefreshTokenLifetime : _options.AuthorizationCodeLifetime + (client.AccessTokenLifetime ?? _options.AccessTokenLifetime))
         };
@@ -231,13 +240,16 @@ public sealed partial class WebIdentityProviderContributor
         return RedirectTo(authorization.RedirectUri, [("code", code), ("state", authorization.State), ("iss", _endpoints.Issuer)]);
     }
 
-    // True when the request needs a fresher sign-in than the current one (prompt=login, max_age).
+    // True when the request needs a fresher sign-in than the current one (prompt=login, max_age). Once the request
+    // sent the user to sign in again, a sign-in after that moment is enough: max_age counts from the request, not
+    // from whenever the code is finally issued (max_age=0 could never succeed otherwise).
     private static bool IsStale(WebRequestContext request, WebOidcAuthorizationRequest authorization, DateTimeOffset now)
     {
         var authTime = request.Identity.AuthenticatedAt ?? request.Session.CreatedAt ?? now;
-        return (authorization.Prompt.Contains("login") && authorization.AuthenticatedAfter is null)
-            || (authorization.MaxAge is { } maxAge && authTime.AddSeconds(maxAge) < now)
-            || (authorization.AuthenticatedAfter is { } after && authTime < after);
+        if (authorization.AuthenticatedAfter is { } after)
+            return authTime < after;
+        return authorization.Prompt.Contains("login")
+            || (authorization.MaxAge is { } maxAge && authTime < now.AddSeconds(-maxAge));
     }
 
     private async Task<string> SavePendingAsync(WebOidcAuthorizationRequest authorization, string? replaces, CancellationToken cancellationToken)
