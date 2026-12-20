@@ -10,9 +10,10 @@ namespace CL.WebLogic.Seo.Services;
 /// </summary>
 internal static class WebMarkdownEscaper
 {
-    private static readonly SearchValues<char> Special = SearchValues.Create("\\`*_[]()<>#!");
+    private static readonly SearchValues<char> Special = SearchValues.Create("\\`*_[]<>");
 
-    /// <summary>Backslash-escapes the characters that start Markdown syntax or raw HTML: <c>\ ` * _ [ ] ( ) &lt; &gt; # !</c>.</summary>
+    /// <summary>Backslash-escapes the characters that start Markdown syntax or raw HTML: <c>\ ` * _ [ ] &lt; &gt;</c>.
+    /// <c>!</c>, <c>(</c> and <c>)</c> only act next to a bracket, which is always escaped, so prose keeps them plain.</summary>
     public static string Inline(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -40,7 +41,7 @@ internal static class WebMarkdownEscaper
             i++;
         if (i == text.Length)
             return text;
-        if (text[i] is '-' or '+' or '=')
+        if (text[i] is '-' or '+' or '=' or '#')
             return text.Insert(i, "\\");
         var digits = i;
         while (digits < text.Length && char.IsAsciiDigit(text[digits]))
