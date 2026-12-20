@@ -14,7 +14,16 @@ namespace CL.WebLogic.Content.Services;
 /// </summary>
 public sealed class WebHtmlSanitizer : IWebHtmlSanitizer
 {
-    private static readonly HashSet<string> VoidElements = new(StringComparer.OrdinalIgnoreCase) { "br", "hr", "img", "wbr" };
+    // Elements that never have content or an end tag: a dropped one must not wait for its end tag.
+    private static readonly HashSet<string> VoidElements = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "img", "input", "keygen", "link",
+        "meta", "param", "source", "track", "wbr"
+    };
+
+    // Elements whose end tag is optional (a following option closes the previous one): dropping one drops the tag
+    // only, so its text is kept (as text) instead of waiting for an end tag that may never come.
+    private static readonly HashSet<string> TagOnlyDrops = new(StringComparer.OrdinalIgnoreCase) { "option", "optgroup" };
     private static readonly HtmlEncoder Encoder = HtmlEncoder.Create(UnicodeRanges.All);
 
     private readonly WebHtmlSanitizerOptions _options;
@@ -37,9 +46,20 @@ public sealed class WebHtmlSanitizer : IWebHtmlSanitizer
         {
             if (dropping is not null)
             {
-                if (token.Kind == HtmlTokenKind.StartTag && token.Name == dropping && !token.SelfClosing) dropDepth++;
-                else if (token.Kind == HtmlTokenKind.EndTag && token.Name == dropping && --dropDepth == 0) dropping = null;
-                continue;
+                if (token.Kind == HtmlTokenKind.StartTag && token.Name == dropping && !token.SelfClosing)
+                {
+                    dropDepth++;
+                    continue;
+                }
+                if (token.Kind == HtmlTokenKind.EndTag && token.Name == dropping)
+                {
+                    if (--dropDepth == 0) dropping = null;
+                    continue;
+                }
+                // The end tag of an element opened before the dropped one closes it too ("<p>a<object>b</p>").
+                if (token.Kind != HtmlTokenKind.EndTag || !open.Contains(token.Name))
+                    continue;
+                dropping = null;
             }
 
             switch (token.Kind)
@@ -58,7 +78,7 @@ public sealed class WebHtmlSanitizer : IWebHtmlSanitizer
                     break;
 
                 case HtmlTokenKind.StartTag when _options.DroppedElements.Contains(token.Name):
-                    if (!token.SelfClosing && !VoidElements.Contains(token.Name))
+                    if (!token.SelfClosing && !VoidElements.Contains(token.Name) && !TagOnlyDrops.Contains(token.Name))
                     {
                         dropping = token.Name;
                         dropDepth = 1;
