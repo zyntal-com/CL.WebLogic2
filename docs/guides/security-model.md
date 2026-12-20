@@ -27,6 +27,7 @@ What WebLogic protects, with what, and where your application has to take over.
 | Resource exhaustion | Body and field limits, bounded rate-limit and throttle stores, bounded Markdown scanning, regex timeouts, realtime limits |
 | Cross-user data in widgets/dashboards | Owner resolved on the server; settings keyed by owner and instance; placement access enforced |
 | SSRF in form lookups | Absolute allowlisted hosts only |
+| SSRF in webhooks, back-channel logout, crawler ranges | `weblogic-outbound` / `weblogic-bots` clients: https, public addresses only (checked at connect time, after DNS), no redirects, never through a proxy |
 | Upload abuse | Size/count/extension limits, magic-byte detection, image header checks, random stored names |
 | Insecure production setup | Startup refuses in-memory security stores, the outbox notifier, and (cluster mode) node-local stores |
 
@@ -82,6 +83,12 @@ These are documented trade-offs, not open bugs:
   passkey, two-factor), and connections opened with a token of the identity provider add-on close when its grant is
   revoked (`WebGrantRevokedEvent`). Identities from another custom bearer validator are not re-checked until
   `realtime.maxConnectionMinutes`, unless it sets the `grant_id` claim and publishes that event.
+- **Egress proxies.** The guarded outbound clients (`weblogic-outbound`, `weblogic-bots`) never use a proxy, not
+  even the system one or `HTTPS_PROXY`: through a proxy the public-address check would only see the proxy. A host
+  that can only reach the internet through a proxy has to replace the handler itself
+  (`services.AddHttpClient(WebOutboundSender.HttpClientName).ConfigurePrimaryHttpMessageHandler(...)`), and the
+  proxy then has to refuse internal addresses. OIDC metadata (`WebOidcMetadata`) and external-login clients call
+  URLs from your configuration, not from users, and do use the proxy.
 - **Sanitizer class prefixes.** `|sanitize` drops `class` except names with an allowed prefix (`language-` by
   default). Do not allow a prefix your CSS framework uses (`btn`, `position-`, `stretched-`).
 - **Country allow-lists fail open** when GeoIP is missing or a lookup fails, unless
