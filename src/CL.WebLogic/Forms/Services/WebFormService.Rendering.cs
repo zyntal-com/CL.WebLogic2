@@ -56,10 +56,13 @@ public sealed partial class WebFormService
     private async Task<IReadOnlyDictionary<string, IReadOnlyList<WebFieldOption>>> LoadProviderOptionsAsync(HttpContext httpContext, WebFormDefinition definition, CancellationToken cancellationToken)
     {
         var loaded = new Dictionary<string, IReadOnlyList<WebFieldOption>>(StringComparer.OrdinalIgnoreCase);
-        // Repeater item fields too: the renderer looks options up by field name.
-        foreach (var field in Flatten(definition.Fields))
+        var security = Security.Pipeline.WebSecurityContext.Get(httpContext);
+        var identity = security?.Identity ?? Security.Identity.WebIdentity.Anonymous;
+        var authorization = httpContext.RequestServices.GetService<Security.Authorization.IWebAuthorizationService>();
+        // Repeater item fields too, keyed "{repeater}.{field}" (WebFormRenderRequest.OptionsKey).
+        foreach (var (key, field) in Flatten(definition.Fields, ""))
         {
-            if (loaded.ContainsKey(field.Name))
+            if (loaded.ContainsKey(key))
                 continue;
             if (field.OptionsProvider is null || field.Options.Count > 0 || field.Type is WebFieldType.Autocomplete or WebFieldType.Text)
                 continue;
@@ -68,12 +71,18 @@ public sealed partial class WebFormService
                 _context.Logger.Warning($"Form '{definition.Id}': options provider '{field.OptionsProvider}' is not registered.");
                 continue;
             }
-            var request = new WebFormOptionsRequest { FormId = definition.Id, Field = field.Name, Identity = Security.Pipeline.WebSecurityContext.Get(httpContext)?.Identity ?? Security.Identity.WebIdentity.Anonymous, Security = Security.Pipeline.WebSecurityContext.Get(httpContext) };
-            loaded[field.Name] = await provider.GetOptionsAsync(request, cancellationToken).ConfigureAwait(false);
+            // The same rule as the options endpoint: a protected provider's options are not rendered to anyone else.
+            if (await WebFormOptionsAccess.CheckAsync(provider, identity, security, authorization, cancellationToken).ConfigureAwait(false) != 0)
+            {
+                loaded[key] = [];
+                continue;
+            }
+            var request = new WebFormOptionsRequest { FormId = definition.Id, Field = field.Name, Identity = identity, Security = security };
+            loaded[key] = await provider.GetOptionsAsync(request, cancellationToken).ConfigureAwait(false);
         }
         return loaded;
     }
 
-    private static IEnumerable<WebFieldDefinition> Flatten(IEnumerable<WebFieldDefinition> fields) =>
-        fields.SelectMany(f => f.Repeater is null ? [f] : Flatten(f.Repeater.Fields));
+    private static IEnumerable<(string Key, WebFieldDefinition Field)> Flatten(IEnumerable<WebFieldDefinition> fields, string prefix) =>
+        fields.SelectMany(f => f.Repeater is null ? [(prefix + f.Name, f)] : Flatten(f.Repeater.Fields, prefix + f.Name + "."));
 }

@@ -68,11 +68,14 @@ public sealed partial class WebFormBinder
                 errors.Add(key, _messages.Format(WebValueConverter.IsNumeric(field.ValueType) ? "number" : "invalid", field.Label));
                 continue;
             }
-            if (!IsAllowedChoice(field, text))
+            if (!TryChoice(field, text, out var canonical))
             {
                 errors.Add(key, _messages.Format("choice", field.Label));
                 continue;
             }
+            // Choices match case-insensitively; the option's own spelling is stored.
+            if (!string.Equals(canonical, text, StringComparison.Ordinal) && WebValueConverter.TryConvert(canonical, field.ValueType, out var exact))
+                converted = exact;
             field.Property.SetValue(model, converted);
         }
         return model;
@@ -86,7 +89,7 @@ public sealed partial class WebFormBinder
             var text = (raw ?? "").Trim();
             if (text.Length == 0)
                 continue;
-            if (!WebValueConverter.TryConvert(text, field.ElementType!, out var converted) || !IsAllowedChoice(field, text))
+            if (!TryChoice(field, text, out var canonical) || !WebValueConverter.TryConvert(canonical, field.ElementType!, out var converted))
             {
                 errors.Add(key, _messages.Format("choice", field.Label));
                 return;
@@ -113,19 +116,48 @@ public sealed partial class WebFormBinder
         return indexes.Take(field.RepeaterMax + 1);
     }
 
+    /// <summary>
+    /// The posted index of each of <paramref name="count"/> bound items of repeater <paramref name="key"/>: the indexes
+    /// the binder used, so errors, show-when conditions and files land on the item they were posted for. A list
+    /// that was not bound from <paramref name="values"/> (another length) is numbered 0..n.
+    /// </summary>
+    internal static IReadOnlyList<int> ItemIndexes(WebFieldDefinition field, string key, IReadOnlyDictionary<string, StringValues>? values, int count)
+    {
+        if (values is not null)
+        {
+            var posted = RepeaterIndexes(field, key, values).ToList();
+            if (posted.Count == count)
+                return posted;
+        }
+        return [.. Enumerable.Range(0, count)];
+    }
+
     private void BindRepeater(WebFieldDefinition field, string key, IReadOnlyDictionary<string, StringValues> values, Func<string, bool> isVisible, WebFormErrors errors, object model)
     {
         var items = new List<object?>();
         foreach (var index in RepeaterIndexes(field, key, values))
             items.Add(Bind(field.Repeater!, field.Repeater!.Fields, values, isVisible, errors, $"{key}[{index}]."));
-        // Re-number the errors of renumbered items is not needed: items keep their posted index order.
+        // Items keep their posted index order; ItemIndexes maps them back to their posted indexes.
         field.Property.SetValue(model, WebValueConverter.CreateCollection(field.Property.PropertyType, field.ElementType!, items));
     }
 
-    private static bool IsAllowedChoice(WebFieldDefinition field, string value) =>
-        field.Options.Count == 0
-        || field.Type is WebFieldType.Text or WebFieldType.Autocomplete
-        || field.Options.Any(o => !o.Disabled && string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// Whether <paramref name="value"/> is one of the field's fixed options (case-insensitive), with the option's
+    /// own spelling in <paramref name="canonical"/>. Fields without fixed options, and free-text fields, accept any value
+    /// (provider-backed fields are checked by the form service).
+    /// </summary>
+    private static bool TryChoice(WebFieldDefinition field, string value, out string canonical)
+    {
+        canonical = value;
+        if (field.Options.Count == 0 || field.Type == WebFieldType.Text)
+            return true;
+        var option = field.Options.FirstOrDefault(o => !o.Disabled && string.Equals(o.Value, value, StringComparison.Ordinal))
+            ?? field.Options.FirstOrDefault(o => !o.Disabled && string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase));
+        if (option is null)
+            return false;
+        canonical = option.Value;
+        return true;
+    }
 
     [GeneratedRegex(@"(\d{1,4})\]\.", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex RepeaterIndex();

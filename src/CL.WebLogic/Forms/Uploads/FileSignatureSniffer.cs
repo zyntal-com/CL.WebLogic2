@@ -6,7 +6,11 @@ public static class FileSignatureSniffer
     /// <summary>Detected type of programs (PE, ELF, Mach-O, scripts starting with <c>#!</c>).</summary>
     public const string Executable = "application/x-executable";
 
-    /// <summary>Detected type of text that starts like markup (HTML, SVG, XML).</summary>
+    /// <summary>
+    /// Detected type of markup: text that starts with a tag, or bytes with active markup (<c>&lt;script</c>,
+    /// <c>&lt;svg</c>, <c>&lt;html</c>, <c>&lt;!doctype</c>, <c>&lt;iframe</c>, an <c>on…=</c> event handler, ...)
+    /// anywhere in the bytes read, in UTF-8, a single-byte encoding or UTF-16 with a byte order mark.
+    /// </summary>
     public const string Markup = "text/html";
 
     private static readonly Dictionary<string, string> ExpectedByExtension = new(StringComparer.OrdinalIgnoreCase)
@@ -43,8 +47,10 @@ public static class FileSignatureSniffer
             return "application/zip";
         if (IsExecutable(header))
             return Executable;
-        if (header.Length > 0 && LooksLikeText(header))
-            return StartsLikeMarkup(header) ? Markup : "text/plain";
+        if (WebMarkupScanner.IsMarkup(header))
+            return Markup;
+        if (header.Length > 0 && (LooksLikeText(header) || WebMarkupScanner.IsUtf16(header)))
+            return "text/plain";
         return "application/octet-stream";
     }
 
@@ -83,16 +89,6 @@ public static class FileSignatureSniffer
                 return true;
         }
         return false;
-    }
-
-    private static bool StartsLikeMarkup(ReadOnlySpan<byte> header)
-    {
-        if (header.StartsWith("﻿"u8))
-            header = header[3..];
-        var start = 0;
-        while (start < header.Length && header[start] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
-            start++;
-        return start < header.Length && header[start] == (byte)'<';
     }
 
     private static bool LooksLikeText(ReadOnlySpan<byte> header)
