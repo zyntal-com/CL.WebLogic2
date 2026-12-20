@@ -58,6 +58,13 @@ public sealed class WebOidcClient
     /// <summary>Logout tokens carry the <c>sid</c> of the ended sign-in.</summary>
     public bool BackChannelLogoutSessionRequired { get; init; } = true;
 
+    /// <summary>
+    /// The client may introspect access tokens issued to other clients (a resource server checking the tokens it is
+    /// sent). Off by default: a confidential client introspects only its own tokens, and gets <c>{"active":false}</c>
+    /// for anyone else's (RFC 7662 section 4).
+    /// </summary>
+    public bool MayIntrospectAnyToken { get; init; }
+
     /// <summary>Adds an accepted secret (at least 32 characters); only its hash is kept.</summary>
     public WebOidcClient AddSecret(string secret)
     {

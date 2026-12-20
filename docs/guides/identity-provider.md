@@ -37,9 +37,9 @@ The issuer is the site's `PublicBaseUrl` (which must be set, https). Apps find e
 | Authorize | `/connect/authorize` | `response_type=code`, PKCE S256 always, `prompt` none/login/consent/select_account, `max_age`, the `iss` response parameter (RFC 9207) |
 | Pushed requests | `/connect/par` | RFC 9126; `RequirePushedAuthorization` per client |
 | Token | `/connect/token` | `authorization_code`, `refresh_token`, `client_credentials` |
-| Userinfo | `/connect/userinfo` | needs the `openid` scope |
+| Userinfo | `/connect/userinfo` | needs one of the provider's own access tokens with the `openid` scope |
 | Revocation | `/connect/revoke` | RFC 7009 |
-| Introspection | `/connect/introspect` | RFC 7662, confidential clients |
+| Introspection | `/connect/introspect` | RFC 7662, confidential clients: their own tokens, or any with `MayIntrospectAnyToken` |
 | End session | `/connect/endsession` | RP-initiated logout |
 
 Not supported in this release: the implicit and hybrid flows, `response_mode=form_post`, request objects
@@ -57,7 +57,8 @@ page, never a redirect. Every other error goes back to the app.
 
 A user who is not signed in is sent to `security.loginPath` with a `returnUrl` that resumes the request. With
 `prompt=login`, or an old sign-in under `max_age`, they are sent there with `reauth=1`. The request waits for up to
-`PendingAuthorizationLifetime` (15 minutes).
+`PendingAuthorizationLifetime` (15 minutes). A sign-in after the request sent the user there satisfies `prompt=login`
+and `max_age` (so `max_age=0` works); `max_age` above 2147483647 seconds is refused with `invalid_request`.
 
 The consent page lists the scope descriptions and asks once per client; a later request for more scopes asks
 again. Set `RequireConsent = false` only for the site's own apps. Set `ConsentTemplate` (and `LogoutTemplate`) to
@@ -86,6 +87,17 @@ the token's scopes, the user's groups and permissions, and the claims `client_id
 Every token is checked against its grant on every request. It stops working when the grant is revoked, the user is
 disabled or suspended, or the user's security stamp changed (password, e-mail, passkey or two-factor change).
 
+A grant remembers the tenant and the issuer of the request it was issued on (`WebOidcGrant.TenantId` and `Issuer`).
+Its codes, refresh tokens and access tokens work only there: on another tenant's host the token endpoint answers
+`invalid_grant`, the APIs and userinfo answer 401, introspection says `active: false` and revocation does nothing.
+This holds for site-wide clients too, with or without an issuer resolver. Grants saved by an earlier version have
+neither and fall back to their client's tenant. A store of your own must save both properties.
+
+Introspection answers a confidential client about its own tokens only. A resource server that checks tokens issued
+to other clients needs `MayIntrospectAnyToken = true` on its client; anyone else gets `{"active": false}`.
+Userinfo checks the access token itself again, so a bearer token from another issuer (`web.AddJwtBearer`) is refused
+even if it carries `grant_id` and `client_id` claims.
+
 ## Claims
 
 `profile` gives `name` and `preferred_username`; `email` gives `email` and `email_verified`. To release more, declare
@@ -98,7 +110,8 @@ order and get the user, the granted scopes and the claims object.
   Without a hint, it asks first. A `post_logout_redirect_uri` must be registered for the client, and `state` is
   passed back.
 - **Back-channel logout.** When a user signs out, every app they signed in to from that session with a
-  `BackChannelLogoutUri` gets a `logout+jwt` (with `sid`) through the shared outbound sender. The session's grants
+  `BackChannelLogoutUri` gets a `logout+jwt` (with `sid`, and as `iss` the issuer the user signed in with) through the
+  shared outbound sender. The session's grants
   without `offline_access` end. A changed security stamp or a deleted account revokes all of the user's grants and
   notifies the apps.
 - **Realtime.** Connections opened with a provider token close when its grant is revoked (`WebGrantRevokedEvent`).
@@ -127,7 +140,8 @@ web.UseOidcIssuerResolver<TenantIssuers>();          // "https://" + the tenant'
 unknown on every other tenant's host, and clients from the store must pass the same checks as registered ones (a
 secret, https redirect URIs, declared scopes), or they are ignored. `IWebOidcIssuerResolver.IssuerFor(tenantId)` returns
 the issuer of a tenant, or null for `PublicBaseUrl`; discovery, `iss`, `aud`, logout tokens and token checks then follow
-the request's tenant, so a token from one tenant is rejected at another. Users sign in on the tenant's host, so they are
+the request's tenant, so a token from one tenant is rejected at another (and so is a site-wide client's token: it
+belongs to the tenant it was issued on). Users sign in on the tenant's host, so they are
 that tenant's users. With a resolver, `PublicBaseUrl` is not needed at startup (a request whose tenant has no issuer still needs it). All tenants share the signing keys. Client ids must be unique across the site.
 
 ## Storage and clusters
@@ -135,7 +149,8 @@ that tenant's users. With a resolver, `PublicBaseUrl` is not needed at startup (
 Grants, codes, pending requests, refresh tokens, opaque tokens and consents live in an `IWebOidcGrantStore`. The
 default `InMemoryOidcGrantStore` is node-local: restarts forget every grant, and the cluster readiness check reports
 it. A shared store must make `RedeemCodeAsync`, `TakePendingAsync` and `TryUseRefreshTokenAsync` atomic; the
-single-use rules depend on it.
+single-use rules depend on it. Keep every property of `WebOidcGrant`, including `TenantId` and `Issuer`: a grant
+saved without them is treated as one from an earlier version.
 
 ## CORS
 

@@ -72,13 +72,13 @@ public sealed partial class WebIdentityProviderContributor
         if (token.StartsWith(WebOidcCrypto.RefreshTokenPrefix, StringComparison.Ordinal))
         {
             var record = await _store.FindRefreshTokenAsync(WebOidcCrypto.Hash(token), cancellationToken).ConfigureAwait(false);
-            if (record is not null && record.ClientId == client.ClientId)
+            if (record is not null && record.ClientId == client.ClientId && await IssuedHereAsync(record.GrantId, client, cancellationToken).ConfigureAwait(false))
                 await _tokens.RevokeGrantAsync(record.GrantId, cancellationToken).ConfigureAwait(false);
         }
         else if (token.StartsWith(WebOidcCrypto.AccessTokenPrefix, StringComparison.Ordinal))
         {
             var record = await _store.FindAccessTokenAsync(WebOidcCrypto.Hash(token), cancellationToken).ConfigureAwait(false);
-            if (record is not null && record.ClientId == client.ClientId)
+            if (record is not null && record.ClientId == client.ClientId && await IssuedHereAsync(record.GrantId, client, cancellationToken).ConfigureAwait(false))
                 await _store.RevokeAccessTokenAsync(record.Id, record.ExpiresAt, cancellationToken).ConfigureAwait(false);
         }
         else if (_tokens.IsOurs(token) && WebJwt.TryParse(token, out var jwt))
@@ -87,13 +87,19 @@ public sealed partial class WebIdentityProviderContributor
             if (keys.FirstOrDefault(k => k.KeyId == jwt.KeyId) is { } key && key.Verify(jwt)
                 && WebOidcTokenService.Text(jwt.Payload, "client_id") == client.ClientId
                 && WebOidcTokenService.Text(jwt.Payload, "jti") is { } jti
-                && jwt.Payload.TryGetProperty("exp", out var exp) && exp.TryGetInt64(out var expires))
+                && jwt.Payload.TryGetProperty("exp", out var exp) && exp.TryGetInt64(out var expires)
+                && WebOidcTokenService.Text(jwt.Payload, "grant_id") is { } grantId
+                && await IssuedHereAsync(grantId, client, cancellationToken).ConfigureAwait(false))
                 await _store.RevokeAccessTokenAsync(jti, DateTimeOffset.FromUnixTimeSeconds(expires), cancellationToken).ConfigureAwait(false);
         }
         return WebResult.Status(StatusCodes.Status200OK).WithHeader("Cache-Control", "no-store");
     }
 
-    // RFC 7662, for confidential clients (resource servers).
+    // True when the grant was issued on this tenant at this issuer (revoking from elsewhere is ignored, as RFC 7009 allows).
+    private async Task<bool> IssuedHereAsync(string grantId, WebOidcClient client, CancellationToken cancellationToken) =>
+        await _store.FindGrantAsync(grantId, cancellationToken).ConfigureAwait(false) is { } grant && _tokens.IssuedHere(grant, client);
+
+    // RFC 7662, for confidential clients: their own tokens, or any token for a client with MayIntrospectAnyToken.
     private async ValueTask<WebResult> IntrospectAsync(WebRequestContext request, CancellationToken cancellationToken)
     {
         var form = await ReadParametersAsync(request, cancellationToken).ConfigureAwait(false);
@@ -115,7 +121,7 @@ public sealed partial class WebIdentityProviderContributor
             if (record is null || record.ClientId != client.ClientId || record.UsedAt is not null || record.ExpiresAt <= now)
                 return Json(inactive);
             var grant = await _store.FindGrantAsync(record.GrantId, cancellationToken).ConfigureAwait(false);
-            if (grant is null || !grant.IsActive(now))
+            if (grant is null || !grant.IsActive(now) || !_tokens.IssuedHere(grant, client))
                 return Json(inactive);
             return Json(new JsonObject
             {
@@ -125,7 +131,8 @@ public sealed partial class WebIdentityProviderContributor
         }
 
         var access = await _tokens.ValidateAccessTokenAsync(token, cancellationToken).ConfigureAwait(false);
-        if (access is null)
+        // RFC 7662 section 4: only the token's own client, or a resource server allowed to, learns about it.
+        if (access is null || (access.Grant.ClientId != client.ClientId && !client.MayIntrospectAnyToken))
             return Json(inactive);
         var body = new JsonObject
         {
