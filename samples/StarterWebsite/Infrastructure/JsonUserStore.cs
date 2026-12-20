@@ -45,11 +45,20 @@ public sealed class JsonUserStore : IWebUserStore, IWebUserLockoutStore, IWebUse
         }, cancellationToken);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Replaces the user, but keeps the stored failure count and lockout end: those change only through
+    /// <see cref="RecordFailedAccessAsync"/> and <see cref="ResetFailedAccessAsync"/>, so a stale copy cannot undo them.
+    /// </summary>
     public Task UpdateAsync(WebUser user, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
-        return _users.SetAsync(user.Id, user, cancellationToken);
+        return _users.UpdateAsync(items =>
+        {
+            items[user.Id] = items.TryGetValue(user.Id, out var stored)
+                ? user with { FailedAccessCount = stored.FailedAccessCount, LockoutEnd = stored.LockoutEnd }
+                : user;
+            return (true, true);
+        }, cancellationToken);
     }
 
     /// <inheritdoc/>

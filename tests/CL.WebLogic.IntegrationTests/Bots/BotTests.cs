@@ -110,7 +110,7 @@ public sealed class BotTests
         }));
 
         var llms = await host.Client.GetStringAsync("/llms.txt");
-        Assert.Contains("- [a\\]\\(javascript:alert\\(1\\)\\) \\<img src=x onerror=y\\>](https://example.com/x): \\[b\\]\\(javascript:z\\) \\<script\\>\n", llms);
+        Assert.Contains("- [a\\](javascript:alert(1)) \\<img src=x onerror=y\\>](https://example.com/x): \\[b\\](javascript:z) \\<script\\>\n", llms);
     }
 
     [Fact]
