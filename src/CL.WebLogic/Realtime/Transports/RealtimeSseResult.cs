@@ -65,9 +65,10 @@ internal sealed class RealtimeSseResult : WebResult
                 }
 
                 var batch = new StringBuilder();
-                while (reader.TryRead(out var envelope))
+                while (_connection.TryRead(out var envelope))
                     batch.Append(Format(envelope));
-                await WriteAsync(response, batch.ToString(), token).ConfigureAwait(false);
+                if (batch.Length > 0)
+                    await WriteAsync(response, batch.ToString(), token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
