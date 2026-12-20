@@ -55,9 +55,9 @@ These are documented trade-offs, not open bugs:
   only a crawler User-Agent from a public address that is provably someone else's is refused. Reverse DNS that times
   out or is over the lookup cap leaves the request unverified, never refused.
 
-- **Endpoints outside WebLogic.** Minimal APIs or controllers you map yourself pass the request-level
-  stages and get hardened responses, but WebLogic's authorization and CSRF stages only know WebLogic
-  routes. Protect them with ASP.NET authorization (the `WebLogic` scheme carries the identity) or map
+- **Endpoints outside WebLogic.** Minimal APIs, controllers and middleware you add yourself pass the request-level
+  stages, the body limit and (when WebLogic cookies were sent) the CSRF check, and get hardened responses, but
+  WebLogic's authorization stage only knows WebLogic routes. Protect them with ASP.NET authorization (the `WebLogic` scheme carries the identity) or map
   them through a contributor.
 - **Realtime tickets** are valid for `realtime.ticketSeconds` (60 s) and open one connection each; do not
   log them while they are unused.
