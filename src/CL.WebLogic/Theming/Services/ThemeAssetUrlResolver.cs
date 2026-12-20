@@ -11,7 +11,7 @@ namespace CL.WebLogic.Theming.Services;
 /// get no fingerprint. With <c>Theme.AssetsBaseUrl</c> set, theme assets point at that copy instead. <c>{asset:name:path}</c> points at a contributed asset
 /// (<see cref="WebContributedAssets"/>), unless the theme has <c>plugins/{name}/{path}</c>, which wins.
 /// </summary>
-public sealed class ThemeAssetUrlResolver : ITemplateAssetUrlResolver
+public sealed class ThemeAssetUrlResolver : ITemplateAssetUrlResolver, IWebThemeCache
 {
     private const int MaxEntries = 2048;
     // Keyed by the request's theme too: a previewed theme's URLs must not be served to the configured one.
@@ -54,6 +54,9 @@ public sealed class ThemeAssetUrlResolver : ITemplateAssetUrlResolver
         _cache[key] = (now, prefix, url);
         return url;
     }
+
+    /// <summary>Drops the cached URLs (and their fingerprints), so the next lookup checks the files again.</summary>
+    public void Invalidate() => _cache.Clear();
 
     private string ThemeUrl(string prefix, string relative)
     {

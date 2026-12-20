@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security;
@@ -32,11 +33,23 @@ public sealed class WebSitemapService
     private readonly IWebLogicContext _context;
     private readonly Bots.Services.WebBotVerifier? _bots;
     private readonly Security.Services.IWebSiteOrigins? _origins;
+    private readonly TimeProvider _time;
+    private readonly Security.Services.BoundedTtlCache<long> _counts;
+    private readonly ConcurrentDictionary<string, Lazy<Task<long>>> _counting = new(StringComparer.Ordinal);
 
     /// <summary>Creates the service.</summary>
     public WebSitemapService(WebRouteRegistry routes, IEnumerable<IWebSitemapProvider> providers, WebSitemapOptions options, WebLogicConfigHolder config,
         IWebLogicContext context, Bots.Services.WebBotVerifier? bots = null, Security.Services.IWebSiteOrigins? origins = null)
+        : this(routes, providers, options, config, context, bots, origins, null)
     {
+    }
+
+    /// <summary>Creates the service with the clock that times the cached entry counts.</summary>
+    public WebSitemapService(WebRouteRegistry routes, IEnumerable<IWebSitemapProvider> providers, WebSitemapOptions options, WebLogicConfigHolder config,
+        IWebLogicContext context, Bots.Services.WebBotVerifier? bots, Security.Services.IWebSiteOrigins? origins, TimeProvider? time)
+    {
+        _time = time ?? TimeProvider.System;
+        _counts = new Security.Services.BoundedTtlCache<long>(1024, _time);
         _routes = routes ?? throw new ArgumentNullException(nameof(routes));
         _providers = providers?.ToArray() ?? throw new ArgumentNullException(nameof(providers));
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -127,6 +140,45 @@ public sealed class WebSitemapService
                 break;
         }
         return count;
+    }
+
+    /// <summary>
+    /// The number of listed entries for <paramref name="request"/>, counted up to what a full sitemap index holds
+    /// (<see cref="WebSitemapOptions.MaxEntries"/> × <see cref="WebSitemapOptions.ProtocolMaxFiles"/> + 1) and reused per
+    /// tenant and base URL for <see cref="WebSitemapOptions.CacheSeconds"/>, so anonymous requests for the sitemap, its
+    /// files and the HTML pages do not each scan the whole catalog. Requests that arrive while a count runs share it.
+    /// </summary>
+    public async Task<long> GetListedCountAsync(WebSitemapRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var key = request.TenantId + "\n" + request.BaseUrl;
+        if (_counts.TryGet(key, out var cached))
+            return cached;
+        var lazy = _counting.GetOrAdd(key, _ => NewCount(request, key));
+        return await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private Lazy<Task<long>> NewCount(WebSitemapRequest request, string key)
+    {
+        Lazy<Task<long>>? lazy = null;
+        lazy = new Lazy<Task<long>>(() => CountOnceAsync(request, key, lazy!));
+        return lazy;
+    }
+
+    // Not tied to one caller's token: the count is shared, and kept for the next requests.
+    private async Task<long> CountOnceAsync(WebSitemapRequest request, string key, Lazy<Task<long>> self)
+    {
+        try
+        {
+            var count = await CountAsync(request, (long)_options.MaxEntries * WebSitemapOptions.ProtocolMaxFiles + 1, CancellationToken.None).ConfigureAwait(false);
+            if (_options.CacheSeconds > 0)
+                _counts.Set(key, count, TimeSpan.FromSeconds(_options.CacheSeconds));
+            return count;
+        }
+        finally
+        {
+            _counting.TryRemove(new KeyValuePair<string, Lazy<Task<long>>>(key, self));
+        }
     }
 
     /// <summary>Writes a <c>urlset</c> with the listed entries from position <paramref name="skip"/>, at most <see cref="WebSitemapOptions.MaxEntries"/>.</summary>

@@ -15,7 +15,7 @@ public sealed class CmsRedirectRow
     public string RedirectKey { get; set; } = string.Empty;
 
     /// <summary>Tenant.</summary>
-    [Column(Name = "tenant_id", DataType = DataType.String, Size = 64, NotNull = true)]
+    [Column(Name = "tenant_id", DataType = DataType.String, Size = 128, NotNull = true)]
     [SqlServerColumn(Collation = WebDataCollations.SqlServer)]
     public string TenantId { get; set; } = string.Empty;
 

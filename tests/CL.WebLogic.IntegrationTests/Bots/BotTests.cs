@@ -97,6 +97,23 @@ public sealed class BotTests
     }
 
     [Fact]
+    public async Task Llms_txt_titles_and_descriptions_stay_text() // L22
+    {
+        await using var host = await SecurityTestSite.StartAsync(config =>
+        {
+            config.PublicBaseUrl = "https://example.com";
+            config.Theme.LocalPath = "themes/main";
+        }, web => web.AddLlmsTxt(o =>
+        {
+            o.IncludeSitemapPages = false;
+            o.Sections["More"] = [new WebSitemapEntry { Path = "/x", Title = "a](javascript:alert(1)) <img src=x onerror=y>", Description = "[b](javascript:z) <script>" }];
+        }));
+
+        var llms = await host.Client.GetStringAsync("/llms.txt");
+        Assert.Contains("- [a\\]\\(javascript:alert\\(1\\)\\) \\<img src=x onerror=y\\>](https://example.com/x): \\[b\\]\\(javascript:z\\) \\<script\\>\n", llms);
+    }
+
+    [Fact]
     public async Task Robots_txt_blocks_ai_training_and_llms_txt_lists_markdown_pages()
     {
         await using var host = await StartAsync();

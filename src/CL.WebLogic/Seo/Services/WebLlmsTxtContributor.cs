@@ -85,9 +85,10 @@ public sealed class WebLlmsTxtContributor : IWebContributor
             var local = path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal);
             var target = local && markdownLinks && _markdown.IsMarkdown(path.Split('?')[0]) ? WebMarkdownRoutes.MarkdownPath(path.Split('?')[0]) : path;
             var url = local ? baseUrl + target : target;
-            text.Append("- [").Append(Line(link.Title ?? path).Replace("]", "\\]", StringComparison.Ordinal)).Append("](").Append(url.Replace(" ", "%20", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal)).Append(')');
+            // Titles and descriptions come from page content: escaped so they stay text (no links, images or HTML).
+            text.Append("- [").Append(WebMarkdownEscaper.Inline(Line(link.Title ?? path))).Append("](").Append(url.Replace(" ", "%20", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal)).Append(')');
             if (!string.IsNullOrWhiteSpace(link.Description))
-                text.Append(": ").Append(Line(link.Description));
+                text.Append(": ").Append(WebMarkdownEscaper.Inline(Line(link.Description)));
             text.Append('\n');
         }
         text.Append('\n');

@@ -142,4 +142,6 @@ tables for migration scripts.
 ## Tenants
 
 Every entry belongs to the tenant of the request that created it (`""` without tenants). Pages, listings, previews,
-the API and the sitemap only see the current tenant's content.
+the API and the sitemap only see the current tenant's content. The CMS tables (`wl_cms_entries`, `wl_cms_redirects`)
+hold tenant ids up to 128 characters, like the other `wl_*` tables; the `production` schema sync widens an existing
+`tenant_id` column from 64 at startup.
