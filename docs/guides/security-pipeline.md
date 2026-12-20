@@ -21,6 +21,11 @@ cached page can never skip authorization. Stage order is validated at startup.
 | — | response hardening | on start | CSP with nonce, HSTS, COOP/CORP, nosniff, referrer and permissions policy, `no-store` for signed-in pages. |
 | — | audit | after | Rejections (or all requests) to a background `IWebAuditSink`, IPs HMAC-hashed. |
 
+Route-level stages also run for requests that matched no endpoint (with no route), so middleware you add after
+`UseCodeLogicWebLogic` (`app.Run`, `Map` branches) gets the body limit (`security.limits.maxBodyBytes`) and, when the
+browser sent WebLogic cookies or an ambient identity, the CSRF check on unsafe methods. Reads, 404s and cookieless
+posts are unaffected. A route-level stage of your own must expect `context.Route` (and the endpoint) to be null.
+
 Stages can be switched off by name (`security.disabledStages`), which is logged at startup and fixed
 until restart. Add your own with `web.AddSecurityStage<T>()` (`IWebSecurityStage`: name, phase, order,
 `ExecuteAsync` returning continue or short-circuit). Plugins cannot add request-level stages.
