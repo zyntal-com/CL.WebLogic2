@@ -44,9 +44,18 @@ public sealed class LocalizationConfig
     [ConfigField(Label = "Cookie Days", Min = 1, Max = 3650, Group = "Localization", Order = 7, Collapsed = true)]
     public int CookieDays { get; set; } = 365;
 
-    /// <summary>Path of the endpoint that sets the culture cookie (<c>GET ?culture=sv&amp;returnUrl=/</c>).</summary>
+    /// <summary>Path of the endpoint that sets the culture cookie (<c>GET ?culture=sv&amp;returnUrl=/</c>, or a form post).</summary>
     [ConfigField(Label = "Switch Path", Group = "Localization", Order = 8, Collapsed = true, RequiresRestart = true)]
     public string SwitchPath { get; set; } = "/_weblogic/culture";
+
+    /// <summary>
+    /// Only switch through a form post that carries the CSRF token (fields <c>culture</c> and <c>returnUrl</c>), so
+    /// another site cannot change a visitor's language with a link or an image. Plain links to the switch path then
+    /// answer 405. Off by default, so existing language links keep working.
+    /// </summary>
+    [ConfigField(Label = "Switch Requires POST", Description = "Change the culture only through a form post with the CSRF token; links to the switch path stop working.",
+        Group = "Localization", Order = 8, Collapsed = true)]
+    public bool SwitchRequiresPost { get; set; }
 
     /// <summary>Folder inside the theme with <c>{culture}.json</c> text files (built-in text resources).</summary>
     [ConfigField(Label = "Resources Folder", Description = "Theme folder with {culture}.json text files.",

@@ -145,6 +145,9 @@ Fixes from the December 2026 security audit. Every one comes with a regression t
 - **Realtime: API keys and OAuth grants revoked on another node close this node's connections** within
   `realtime.sessionCheckSeconds`, and a ticket whose key or grant was revoked opens nothing. The identity provider
   registers an `IWebRealtimeGrantCheck` for this.
+- **Localization: the culture switch takes a form post, and `localization.switchRequiresPost` makes it the only
+  way.** Links to the switch path then answer 405, so another site cannot change a visitor's language. Off by
+  default.
 - **Output cache: every cached response gets a fresh CSP nonce.** The page's stored nonce is rewritten in the HTML
   on the way out, instead of every visitor sharing it for the cache lifetime.
 

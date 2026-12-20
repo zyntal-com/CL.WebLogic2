@@ -34,6 +34,7 @@ When enabled, WebLogic:
 | `cookieName` | `__Host-wl_culture` | Cookie of the `cookie` source (no `__Host-` prefix over plain HTTP) |
 | `cookieDays` | `365` | Lifetime of the culture cookie |
 | `switchPath` | `/_weblogic/culture` | The cookie switch endpoint |
+| `switchRequiresPost` | `false` | Switch only through a form post with the CSRF token; links answer 405 |
 | `resourcesFolder` | `locales` | Theme folder with the built-in `{culture}.json` texts |
 | `setCurrentCulture` | `true` | Also set `CurrentCulture` (number and date formatting); the UI culture is always set |
 
@@ -150,6 +151,21 @@ Link to the switch endpoint. It sets the culture cookie and redirects to a local
 <a href="/_weblogic/culture?culture=sv-SE&returnUrl=/about">Svenska</a>
 <a href="/_weblogic/culture?culture=da&returnUrl=/about">Dansk</a>
 ```
+
+The endpoint also takes a form post with the same fields. A link can be followed by any site (an image or
+a link elsewhere can change a visitor's language), so with `switchRequiresPost` only a post works. Plain
+links then answer 405, and a post carries the CSRF token like any other:
+
+```html
+<form method="post" action="/_weblogic/culture">
+  {csrf}
+  <input type="hidden" name="returnUrl" value="/about">
+  <button name="culture" value="sv-SE">Svenska</button>
+  <button name="culture" value="da">Dansk</button>
+</form>
+```
+
+The setting applies without a restart.
 
 The cookie is HttpOnly, `SameSite=Lax`, path `/` and `Secure` when the site is reached over HTTPS.
 To switch from your own handler (a profile setting, a form post), use `WebCultureCookie`:

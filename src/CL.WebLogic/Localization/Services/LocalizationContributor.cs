@@ -4,13 +4,16 @@ using CL.WebLogic.Routing;
 using CL.WebLogic.Routing.Models;
 using CL.WebLogic.Routing.Services;
 using CL.WebLogic.Runtime.Services;
+using Microsoft.AspNetCore.Http;
 
 namespace CL.WebLogic.Localization.Services;
 
 /// <summary>
 /// The culture switch endpoint, mapped only when localization is enabled at startup:
 /// <c>GET {Localization.SwitchPath}?culture=sv&amp;returnUrl=/page</c> sets the culture cookie and
-/// redirects to the (local) return URL. An unsupported culture answers 400 and sets nothing.
+/// redirects to the (local) return URL. A form post with the fields <c>culture</c> and <c>returnUrl</c> (and the
+/// CSRF token, like any post) does the same; with <c>Localization.SwitchRequiresPost</c> only the post does, and
+/// a GET answers 405. An unsupported culture answers 400 and sets nothing.
 /// </summary>
 public sealed class LocalizationContributor : IWebContributor
 {
@@ -41,13 +44,28 @@ public sealed class LocalizationContributor : IWebContributor
         if (!config.Enabled)
             return Task.CompletedTask;
 
-        builder.Map(WebRouteKind.System, config.SwitchPath, (request, _) =>
+        builder.Map(WebRouteKind.System, config.SwitchPath, async (request, cancellationToken) =>
         {
-            var culture = request.GetQuery(_config.Current.Localization.QueryParameter);
+            var settings = _config.Current.Localization;
+            string? culture, returnUrl;
+            if (HttpMethods.IsPost(request.HttpContext.Request.Method))
+            {
+                var form = await request.ReadFormAsync(cancellationToken).ConfigureAwait(false);
+                (culture, returnUrl) = (form[settings.QueryParameter].ToString(), form["returnUrl"].ToString());
+            }
+            else if (settings.SwitchRequiresPost)
+            {
+                // Read per request: the setting applies without a restart.
+                request.HttpContext.Response.Headers.Allow = "POST";
+                return WebResult.Status(405);
+            }
+            else
+                (culture, returnUrl) = (request.GetQuery(settings.QueryParameter), request.GetQuery("returnUrl"));
+
             if (!_cookie.TrySet(request.HttpContext, culture))
-                return ValueTask.FromResult<WebResult>(WebResult.Status(400));
-            return ValueTask.FromResult<WebResult>(WebResult.Redirect(WebUrl.SafeReturnUrl(request.GetQuery("returnUrl"))));
-        }, "GET")
+                return WebResult.Status(400);
+            return WebResult.Redirect(WebUrl.SafeReturnUrl(returnUrl));
+        }, "GET", "POST")
         .AllowAnonymous()
         .WithName("weblogic.culture")
         .WithDescription("Sets the culture cookie and redirects to a local return URL.");
