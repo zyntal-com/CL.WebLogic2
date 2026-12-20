@@ -25,6 +25,10 @@ public sealed class WebOidcMetadata
     private readonly TimeProvider _time;
     private readonly ConcurrentDictionary<string, (WebOidcConfiguration Value, DateTimeOffset Until)> _configurations = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (IReadOnlyList<WebJsonWebKey> Keys, DateTimeOffset LoadedAt)> _keys = new(StringComparer.Ordinal);
+    // When each key set was last fetched (or tried): the refresh cooldown counts from the start of a fetch.
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _fetchedAt = new(StringComparer.Ordinal);
+    // The fetch in flight per key set: concurrent callers share it instead of each fetching.
+    private readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<WebJsonWebKey>>>> _fetches = new(StringComparer.Ordinal);
 
     /// <summary>Creates the cache.</summary>
     public WebOidcMetadata(IHttpClientFactory http, TimeProvider? time = null)
@@ -55,19 +59,45 @@ public sealed class WebOidcMetadata
         return configuration;
     }
 
-    /// <summary>The signing keys at <paramref name="jwksUri"/>; <paramref name="refresh"/> reloads them unless they were loaded moments ago.</summary>
+    /// <summary>
+    /// The signing keys at <paramref name="jwksUri"/>; <paramref name="refresh"/> reloads them unless a fetch started
+    /// moments ago (successful or not). Concurrent callers share one fetch per key set.
+    /// </summary>
     public async Task<IReadOnlyList<WebJsonWebKey>> GetKeysAsync(string jwksUri, bool refresh, CancellationToken cancellationToken)
     {
+        ArgumentException.ThrowIfNullOrEmpty(jwksUri);
         var now = _time.GetUtcNow();
-        if (_keys.TryGetValue(jwksUri, out var cached) && (refresh ? now - cached.LoadedAt < MinRefresh : now - cached.LoadedAt < CacheTime))
-            return cached.Keys;
+        if (_keys.TryGetValue(jwksUri, out var cached))
+        {
+            if (!refresh && now - cached.LoadedAt < CacheTime)
+                return cached.Keys;
+            if (refresh && _fetchedAt.TryGetValue(jwksUri, out var fetchedAt) && now - fetchedAt < MinRefresh)
+                return cached.Keys;
+        }
 
-        using var document = await GetJsonAsync(jwksUri, cancellationToken).ConfigureAwait(false);
-        var keys = document.RootElement.TryGetProperty("keys", out var array) && array.ValueKind == JsonValueKind.Array
-            ? (IReadOnlyList<WebJsonWebKey>)[.. array.EnumerateArray().Select(WebJsonWebKey.FromJson).OfType<WebJsonWebKey>()]
-            : [];
-        _keys[jwksUri] = (keys, now);
-        return keys;
+        Lazy<Task<IReadOnlyList<WebJsonWebKey>>>? fetch = null;
+        fetch = new Lazy<Task<IReadOnlyList<WebJsonWebKey>>>(() => FetchKeysAsync(jwksUri, fetch!));
+        var shared = _fetches.GetOrAdd(jwksUri, fetch);
+        // One caller giving up does not cancel the others' fetch (the HTTP client's timeout bounds it).
+        return await shared.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<WebJsonWebKey>> FetchKeysAsync(string jwksUri, Lazy<Task<IReadOnlyList<WebJsonWebKey>>> self)
+    {
+        _fetchedAt[jwksUri] = _time.GetUtcNow();
+        try
+        {
+            using var document = await GetJsonAsync(jwksUri, CancellationToken.None).ConfigureAwait(false);
+            var keys = document.RootElement.TryGetProperty("keys", out var array) && array.ValueKind == JsonValueKind.Array
+                ? (IReadOnlyList<WebJsonWebKey>)[.. array.EnumerateArray().Select(WebJsonWebKey.FromJson).OfType<WebJsonWebKey>()]
+                : [];
+            _keys[jwksUri] = (keys, _time.GetUtcNow());
+            return keys;
+        }
+        finally
+        {
+            _fetches.TryRemove(new KeyValuePair<string, Lazy<Task<IReadOnlyList<WebJsonWebKey>>>>(jwksUri, self));
+        }
     }
 
     /// <summary>Throws when <paramref name="url"/> is not an absolute <c>https</c> URL.</summary>

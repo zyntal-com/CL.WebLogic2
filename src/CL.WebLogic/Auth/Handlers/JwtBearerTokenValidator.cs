@@ -40,8 +40,7 @@ public sealed class JwtBearerTokenValidator : IWebBearerTokenValidator
             configuration = await _metadata.GetConfigurationAsync(_options.Authority, cancellationToken).ConfigureAwait(false);
             keys = await _metadata.GetKeysAsync(configuration.JwksUri, refresh: false, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or JsonException
-            || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        catch (Exception ex) when (IsFetchFailure(ex, cancellationToken))
         {
             _context.Logger.Warning($"JWT bearer: the keys of '{_options.Authority}' could not be loaded: {ex.Message}");
             return null;
@@ -59,7 +58,16 @@ public sealed class JwtBearerTokenValidator : IWebBearerTokenValidator
         var (claims, error) = WebJwtValidator.Validate(token, keys, parameters);
         if (error == "unknown signing key")
         {
-            keys = await _metadata.GetKeysAsync(configuration.JwksUri, refresh: true, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                keys = await _metadata.GetKeysAsync(configuration.JwksUri, refresh: true, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (IsFetchFailure(ex, cancellationToken))
+            {
+                // The issuer is unreachable: the token is refused (401), not a server error (500).
+                _context.Logger.Warning($"JWT bearer: the keys of '{_options.Authority}' could not be refreshed: {ex.Message}");
+                return null;
+            }
             (claims, error) = WebJwtValidator.Validate(token, keys, parameters);
         }
         if (claims is not { } payload)
@@ -69,6 +77,11 @@ public sealed class JwtBearerTokenValidator : IWebBearerTokenValidator
         }
         return Map(payload);
     }
+
+    // A failed discovery or key fetch (network, HTTP status, bad document, HTTP client timeout), not the caller cancelling.
+    private static bool IsFetchFailure(Exception ex, CancellationToken cancellationToken) =>
+        ex is HttpRequestException or InvalidOperationException or JsonException
+        || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 
     private WebIdentity? Map(JsonElement claims)
     {
