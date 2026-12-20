@@ -44,10 +44,27 @@ public sealed class SignInAuditTests
         var token = AuthTestSite.TokenFrom(await AuthTestSite.WaitForMailAsync(host, WebSecurityNotificationKind.MagicLink, global.Email));
         Assert.Equal("Succeeded", await AuthTestSite.PostAsync(host.Client, "/auth/magic", new { token }));
 
+        var users = host.Services.GetRequiredService<IWebUserStore>();
         Assert.Equal("InvalidCredentials", await AuthTestSite.PostAsync(host.Client, "/auth/reauth", new { password = "wrong password!" }));
+        Assert.Equal(0, (await users.FindByIdAsync(tenants.Id, default))!.FailedAccessCount); // the namesake is not charged
+        Assert.Equal(1, (await users.FindByIdAsync(global.Id, default))!.FailedAccessCount);
+
         Assert.Equal("Succeeded", await AuthTestSite.PostAsync(host.Client, "/auth/reauth", new { password = AuthTestSite.Password }));
-        Assert.Equal(global.Id, (await AuthTestSite.MeAsync(host.Client))!.Value.GetProperty("user").GetString());
-        Assert.Equal(0, (await host.Services.GetRequiredService<IWebUserStore>().FindByIdAsync(tenants.Id, default))!.FailedAccessCount);
+        var me = (await AuthTestSite.MeAsync(host.Client))!.Value;
+        Assert.Equal(global.Id, me.GetProperty("user").GetString());
+        Assert.Equal("pwd", me.GetProperty("methods").GetString()); // re-authenticated, not just "link"
+    }
+
+    [Fact]
+    public async Task Reauthentication_that_proves_another_account_reports_a_failure()
+    {
+        // A validator that finds users by name may prove someone else: that is no success status.
+        await using var host = await AuthTestSite.StartAsync(web: w => w.UseCredentialValidator<OtherUserValidator>());
+        await AuthTestSite.CreateUserAsync(host);
+        Assert.Equal("Succeeded", await AuthTestSite.PostAsync(host.Client, "/auth/external", new { login = "alice" }));
+
+        Assert.Equal("InvalidCredentials", await AuthTestSite.PostAsync(host.Client, "/auth/reauth", new { password = AuthTestSite.Password }));
+        Assert.Equal("ext:steam", (await AuthTestSite.MeAsync(host.Client))!.Value.GetProperty("methods").GetString());
     }
 
     [Fact]
@@ -107,6 +124,12 @@ public sealed class SignInAuditTests
         var response = await host.Client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(authTime, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("authenticatedAt").GetInt64());
+    }
+
+    private sealed class OtherUserValidator : CL.WebLogic.Auth.SignIn.IWebCredentialValidator
+    {
+        public Task<CL.WebLogic.Auth.SignIn.WebSignInResult> ValidateAsync(string login, string password, WebSecurityContext security, CancellationToken cancellationToken) =>
+            Task.FromResult(CL.WebLogic.Auth.SignIn.WebSignInResult.Of(CL.WebLogic.Auth.SignIn.WebSignInStatus.Succeeded, new WebUser { Id = "someone-else", UserName = login }));
     }
 
     private sealed class HeaderTenantResolver : IWebTenantResolver
