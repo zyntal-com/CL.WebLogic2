@@ -80,7 +80,12 @@ public static partial class WebStaticExporter
             if (nonce is not null)
                 html = html.Replace(" nonce=\"" + nonce + "\"", "", StringComparison.Ordinal);
 
-            await WriteAsync(root, PageFile(path), Encoding.UTF8.GetBytes(html), cancellationToken).ConfigureAwait(false);
+            if (!await TryWriteAsync(root, PageFile(path), Encoding.UTF8.GetBytes(html), cancellationToken).ConfigureAwait(false))
+            {
+                manifest.Remove(path);
+                result.Skipped[path] = "not a safe file path";
+                continue;
+            }
             result.Pages.Add(path);
 
             foreach (var url in Urls(html, path).Concat(HeaderUrls(headers)))
@@ -93,7 +98,12 @@ public static partial class WebStaticExporter
         while (assets.TryDequeue(out var url) && result.Assets.Count < MaxAssets)
         {
             var path = url.Split('?', '#')[0];
-            if (!IsSitePath(path) || !Path.HasExtension(path) || result.Assets.Contains(path))
+            if (!IsSitePath(path))
+            {
+                result.Skipped[url] = "not a site path";
+                continue;
+            }
+            if (!Path.HasExtension(path) || result.Assets.Contains(path))
                 continue;
             using var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
             if (RefusalFor(response, page: false) is { } reason)
@@ -102,7 +112,11 @@ public static partial class WebStaticExporter
                 continue;
             }
             var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-            await WriteAsync(root, path.TrimStart('/'), bytes, cancellationToken).ConfigureAwait(false);
+            if (!await TryWriteAsync(root, path.TrimStart('/'), bytes, cancellationToken).ConfigureAwait(false))
+            {
+                result.Skipped[url] = "not a safe file path";
+                continue;
+            }
             result.Assets.Add(path);
             if (path.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
             {
@@ -121,8 +135,8 @@ public static partial class WebStaticExporter
             foreach (var (name, value) in headers)
                 lines.Append("  ").Append(name).Append(": ").Append(value).Append('\n');
         }
-        await WriteAsync(root, "_headers", Encoding.UTF8.GetBytes(lines.ToString()), cancellationToken).ConfigureAwait(false);
-        await WriteAsync(root, "headers.json", JsonSerializer.SerializeToUtf8Bytes(manifest, IndentedJson), cancellationToken).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Combine(root, "_headers"), Encoding.UTF8.GetBytes(lines.ToString()), cancellationToken).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Combine(root, "headers.json"), JsonSerializer.SerializeToUtf8Bytes(manifest, IndentedJson), cancellationToken).ConfigureAwait(false);
         return result;
     }
 
@@ -188,7 +202,10 @@ public static partial class WebStaticExporter
             ? string.Join(", ", values)
             : null;
 
-    private static bool IsSitePath(string path) =>
+    // Checked as sent and as decoded (the form written to disk): %2e%2e, %5c and %3A are refused like their plain forms.
+    private static bool IsSitePath(string path) => IsSafePath(path) && IsSafePath(Uri.UnescapeDataString(path));
+
+    private static bool IsSafePath(string path) =>
         path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal) && !path.Contains('\\', StringComparison.Ordinal)
         && !path.Split('/').Any(s => s is "." or ".." || s.StartsWith('.')) && !path.Any(c => char.IsControl(c) || c is '?' or '#' or ':');
 
@@ -197,13 +214,31 @@ public static partial class WebStaticExporter
         : path.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ? path.TrimStart('/')
         : path.Trim('/') + "/index.html";
 
-    private static async Task WriteAsync(string root, string relative, byte[] bytes, CancellationToken cancellationToken)
+    // False (nothing written) when the decoded path would leave the export folder or is not a valid file name here, so
+    // one odd URL in user content is skipped instead of aborting the export.
+    private static async Task<bool> TryWriteAsync(string root, string relative, byte[] bytes, CancellationToken cancellationToken)
     {
-        var full = Path.GetFullPath(Path.Combine(root, Uri.UnescapeDataString(relative)));
+        string full;
+        try
+        {
+            full = Path.GetFullPath(Path.Combine(root, Uri.UnescapeDataString(relative)));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
         if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            throw new InvalidOperationException($"Refusing to write '{relative}' outside the export folder.");
-        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        await File.WriteAllBytesAsync(full, bytes, cancellationToken).ConfigureAwait(false);
+            return false;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            await File.WriteAllBytesAsync(full, bytes, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     // Same-site src/href values that name a file (pages are only exported when listed).

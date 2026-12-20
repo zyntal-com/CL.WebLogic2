@@ -89,7 +89,7 @@ public static partial class WebMarkdownConverter
 
         var markdown = state.Finish();
         if (title is { Length: > 0 } && !markdown.StartsWith("# ", StringComparison.Ordinal) && !markdown.Contains("\n# ", StringComparison.Ordinal))
-            markdown = "# " + title + "\n\n" + markdown;
+            markdown = "# " + WebMarkdownEscaper.Inline(title) + "\n\n" + markdown;
         return markdown.Length == 0 ? "" : markdown + "\n";
     }
 
@@ -101,6 +101,8 @@ public static partial class WebMarkdownConverter
         private readonly Stack<(string Kind, int Number)> _lists = new();
         private readonly Stack<(int Start, string Href)> _links = new();
         private readonly Stack<int> _quotes = new();
+        private readonly Stack<int> _codes = new();
+        private readonly Stack<int> _pres = new();
         private int _pre;
         private bool _rowHasHeader;
         private int _rowCount;
@@ -122,7 +124,24 @@ public static partial class WebMarkdownConverter
                 return;
             if (_out.Length > 0 && char.IsWhiteSpace(_out[^1]))
                 text = text.TrimStart();
+            if (_codes.Count == 0)
+            {
+                // Page text stays text: no links, images, emphasis, raw HTML or list/heading markers from it.
+                var lineStart = AtLineStart();
+                text = WebMarkdownEscaper.Inline(text);
+                if (lineStart)
+                    text = WebMarkdownEscaper.LineStart(text);
+            }
             _out.Append(text);
+        }
+
+        // True when nothing but indentation and list markers precede the text on the current line.
+        private bool AtLineStart()
+        {
+            var lineStart = _out.Length;
+            while (lineStart > 0 && _out[lineStart - 1] != '\n')
+                lineStart--;
+            return LinePrefix().IsMatch(_out.ToString(lineStart, _out.Length - lineStart));
         }
 
         public void Start(string name, string attributes)
@@ -148,11 +167,11 @@ public static partial class WebMarkdownConverter
                     _out.Append('_');
                     break;
                 case "code" when _pre == 0:
-                    _out.Append('`');
+                    _codes.Push(_out.Length);
                     break;
                 case "pre":
                     Block();
-                    _out.Append("```\n");
+                    _pres.Push(_out.Length);
                     _pre++;
                     break;
                 case "a":
@@ -160,7 +179,7 @@ public static partial class WebMarkdownConverter
                     break;
                 case "img":
                     if (Attribute(attributes, "src") is { } src && Destination(src) is { } image)
-                        _out.Append("![").Append(Label(Attribute(attributes, "alt") ?? "")).Append("](").Append(image).Append(')');
+                        _out.Append("![").Append(WebMarkdownEscaper.Inline(Whitespace().Replace(Attribute(attributes, "alt") ?? "", " "))).Append("](").Append(image).Append(')');
                     break;
                 case "ul" or "ol":
                     if (_lists.Count == 0)
@@ -216,13 +235,25 @@ public static partial class WebMarkdownConverter
                     _out.Append('_');
                     break;
                 case "code" when _pre == 0:
-                    _out.Append('`');
+                    if (_codes.TryPop(out var codeStart))
+                    {
+                        var code = _out.ToString(codeStart, _out.Length - codeStart);
+                        _out.Length = codeStart;
+                        _out.Append(WebMarkdownEscaper.CodeSpan(code));
+                    }
                     break;
                 case "pre":
                     _pre = Math.Max(0, _pre - 1);
-                    if (_out.Length > 0 && _out[^1] != '\n')
-                        _out.Append('\n');
-                    _out.Append("```");
+                    if (_pres.TryPop(out var preStart))
+                    {
+                        // A fence longer than any backtick run inside, so the block's text cannot close it.
+                        var block = _out.ToString(preStart, _out.Length - preStart);
+                        if (block.Length == 0 || block[^1] != '\n')
+                            block += "\n";
+                        var fence = WebMarkdownEscaper.CodeFence(block);
+                        _out.Length = preStart;
+                        _out.Append(fence).Append('\n').Append(block).Append(fence);
+                    }
                     Block();
                     break;
                 case "a":
@@ -232,7 +263,7 @@ public static partial class WebMarkdownConverter
                         _out.Length = link.Start;
                         _out.Append(link.Href.Length == 0 || link.Href.StartsWith('#') || Destination(link.Href) is not { } href || label.Length == 0
                             ? label
-                            : "[" + Label(label) + "](" + href + ")");
+                            : "[" + Whitespace().Replace(label, " ") + "](" + href + ")"); // the text is escaped already
                     }
                     break;
                 case "ul" or "ol":
@@ -320,11 +351,6 @@ public static partial class WebMarkdownConverter
         return escaped.ToString();
     }
 
-    // Link and image text cannot close the brackets or start a new line.
-    private static string Label(string text) =>
-        Whitespace().Replace(text, " ").Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
-
     private static string? Attribute(string attributes, string name)
     {
         foreach (Match m in AttributePattern().Matches(attributes))
@@ -355,6 +381,9 @@ public static partial class WebMarkdownConverter
 
     [GeneratedRegex(@"[ \t\r\n\f]+", RegexOptions.None, 1000)]
     private static partial Regex Whitespace();
+
+    [GeneratedRegex(@"^[ ]*(?:(?:[-+]|\d{1,9}[.)])[ ]+)*$", RegexOptions.None, 1000)]
+    private static partial Regex LinePrefix();
 
     [GeneratedRegex(@"[ \t]+\n", RegexOptions.None, 1000)]
     private static partial Regex TrailingSpace();
