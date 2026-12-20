@@ -20,23 +20,32 @@ public sealed class WebRealtimeIdentityFactory
         _config = config ?? throw new ArgumentNullException(nameof(config));
     }
 
-    /// <summary>The caller's realtime identity.</summary>
+    /// <summary>
+    /// The caller's realtime identity. Its tenant is the identity's own; an identity of another tenant than the host's
+    /// (or without one on a tenant host) fails the same-tenant rule and connects as an anonymous visitor of the host's
+    /// tenant, like every anonymous visitor (so <c>PublishToTenantAsync(tenant, …, Public)</c> reaches them).
+    /// </summary>
     public async ValueTask<WebRealtimeIdentity> CreateAsync(WebSecurityContext? security, CancellationToken cancellationToken)
     {
-        if (security is null || !security.Identity.IsAuthenticated)
+        if (security is null)
             return WebRealtimeIdentity.Anonymous;
-        var permissions = (await _permissions.GetAsync(security, cancellationToken).ConfigureAwait(false)).ToList();
         var identity = security.Identity;
+        if (!identity.IsAuthenticated
+            || (security.TenantId is not null && !string.Equals(identity.TenantId, security.TenantId, StringComparison.Ordinal)))
+            return security.TenantId is null ? WebRealtimeIdentity.Anonymous : new WebRealtimeIdentity { TenantId = security.TenantId };
+        var permissions = (await _permissions.GetAsync(security, cancellationToken).ConfigureAwait(false)).ToList();
         return new WebRealtimeIdentity
         {
             UserId = identity.UserId,
             SessionId = SessionIdHash(security),
             ApiKeyId = identity.Scheme == WebAuthenticationSchemes.ApiKey && identity.Claims.TryGetValue(WebIdentityClaims.KeyId, out var keyId) ? keyId : null,
             GrantId = identity.Claims.TryGetValue(WebIdentityClaims.GrantId, out var grantId) ? grantId : null,
-            TenantId = identity.TenantId ?? security.TenantId,
+            TenantId = identity.TenantId,
             Groups = identity.Groups,
             Permissions = permissions,
-            IsInternal = WebPermissionMatcher.Grants(permissions, _config.Current.Realtime.InternalPermission)
+            IsInternal = WebPermissionMatcher.Grants(permissions, _config.Current.Realtime.InternalPermission),
+            ExpiresAt = identity.ExpiresAt,
+            Source = identity
         };
     }
 

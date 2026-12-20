@@ -52,6 +52,12 @@ public sealed class WebIdentity
     /// </summary>
     public DateTimeOffset? AuthenticatedAt { get; init; }
 
+    /// <summary>
+    /// When the credential stops being valid (a bearer token's <c>exp</c>, an API key's expiry), or null when it is not
+    /// bounded or bounded elsewhere (sessions). Long-lived uses of the identity, such as realtime connections, end then.
+    /// </summary>
+    public DateTimeOffset? ExpiresAt { get; init; }
+
     /// <summary>Additional claims.</summary>
     public IReadOnlyDictionary<string, string> Claims { get; init; } = new Dictionary<string, string>();
 

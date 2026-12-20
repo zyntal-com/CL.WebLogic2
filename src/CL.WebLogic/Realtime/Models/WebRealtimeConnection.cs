@@ -8,6 +8,8 @@ public sealed class WebRealtimeConnection : IDisposable
 {
     private readonly Channel<WebRealtimeEnvelope> _queue;
     private readonly CancellationTokenSource _closed = new();
+    private readonly Lock _replayLock = new();
+    private HashSet<string>? _replayed;
     private long _dropped;
 
     internal WebRealtimeConnection(string id, WebRealtimeIdentity identity, IReadOnlySet<string> channels, WebRealtimeTransport transport, string? clientIp, int queueSize, DateTimeOffset openedAt)
@@ -69,9 +71,40 @@ public sealed class WebRealtimeConnection : IDisposable
             WebRealtimeAudienceKind.Permission => Identity.IsAuthenticated && WebPermissionMatcher.Grants(Identity.Permissions, audience.Value!),
             WebRealtimeAudienceKind.User => Identity.UserId is not null && string.Equals(Identity.UserId, audience.Value, StringComparison.Ordinal),
             WebRealtimeAudienceKind.Tenant => Identity.IsAuthenticated && string.Equals(Identity.TenantId, audience.Value, StringComparison.Ordinal),
-            WebRealtimeAudienceKind.Internal => Identity.IsInternal,
+            // Framework notices without a tenant (config changes, host-level requests) are for operators without a tenant:
+            // a tenant's owner holding "*" is internal to that tenant only.
+            WebRealtimeAudienceKind.Internal => Identity.IsInternal && (envelope.TenantId is not null || Identity.TenantId is null),
             _ => false
         };
+    }
+
+    /// <summary>Remembers the messages a resume replayed: the ones also queued live (published while it connected) are skipped.</summary>
+    internal void MarkReplayed(IEnumerable<WebRealtimeEnvelope> envelopes)
+    {
+        lock (_replayLock)
+        {
+            foreach (var envelope in envelopes)
+            {
+                if (envelope.Id.Length > 0)
+                    (_replayed ??= new HashSet<string>(StringComparer.Ordinal)).Add(envelope.Id);
+            }
+        }
+    }
+
+    /// <summary>The next queued message, skipping those the replay already sent.</summary>
+    internal bool TryRead(out WebRealtimeEnvelope envelope)
+    {
+        while (_queue.Reader.TryRead(out envelope!))
+        {
+            lock (_replayLock)
+            {
+                if (_replayed is null || !_replayed.Remove(envelope.Id))
+                    return true;
+                if (_replayed.Count == 0)
+                    _replayed = null;
+            }
+        }
+        return false;
     }
 
     internal bool TryEnqueue(WebRealtimeEnvelope envelope) => !_closed.IsCancellationRequested && _queue.Writer.TryWrite(envelope);

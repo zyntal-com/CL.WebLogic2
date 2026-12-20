@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Realtime.Models;
 using CodeLogic.Core.Events;
@@ -20,8 +21,21 @@ public sealed class WebRealtimeBridge
         _context = context ?? throw new ArgumentNullException(nameof(context));
     }
 
-    /// <summary>Publishes every <typeparamref name="TEvent"/> as <paramref name="type"/>; dispose the result to stop.</summary>
-    public IDisposable Register<TEvent>(string type, Func<TEvent, WebRealtimeAudience> audience, Func<TEvent, object?> data, Func<TEvent, string?>? channel = null)
+    /// <summary>Publishes every <typeparamref name="TEvent"/> as <paramref name="type"/> to every tenant; dispose the result to stop.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public IDisposable Register<TEvent>(string type, Func<TEvent, WebRealtimeAudience> audience, Func<TEvent, object?> data, Func<TEvent, string?>? channel)
+        where TEvent : IEvent =>
+        Register(type, audience, data, channel, null);
+
+    /// <summary>
+    /// Publishes every <typeparamref name="TEvent"/> as <paramref name="type"/>; dispose the result to stop. With
+    /// <paramref name="tenant"/>, an event for which it returns a tenant id only reaches that tenant's connections
+    /// (<see cref="WebRealtimeHub.PublishToTenantAsync"/>): <c>Group("admins")</c> then means that tenant's admins. Without
+    /// it, or when it returns null, the message goes to every tenant, so multi-tenant apps should always give one for
+    /// tenant data.
+    /// </summary>
+    public IDisposable Register<TEvent>(string type, Func<TEvent, WebRealtimeAudience> audience, Func<TEvent, object?> data, Func<TEvent, string?>? channel = null,
+        Func<TEvent, string?>? tenant = null)
         where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(audience);
@@ -33,7 +47,10 @@ public sealed class WebRealtimeBridge
         {
             try
             {
-                await _hub.PublishAsync(type, data(e), audience(e), channel?.Invoke(e)).ConfigureAwait(false);
+                var tenantId = tenant?.Invoke(e);
+                await (string.IsNullOrEmpty(tenantId)
+                    ? _hub.PublishAsync(type, data(e), audience(e), channel?.Invoke(e))
+                    : _hub.PublishToTenantAsync(tenantId, type, data(e), audience(e), channel?.Invoke(e))).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

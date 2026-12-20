@@ -80,7 +80,7 @@ public sealed class RealtimeContributor : IWebContributor
         var (connection, refused) = await OpenAsync(request, WebRealtimeTransport.ServerSentEvents, cancellationToken).ConfigureAwait(false);
         return connection is null
             ? refused!
-            : new RealtimeSseResult(_hub, connection, LastEventId(request), TimeSpan.FromSeconds(config.HeartbeatSeconds), TimeSpan.FromMinutes(config.MaxConnectionMinutes), _time);
+            : new RealtimeSseResult(_hub, connection, LastEventId(request), TimeSpan.FromSeconds(config.HeartbeatSeconds), Lifetime(connection, config.MaxConnectionMinutes), _time);
     }
 
     private async ValueTask<WebResult> WebSocketAsync(WebRequestContext request, CancellationToken cancellationToken)
@@ -96,7 +96,7 @@ public sealed class RealtimeContributor : IWebContributor
         var (connection, refused) = await OpenAsync(request, WebRealtimeTransport.WebSocket, cancellationToken).ConfigureAwait(false);
         return connection is null
             ? refused!
-            : new RealtimeWebSocketResult(_hub, connection, LastEventId(request), TimeSpan.FromMinutes(config.MaxConnectionMinutes), _time, _context, config.IncomingMessagesPerMinute);
+            : new RealtimeWebSocketResult(_hub, connection, LastEventId(request), Lifetime(connection, config.MaxConnectionMinutes), _time, _context, config.IncomingMessagesPerMinute);
     }
 
     private async ValueTask<WebResult> TicketAsync(WebRequestContext request, CancellationToken cancellationToken)
@@ -126,6 +126,8 @@ public sealed class RealtimeContributor : IWebContributor
         }
         if (!identity.IsAuthenticated && !config.AllowAnonymous)
             return (null, Reject("anonymous", transport, StatusCodes.Status401Unauthorized, "Sign in to connect"));
+        if (identity.ExpiresAt <= _time.GetUtcNow())
+            return (null, Reject("expired", transport, StatusCodes.Status401Unauthorized, "The credential has expired"));
 
         var requested = request.GetQueryValues("channel");
         if (requested.Count > MaxChannels || requested.Any(c => !WebRealtimeHub.IsValidName(c)))
@@ -156,6 +158,15 @@ public sealed class RealtimeContributor : IWebContributor
         // This site's origins (request, PublicBaseUrl, SiteOrigins) plus Realtime.AllowedOrigins.
         return request.GetRequiredService<IWebSiteOrigins>().IsSiteOrigin(request.HttpContext, origin)
             || _config.Current.Realtime.AllowedOrigins.Any(o => WebSecuritySettings.NormalizeOrigin(o) == normalized);
+    }
+
+    // Realtime.MaxConnectionMinutes, or until the credential expires (a bearer token's exp) when that is sooner.
+    private TimeSpan Lifetime(WebRealtimeConnection connection, int maxMinutes)
+    {
+        var lifetime = TimeSpan.FromMinutes(maxMinutes);
+        if (connection.Identity.ExpiresAt is { } expires && expires - _time.GetUtcNow() is var left && left < lifetime)
+            lifetime = left > TimeSpan.Zero ? left : TimeSpan.FromMilliseconds(1);
+        return lifetime;
     }
 
     private static string? LastEventId(WebRequestContext request)

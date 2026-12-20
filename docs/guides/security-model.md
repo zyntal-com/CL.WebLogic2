@@ -81,8 +81,11 @@ These are documented trade-offs, not open bugs:
 - **Bearer-token realtime connections.** Session and API-key connections close when the session ends or
   the key is revoked, every connection of a user closes when their security stamp changes (password, e-mail,
   passkey, two-factor), and connections opened with a token of the identity provider add-on close when its grant is
-  revoked (`WebGrantRevokedEvent`). Identities from another custom bearer validator are not re-checked until
-  `realtime.maxConnectionMinutes`, unless it sets the `grant_id` claim and publishes that event.
+  revoked (`WebGrantRevokedEvent`). Every connection ends when its token expires (`WebIdentity.ExpiresAt`, from
+  `exp`), and its groups and permissions are resolved again every `realtime.sessionCheckSeconds`. A token revoked
+  before it expires by another custom bearer validator is not noticed until then, unless the validator sets the
+  `grant_id` claim and publishes that event. A lockout on another node closes connections within that check only when
+  the lockout also ends the user's sessions.
 - **Egress proxies.** The guarded outbound clients (`weblogic-outbound`, `weblogic-bots`) never use a proxy, not
   even the system one or `HTTPS_PROXY`: through a proxy the public-address check would only see the proxy. A host
   that can only reach the internet through a proxy has to replace the handler itself

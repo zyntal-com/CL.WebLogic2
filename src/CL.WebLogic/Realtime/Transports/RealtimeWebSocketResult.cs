@@ -71,8 +71,11 @@ internal sealed class RealtimeWebSocketResult : WebResult
     {
         foreach (var envelope in _hub.Replay(_connection, _lastEventId))
             await SendAsync(socket, send, Encoding.UTF8.GetBytes(envelope.Json), cancellationToken).ConfigureAwait(false);
-        await foreach (var envelope in _connection.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-            await SendAsync(socket, send, Encoding.UTF8.GetBytes(envelope.Json), cancellationToken).ConfigureAwait(false);
+        while (await _connection.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (_connection.TryRead(out var envelope))
+                await SendAsync(socket, send, Encoding.UTF8.GetBytes(envelope.Json), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task ReceiveLoopAsync(WebSocket socket, SemaphoreSlim send, IWebRealtimeReceiver? receiver, CancellationTokenSource linked)
