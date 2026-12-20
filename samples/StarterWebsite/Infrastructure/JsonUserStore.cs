@@ -84,7 +84,7 @@ public sealed class JsonUserStore : IWebUserStore, IWebUserLockoutStore, IWebUse
 
     /// <inheritdoc/>
     public Task AddExternalLoginAsync(string userId, string provider, string providerKey, CancellationToken cancellationToken) =>
-        _externalLogins.SetAsync(provider + "|" + providerKey, userId, cancellationToken);
+        _externalLogins.UpdateAsync(all => (all.TryAdd(provider + "|" + providerKey, userId), true), cancellationToken); // never moves a link
 
     /// <inheritdoc/>
     public async Task<bool> RemoveExternalLoginAsync(string userId, string provider, CancellationToken cancellationToken) =>

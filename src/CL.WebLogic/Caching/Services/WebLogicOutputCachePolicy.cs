@@ -68,6 +68,8 @@ public sealed class WebLogicOutputCachePolicy : IOutputCachePolicy
     {
         ArgumentNullException.ThrowIfNull(context);
         context.HttpContext.Items[ServedFromCacheKey] = true;
+        // Before the stored headers and body are written: the body goes through the nonce rewriter.
+        WebCachedNonceMiddleware.Install(context.HttpContext);
         return ValueTask.CompletedTask;
     }
 

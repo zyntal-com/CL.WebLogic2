@@ -49,7 +49,7 @@ function create() {
     const flash = takeFlash(config);
     if (flash) ui.toast(flash.message, flash.variant);
   };
-  const navigate = (url) => navigation.navigate(url);
+  const navigate = (url, options) => navigation.navigate(url, options);
   const commands = createCommands({ ui, navigate, swap, enhance, unmount: modules.unmount });
   const forms = createForms({ http, ui, commands, bus, navigate, config });
   const widgets = createWidgets({ http, commands, ui, bus, swap, enhance, unmount: modules.unmount });

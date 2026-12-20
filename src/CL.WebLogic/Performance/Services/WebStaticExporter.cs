@@ -67,17 +67,18 @@ public static partial class WebStaticExporter
             var html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             var csp = Header(response, "Content-Security-Policy");
             var nonce = csp is null ? null : NonceSource().Match(csp) is { Success: true } m ? m.Groups[1].Value : null;
-            if (nonce is not null)
-                html = html.Replace(" nonce=\"" + nonce + "\"", "", StringComparison.Ordinal);
 
+            // Hashed before the nonces go: only the blocks the server authorised are allowed in the static copy.
             var headers = new SortedDictionary<string, string>(StringComparer.Ordinal);
             foreach (var name in CopiedHeaders)
             {
                 if (Header(response, name) is not { } value)
                     continue;
-                headers[name] = name.StartsWith("Content-Security-Policy", StringComparison.Ordinal) ? HashPolicy(value, html) : value;
+                headers[name] = name.StartsWith("Content-Security-Policy", StringComparison.Ordinal) ? HashPolicy(value, html, nonce) : value;
             }
             manifest[path] = headers;
+            if (nonce is not null)
+                html = html.Replace(" nonce=\"" + nonce + "\"", "", StringComparison.Ordinal);
 
             await WriteAsync(root, PageFile(path), Encoding.UTF8.GetBytes(html), cancellationToken).ConfigureAwait(false);
             result.Pages.Add(path);
@@ -130,12 +131,19 @@ public static partial class WebStaticExporter
     /// inline scripts (in <c>script-src</c>) and styles (in <c>style-src</c>), and <c>'strict-dynamic'</c> is dropped so
     /// same-site script files are allowed by <c>'self'</c>.
     /// </summary>
-    public static string HashPolicy(string policy, string html)
+    public static string HashPolicy(string policy, string html) => HashPolicy(policy, html, nonce: null);
+
+    /// <summary>
+    /// Like <see cref="HashPolicy(string, string)"/>, but when <paramref name="nonce"/> is given only the inline blocks
+    /// that carry it are hashed: a <c>&lt;script&gt;</c> the server did not authorise (inside a comment, a textarea, or
+    /// injected) stays blocked in the static copy as it was on the live page.
+    /// </summary>
+    public static string HashPolicy(string policy, string html, string? nonce)
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(html);
-        var scripts = InlineHashes(InlineScript(), html, skipWithSource: true);
-        var styles = InlineHashes(InlineStyle(), html, skipWithSource: false);
+        var scripts = InlineHashes(InlineScript(), html, skipWithSource: true, nonce);
+        var styles = InlineHashes(InlineStyle(), html, skipWithSource: false, nonce);
         var directives = policy.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(directive =>
         {
             var parts = directive.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
@@ -154,9 +162,10 @@ public static partial class WebStaticExporter
         return string.Join("; ", directives);
     }
 
-    private static List<string> InlineHashes(Regex element, string html, bool skipWithSource) =>
+    private static List<string> InlineHashes(Regex element, string html, bool skipWithSource, string? nonce) =>
         [.. element.Matches(html)
             .Where(m => !skipWithSource || !SourceAttribute().IsMatch(m.Groups["attrs"].Value))
+            .Where(m => nonce is null || m.Groups["attrs"].Value.Contains(" nonce=\"" + nonce + "\"", StringComparison.Ordinal))
             .Select(m => "'sha256-" + Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(m.Groups["body"].Value))) + "'")
             .Distinct(StringComparer.Ordinal)];
 

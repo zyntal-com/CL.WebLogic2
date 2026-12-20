@@ -45,6 +45,20 @@ public sealed class SupportStoreTests(DataFixture fixture)
     }
 
     [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
+    public async Task Long_logins_sharing_a_prefix_have_their_own_counters(string provider) // security audit LOW-10
+    {
+        var config = new WebLogicConfig();
+        config.Auth.Lockout.FreeAttempts = 1;
+        var throttle = new DataWebLoginThrottle(fixture.Db(provider), new WebLogicConfigHolder(config), new ManualTimeProvider(DateTimeOffset.UtcNow));
+        var prefix = new string('a', 400) + Id();
+
+        await throttle.RecordFailureAsync(prefix + "-attacked", null, default);
+        await throttle.RecordFailureAsync(prefix + "-attacked", null, default);
+        Assert.NotNull(await throttle.CheckAsync(prefix + "-attacked", null, default));
+        Assert.Null(await throttle.CheckAsync(prefix + "-other", null, default));
+    }
+
+    [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]
     public async Task Concurrent_throttle_failures_are_all_counted_and_an_expired_counter_restarts(string provider)
     {
         var clock = new ManualTimeProvider(DateTimeOffset.UtcNow);
@@ -69,12 +83,14 @@ public sealed class SupportStoreTests(DataFixture fixture)
         var category = "test." + Id();
         await sink.WriteAsync([
             new WebAuditEntry { Timestamp = DateTimeOffset.UtcNow.AddDays(-100), Category = category, Outcome = "old", Path = new string('x', 2000) },
-            new WebAuditEntry { Timestamp = DateTimeOffset.UtcNow, Category = category, Outcome = "new", Data = new Dictionary<string, string> { ["k"] = "v" } }
+            new WebAuditEntry { Timestamp = DateTimeOffset.UtcNow, Category = category, Outcome = "new", Data = new Dictionary<string, string> { ["k"] = "v" } },
+            // Security audit LOW-10: an oversized user, tenant or IP hash failed the whole batch.
+            new WebAuditEntry { Timestamp = DateTimeOffset.UtcNow, Category = category, Outcome = "long", UserId = new string('u', 500), TenantId = new string('t', 500), IpHash = new string('i', 500) }
         ], default);
 
         Assert.True(await sink.DeleteOlderThanAsync(DateTimeOffset.UtcNow.AddDays(-90), default) >= 1);
         var left = WebDataDatabase.Value(await fixture.Db(provider).Query<AuditRow>().Where(a => a.Category == category).CountAsync(default));
-        Assert.Equal(1, left);
+        Assert.Equal(2, left);
     }
 
     [Theory, MemberData(nameof(DataFixture.Providers), MemberType = typeof(DataFixture))]

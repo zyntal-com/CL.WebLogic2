@@ -43,7 +43,11 @@ public static class WebLogicApplicationBuilderExtensions
         app.UseMiddleware<WebETagMiddleware>();
         // After endpoint security, so a cache hit can never skip authorization.
         if (config.Cache.OutputCache)
+        {
+            // A cached page gets a fresh CSP nonce per response instead of the one it was rendered with.
+            app.UseMiddleware<Caching.Services.WebCachedNonceMiddleware>();
             app.UseOutputCache();
+        }
         return app;
     }
 }

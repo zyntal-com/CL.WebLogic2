@@ -217,6 +217,28 @@ public sealed class RealtimePrimitivesTests
         Assert.Null(await tickets.RedeemAsync(late, CancellationToken.None));
     }
 
+    private sealed class Grants(params string[] revoked) : IWebRealtimeGrantCheck
+    {
+        public Task<bool> IsActiveAsync(string grantId, CancellationToken cancellationToken) => Task.FromResult(!revoked.Contains(grantId));
+    }
+
+    [Fact]
+    public async Task A_ticket_opens_nothing_once_its_key_or_grant_is_revoked() // security audit MED-03
+    {
+        var clock = new ManualTimeProvider(DateTimeOffset.UtcNow);
+        var keys = new CL.WebLogic.Auth.ApiKeys.InMemoryWebApiKeyStore();
+        await keys.CreateAsync(new CL.WebLogic.Auth.ApiKeys.WebApiKey { Id = "live", Prefix = "p1", SecretHash = "h", Name = "a", CreatedAt = clock.GetUtcNow() }, default);
+        await keys.CreateAsync(new CL.WebLogic.Auth.ApiKeys.WebApiKey { Id = "gone", Prefix = "p2", SecretHash = "h", Name = "b", CreatedAt = clock.GetUtcNow(), RevokedAt = clock.GetUtcNow() }, default);
+        var tickets = new WebRealtimeTickets(new EphemeralDataProtectionProvider(), new WebLogicConfigHolder(new WebLogicConfig()),
+            new InMemoryOneTimeUseStore(clock), clock, keys, [new Grants("g-revoked")]);
+
+        Assert.NotNull(await tickets.RedeemAsync(tickets.Issue(Ada with { ApiKeyId = "live" }).Ticket, default));
+        Assert.Null(await tickets.RedeemAsync(tickets.Issue(Ada with { ApiKeyId = "gone" }).Ticket, default));
+        Assert.Null(await tickets.RedeemAsync(tickets.Issue(Ada with { ApiKeyId = "missing" }).Ticket, default));
+        Assert.NotNull(await tickets.RedeemAsync(tickets.Issue(Ada with { GrantId = "g-live" }).Ticket, default));
+        Assert.Null(await tickets.RedeemAsync(tickets.Issue(Ada with { GrantId = "g-revoked" }).Ticket, default));
+    }
+
     [Theory]
     [InlineData("posts.updated", true)]
     [InlineData("a:b-c_d", true)]

@@ -64,6 +64,8 @@ live again and turns the others into redirects to it. A new entry may take an ol
 revision and expiry (`PreviewLifetime`, 24 h; at most `MaxPreviewLifetime`, 7 days). Anyone with the link can read that
 revision, so it is answered with `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
 `Referrer-Policy: no-referrer`. A link does not work for another tenant, after it expires or once the entry is deleted.
+`POST /api/cms/v1/entries/{id}/preview/revoke` (`{ "version": 4 }`) stops every link of the entry made so far, and
+unpublishing an entry does too. A custom `IWebCmsStore` must keep `WebCmsEntry.PreviewsRevokedAt` for that.
 
 ## What publishing sets off
 
@@ -97,6 +99,7 @@ Under `ApiPath` (`/api/cms/v1`; `null` turns the API off).
 | `PUT /entries/{id}` | `cms.edit` | `{ title, summary?, body, fields?, version }`: a new revision |
 | `GET /entries/{id}/revisions` | `cms.edit` | Revisions, newest first |
 | `POST /entries/{id}/preview` | `cms.edit` | A preview link |
+| `POST /entries/{id}/preview/revoke` | `cms.edit` | Stop the entry's preview links |
 | `POST /entries/{id}/publish` | `cms.publish` | `{ version, revision? }` |
 | `POST /entries/{id}/unpublish` | `cms.publish` | `{ version }` |
 | `POST /entries/{id}/slug` | `cms.publish` | `{ slug, version }` |

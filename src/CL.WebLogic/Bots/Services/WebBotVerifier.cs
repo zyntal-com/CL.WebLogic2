@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using CL.WebLogic.Bots.Models;
 using CL.WebLogic.Configuration.Services;
+using CL.WebLogic.Security.Services;
 using Microsoft.Extensions.Logging;
 
 namespace CL.WebLogic.Bots.Services;
@@ -26,7 +27,8 @@ public sealed partial class WebBotVerifier : Security.Services.IWebNodeLocalStor
     private readonly TimeProvider _time;
     private readonly ILogger<WebBotVerifier>? _logger;
     private readonly ConcurrentDictionary<string, RangeState> _rangeStates = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (WebBotVerification Result, DateTimeOffset Until)> _results = new(StringComparer.Ordinal);
+    // Bounded, expired entries first: a flood of new addresses no longer empties the whole cache at once.
+    private readonly BoundedTtlCache<WebBotVerification> _results;
     private readonly ConcurrentDictionary<string, Lazy<Task<WebBotVerification>>> _inflight = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();
     private SemaphoreSlim? _lookups;
@@ -40,6 +42,7 @@ public sealed partial class WebBotVerifier : Security.Services.IWebNodeLocalStor
         _ranges = ranges ?? throw new ArgumentNullException(nameof(ranges));
         _time = time ?? TimeProvider.System;
         _logger = logger;
+        _results = new BoundedTtlCache<WebBotVerification>(MaxCachedResults, _time);
         var path = config.Current.Bots.CatalogPath;
         Catalog = string.IsNullOrWhiteSpace(path) ? WebBotCatalog.BuiltIn() : WebBotCatalog.Parse(File.ReadAllText(path));
     }
@@ -69,8 +72,8 @@ public sealed partial class WebBotVerifier : Security.Services.IWebNodeLocalStor
             return WebBotVerification.Unknown;
 
         var key = bot.Name + "|" + address;
-        if (_results.TryGetValue(key, out var cached) && cached.Until > now)
-            return cached.Result;
+        if (_results.TryGet(key, out var cached))
+            return cached;
 
         var lazy = _inflight.GetOrAdd(key, _ => new Lazy<Task<WebBotVerification>>(() => LookUpAsync(bot, address, key)));
         try
@@ -161,9 +164,7 @@ public sealed partial class WebBotVerifier : Security.Services.IWebNodeLocalStor
             lookups.Release();
         }
 
-        if (_results.Count >= MaxCachedResults)
-            _results.Clear();
-        _results[key] = (result, _time.GetUtcNow() + (result == WebBotVerification.Unknown ? UnknownFor : DecidedFor));
+        _results.Set(key, result, result == WebBotVerification.Unknown ? UnknownFor : DecidedFor);
         return result;
     }
 

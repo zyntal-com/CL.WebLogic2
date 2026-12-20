@@ -27,6 +27,12 @@ CSRF token. A page that renders `{form:...}` includes a token and is therefore n
 scripts on cached pages can still post through the client (`WebLogic.http.post`, `data-wl-action`),
 which fetches a token from `/_weblogic/csrf` when it needs one.
 
+Every response from the output cache gets a CSP nonce of its own: the nonce the page was rendered with is
+rewritten in the HTML on the way out (same length, so `Content-Length` holds), and the Content-Security-Policy
+names the new one. Visitors never share a nonce. A copy kept by a CDN or proxy is the exception: it
+replays the nonce it stored, so keep `Cache-Control: public` lifetimes short for pages that rely on nonces.
+Because the body changes on every hit, an ETag on such a page also changes every time.
+
 Evict with `IWebCacheInvalidator.EvictTagsAsync(["pages"], ct)`, for example after publishing a post.
 For several nodes, register a shared `IOutputCacheStore` (ASP.NET) on your cache server.
 

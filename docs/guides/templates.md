@@ -112,7 +112,9 @@ web.UseSanitizerOptions(new WebHtmlSanitizerOptions
 
 The `style` attribute is rebuilt from allowed declarations (no `url()`, comments, escapes or
 non-colour functions); a kept iframe gets a fixed `sandbox`, `allow` and referrer policy. Allowed frame
-hosts also need `security.headers.frameSources`.
+hosts also need `security.headers.frameSources`. The default sandbox has both `allow-scripts` and
+`allow-same-origin` (video players need them), so list only other sites: a page from this site (or one
+serving user uploads) framed that way could lift its own sandbox.
 
 ## Template inheritance
 

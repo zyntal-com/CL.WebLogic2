@@ -20,6 +20,19 @@ public sealed class WebMarkdownRendererTests
     [InlineData("&copy; &amp; &bogus;", "<p>© &amp; &amp;bogus;</p>")]
     public void Basics(string input, string expected) => Assert.Equal(expected, Md(input));
 
+    [Fact]
+    public void Email_autolinks_and_backslash_urls_follow_the_url_policy() // security audit LOW-12
+    {
+        var httpsOnly = new WebMarkdownOptions { UrlPolicy = new UrlSchemePolicy(["https"]) };
+        Assert.DoesNotContain("mailto:", Md("<ada@example.test>", httpsOnly), StringComparison.Ordinal);
+        Assert.Contains("href=\"mailto:ada@example.test\"", Md("<ada@example.test>"), StringComparison.Ordinal);
+
+        var noHttps = new UrlSchemePolicy(["http"]);
+        foreach (var url in new[] { "//evil.test", "\\\\evil.test", "/\\evil.test", "\\/evil.test" })
+            Assert.False(noHttps.IsAllowed(url), url);
+        Assert.True(noHttps.IsAllowed("/local/path"));
+    }
+
     [Theory]
     [InlineData("[", 1)]
     [InlineData("*x ", 3)]

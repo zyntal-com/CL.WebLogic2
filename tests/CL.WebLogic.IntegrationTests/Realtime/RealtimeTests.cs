@@ -138,6 +138,28 @@ public sealed class RealtimeTests
     }
 
     [Fact]
+    public async Task An_api_key_revoked_on_another_node_closes_its_connections_here() // security audit MED-03
+    {
+        await using var host = await CL.WebLogic.IntegrationTests.Auth.AuthTestSite.StartAsync();
+        var keys = host.Services.GetRequiredService<CL.WebLogic.Auth.ApiKeys.WebApiKeyService>();
+        var created = await keys.CreateAsync(new CL.WebLogic.Auth.ApiKeys.WebApiKeyRequest { Name = "feed" }, default);
+        var client = host.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", created.PlainTextKey);
+        await using var stream = await SseStream.OpenAsync(client, Sse);
+        await using var bystander = await SseStream.OpenAsync(host.CreateClient(), Sse);
+        var monitor = host.Services.GetServices<IHostedService>().OfType<RealtimeSessionMonitor>().Single();
+        Assert.Equal(0, await monitor.CheckAsync(default));
+
+        // Straight in the shared store, as another node does: no event reaches this node.
+        var store = host.Services.GetRequiredService<CL.WebLogic.Auth.ApiKeys.IWebApiKeyStore>();
+        await store.UpdateAsync(created.Key with { RevokedAt = DateTimeOffset.UtcNow }, default);
+
+        Assert.Equal(1, await monitor.CheckAsync(default));
+        Assert.Null(await stream.NextAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(1, Hub(host).ConnectionCount);
+    }
+
+    [Fact]
     public async Task A_connection_closes_when_its_session_is_revoked_on_any_node()
     {
         await using var host = await SecurityTestSite.StartAsync();

@@ -27,12 +27,16 @@ public sealed class WebWizardState
         _time = time ?? TimeProvider.System;
     }
 
-    /// <summary>Protects the state.</summary>
-    public string Protect(string formId, int step, IReadOnlyDictionary<string, StringValues> values)
+    /// <summary>
+    /// Protects the state. <paramref name="owner"/> names who filled it in (the form service passes the tenant and the
+    /// user): <see cref="Read"/> refuses the state for anyone else.
+    /// </summary>
+    public string Protect(string formId, int step, IReadOnlyDictionary<string, StringValues> values, string? owner = null)
     {
         var payload = new Payload
         {
             FormId = formId,
+            Owner = owner ?? "",
             Step = step,
             ExpiresAt = _time.GetUtcNow().AddHours(8).ToUnixTimeSeconds(),
             Values = values.ToDictionary(v => v.Key, v => v.Value.Select(s => s ?? "").ToArray())
@@ -40,15 +44,15 @@ public sealed class WebWizardState
         return _protector.Protect(JsonSerializer.Serialize(payload));
     }
 
-    /// <summary>Reads the state; null when missing, tampered, expired or for another form.</summary>
-    public (int Step, Dictionary<string, StringValues> Values)? Read(string formId, string? token)
+    /// <summary>Reads the state; null when missing, tampered, expired, for another form or of another <paramref name="owner"/>.</summary>
+    public (int Step, Dictionary<string, StringValues> Values)? Read(string formId, string? token, string? owner = null)
     {
         if (string.IsNullOrEmpty(token))
             return null;
         try
         {
             var payload = JsonSerializer.Deserialize<Payload>(_protector.Unprotect(token));
-            if (payload is null || payload.FormId != formId || payload.ExpiresAt < _time.GetUtcNow().ToUnixTimeSeconds())
+            if (payload is null || payload.FormId != formId || payload.Owner != (owner ?? "") || payload.ExpiresAt < _time.GetUtcNow().ToUnixTimeSeconds())
                 return null;
             return (payload.Step, (payload.Values ?? []).ToDictionary(v => v.Key, v => new StringValues(v.Value), StringComparer.OrdinalIgnoreCase));
         }
@@ -61,6 +65,8 @@ public sealed class WebWizardState
     private sealed class Payload
     {
         public string FormId { get; set; } = "";
+
+        public string Owner { get; set; } = "";
 
         public int Step { get; set; }
 

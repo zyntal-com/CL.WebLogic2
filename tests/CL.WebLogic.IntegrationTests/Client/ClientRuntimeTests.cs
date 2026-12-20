@@ -125,13 +125,18 @@ public sealed partial class ClientRuntimeTests
     [Fact]
     public async Task TestPage_OnlyInDevelopment()
     {
-        await using (var production = await StartAsync("Production"))
-            Assert.Equal(HttpStatusCode.NotFound, (await production.Client.GetAsync("/_weblogic/tests")).StatusCode);
-
         await using var development = await StartAsync();
         var html = await development.Client.GetStringAsync("/_weblogic/tests");
         Assert.Contains("weblogic.tests.esm.", html);
         Assert.Contains("id=\"wl-test-results\"", html);
+        var bundle = Regex.Match(html, "src=\"(?<src>/_weblogic/client/weblogic\\.tests\\.esm\\.[0-9a-f]{12}\\.js)\"").Groups["src"].Value;
+        Assert.Equal(HttpStatusCode.OK, (await development.Client.GetAsync(bundle)).StatusCode);
+
+        // Security audit LOW-14: the browser test bundle is not served where its page is not.
+        await using var production = await StartAsync("Production");
+        Assert.Equal(HttpStatusCode.NotFound, (await production.Client.GetAsync("/_weblogic/tests")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await production.Client.GetAsync(bundle)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await production.Client.GetAsync(ClientAssetCatalog.PathPrefix + "weblogic.tests.esm.js")).StatusCode);
     }
 
     [Fact]

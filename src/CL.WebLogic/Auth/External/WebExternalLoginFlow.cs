@@ -10,7 +10,8 @@ using CL.WebLogic.Runtime.Models;
 using CL.WebLogic.Runtime.Services;
 using CL.WebLogic.Security.Sessions;
 using CodeLogic.Core.Results;
-using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection;
+
 using CL.WebLogic.Auth.Accounts;
 
 namespace CL.WebLogic.Auth.External;
@@ -112,13 +113,29 @@ public sealed class WebExternalLoginFlow
         return Result<WebExternalLoginOutcome>.Success(new WebExternalLoginOutcome { Info = info.Value!, User = user, ReturnUrl = state.ReturnUrl });
     }
 
-    /// <summary>Links an external identity to a user (requires <see cref="IWebUserExternalLoginStore"/>); raises <see cref="ExternalLoginChangedEvent"/>.</summary>
-    public async Task LinkAsync(WebUser user, WebExternalLoginInfo info, CancellationToken cancellationToken)
+    /// <summary>
+    /// Links an external identity to a user (requires <see cref="IWebUserExternalLoginStore"/>); raises
+    /// <see cref="ExternalLoginChangedEvent"/>. Fails with <c>weblogic.auth.external_login_taken</c> when the identity
+    /// is linked to another user: it is never moved (unlink it from that account first).
+    /// </summary>
+    public async Task<Result> LinkAsync(WebUser user, WebExternalLoginInfo info, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(info);
-        await Links().AddExternalLoginAsync(user.Id, info.Provider, info.ProviderKey, cancellationToken).ConfigureAwait(false);
+        var links = Links();
+        var owner = await links.FindByExternalLoginAsync(info.Provider, info.ProviderKey, cancellationToken).ConfigureAwait(false);
+        if (owner is not null)
+            return owner.Id == user.Id ? Result.Success() : Taken();
+        await links.AddExternalLoginAsync(user.Id, info.Provider, info.ProviderKey, cancellationToken).ConfigureAwait(false);
+        // Another request may have linked it first; the store keeps that link.
+        owner = await links.FindByExternalLoginAsync(info.Provider, info.ProviderKey, cancellationToken).ConfigureAwait(false);
+        if (owner?.Id != user.Id)
+            return Taken();
         _context?.Events.Publish(new ExternalLoginChangedEvent(user.Id, info.Provider, Linked: true));
+        return Result.Success();
+
+        static Result Taken() =>
+            Result.Failure(Error.Conflict(WebAuthErrorCodes.ExternalLoginTaken, "That account is already linked to another user."));
     }
 
     /// <summary>

@@ -43,7 +43,9 @@ public static class WebThemeChecker
         {
             var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var assets = Path.GetFullPath(Path.Combine(layerRoot, assetsFolder)) + Path.DirectorySeparatorChar;
-            foreach (var file in Directory.EnumerateFiles(layerRoot, "*.html", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            // Links are skipped (as the template compiler does): a theme cannot pull in files from elsewhere.
+            var walk = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+            foreach (var file in Directory.EnumerateFiles(layerRoot, "*.html", walk).Order(StringComparer.Ordinal))
             {
                 var relative = Path.GetRelativePath(layerRoot, file).Replace('\\', '/');
                 if (file.StartsWith(assets, StringComparison.OrdinalIgnoreCase) || relative.Split('/').Any(s => s.StartsWith('.')))

@@ -99,4 +99,8 @@ test('navigate refuses script and data URLs', async () => {
   assert.equal(await globalThis.WebLogic.navigate('data:text/html,<p>x</p>'), false);
   assert.equal(globalThis.__wlNavigated, false);
   assert.equal(location.href, before);
+  // Security audit LOW-13: another site only with { external: true }.
+  assert.equal(await globalThis.WebLogic.navigate('https://evil.example/'), false);
+  assert.equal(await globalThis.WebLogic.navigate('//evil.example/'), false);
+  assert.equal(location.href, before);
 });

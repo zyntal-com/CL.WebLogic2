@@ -26,6 +26,23 @@ public sealed class AccountLifecycleTests
     }
 
     [Fact]
+    public async Task A_verification_link_does_not_confirm_an_address_set_later() // security audit LOW-07
+    {
+        await using var host = await AuthTestSite.StartAsync(c => c.Auth.RequireConfirmedEmail = true);
+        var accounts = host.Services.GetRequiredService<WebAccountService>();
+        var users = host.Services.GetRequiredService<CL.WebLogic.Auth.Users.IWebUserStore>();
+
+        var registered = (await accounts.RegisterAsync(new WebRegistration { UserName = "erin", Email = "erin@example.test", Password = AuthTestSite.Password }, default)).Value!;
+        var mail = await AuthTestSite.WaitForMailAsync(host, WebSecurityNotificationKind.EmailVerification);
+        // The address changes (an admin edit, an import) while the link is still valid.
+        await users.UpdateAsync(registered with { Email = "someone-else@example.test" }, default);
+
+        var confirmed = await accounts.ConfirmEmailAsync(AuthTestSite.TokenFrom(mail), default);
+        Assert.Equal(WebAuthErrorCodes.TokenInvalid, confirmed.Error!.Code);
+        Assert.False((await users.FindByIdAsync(registered.Id, default))!.EmailConfirmed);
+    }
+
+    [Fact]
     public async Task Registration_RejectsDuplicates_BadEmails_AndWeakPasswords()
     {
         await using var host = await AuthTestSite.StartAsync();

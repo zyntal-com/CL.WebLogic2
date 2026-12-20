@@ -266,6 +266,23 @@ public sealed class AuthorizationCodeFlowTests
     }
 
     [Fact]
+    public async Task A_refresh_retry_gives_nothing_once_the_account_is_disabled() // security audit LOW-07
+    {
+        await using var site = await IdentityTestSite.StartAsync();
+        var first = await site.SignInAppAsync(await site.BrowserAsync(), "openid offline_access");
+        var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = first.GetProperty("refresh_token").GetString()! };
+        Assert.Equal(HttpStatusCode.OK, (await site.TokenAsync(form)).Status);
+
+        // Disabled without a new security stamp (no event): the retry answer must not hand out its tokens.
+        var users = site.Host.Services.GetRequiredService<CL.WebLogic.Auth.Users.IWebUserStore>();
+        await users.UpdateAsync((await users.FindByIdAsync("u1", CancellationToken.None))! with { IsDisabled = true }, CancellationToken.None);
+        site.Clock.Advance(TimeSpan.FromSeconds(1));
+        var (status, retry) = await site.TokenAsync(form);
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Equal("invalid_grant", retry.GetProperty("error").GetString());
+    }
+
+    [Fact]
     public async Task Client_credentials_with_a_sensitive_scope_get_an_opaque_token_that_can_be_introspected_and_revoked()
     {
         await using var site = await IdentityTestSite.StartAsync();

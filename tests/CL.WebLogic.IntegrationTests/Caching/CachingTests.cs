@@ -49,13 +49,15 @@ public sealed class CachingTests
     }
 
     [Fact]
-    public async Task A_cached_page_is_served_with_the_nonce_it_was_rendered_with()
+    public async Task A_cached_page_gets_a_fresh_nonce_in_its_html_and_its_policy_on_every_hit()
     {
         // Seen in production: the cached HTML kept the first request's nonce while every hit got a new one in the
         // Content-Security-Policy header, so the browser blocked every script on the page.
+        // Security audit MED-01: replaying the stored nonce instead gave every visitor the same one.
         var counter = new Counter();
         await using var host = await StartAsync(counter);
 
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < 3; i++)
         {
             using var response = await host.CreateClient().GetAsync("/nonced");
@@ -64,6 +66,7 @@ public sealed class CachingTests
             var nonce = body[6..body.IndexOf(';', StringComparison.Ordinal)];
             Assert.Contains("'nonce-" + nonce + "'", response.Headers.GetValues("Content-Security-Policy").Single());
             Assert.False(response.Headers.Contains("X-WebLogic-Cached-Nonce"));
+            Assert.True(seen.Add(nonce), "the same nonce was served twice");
         }
 
         // A page that is not served from the cache still gets a nonce of its own.

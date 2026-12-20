@@ -53,8 +53,11 @@ public sealed class WebRouteSettings
     /// <summary>Page/API ETags: <c>null</c> = <c>Cache.ETags</c>, <c>true</c> = on, <c>false</c> = off.</summary>
     public bool? ETag { get; set; }
 
-    /// <summary>Allow unsafe methods from cross-site origins (skips the Origin / Sec-Fetch-Site check).</summary>
+    /// <summary>Allow unsafe methods from cross-site origins (skips the Origin / Sec-Fetch-Site check; cookie sessions still need the CSRF token).</summary>
     public bool AllowCrossSitePost { get; set; }
+
+    /// <summary>No CSRF checks at all, even for cookie sessions: the route authenticates every caller itself.</summary>
+    public bool SkipCsrf { get; set; }
 
     /// <summary><c>X-Robots-Tag</c> value (<c>noindex</c>, <c>noai, noimageai</c>…); null = none (protected routes always get <c>noindex</c>).</summary>
     public string? Robots { get; set; }
@@ -103,6 +106,7 @@ public sealed class WebRouteSettings
         Robots ??= source.Robots;
         Markdown ??= source.Markdown;
         AllowCrossSitePost |= source.AllowCrossSitePost;
+        SkipCsrf |= source.SkipCsrf;
         Tags.InsertRange(0, source.Tags.Except(Tags, StringComparer.OrdinalIgnoreCase));
         RequiredGroups.InsertRange(0, source.RequiredGroups.Except(RequiredGroups, StringComparer.OrdinalIgnoreCase));
         RequiredPermissions.InsertRange(0, source.RequiredPermissions.Except(RequiredPermissions, StringComparer.OrdinalIgnoreCase));

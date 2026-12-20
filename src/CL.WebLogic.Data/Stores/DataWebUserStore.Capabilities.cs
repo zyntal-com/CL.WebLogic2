@@ -46,12 +46,13 @@ public sealed partial class DataWebUserStore
     public async Task AddExternalLoginAsync(string userId, string provider, string providerKey, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(userId);
-        WebDataDatabase.Value(await _db.Repository<UserLoginRow>().UpsertAsync(new UserLoginRow
+        // Insert only: a login linked to another user stays with that user.
+        WebDataDatabase.Value(await _db.Repository<UserLoginRow>().InsertIgnoreAsync(new UserLoginRow
         {
             LoginKey = LoginKey(provider, providerKey),
             UserId = userId,
             CreatedUtc = DateTime.UtcNow
-        }, ct: cancellationToken).ConfigureAwait(false));
+        }, cancellationToken).ConfigureAwait(false));
     }
 
     /// <inheritdoc/>

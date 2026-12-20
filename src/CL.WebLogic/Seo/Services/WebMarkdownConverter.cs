@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using CL.WebLogic.Content.Services;
 
 namespace CL.WebLogic.Seo.Services;
 
@@ -158,8 +159,8 @@ public static partial class WebMarkdownConverter
                     _links.Push((_out.Length, Attribute(attributes, "href") ?? ""));
                     break;
                 case "img":
-                    if (Attribute(attributes, "src") is { } src && !src.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-                        _out.Append("![").Append(Attribute(attributes, "alt") ?? "").Append("](").Append(src).Append(')');
+                    if (Attribute(attributes, "src") is { } src && Destination(src) is { } image)
+                        _out.Append("![").Append(Label(Attribute(attributes, "alt") ?? "")).Append("](").Append(image).Append(')');
                     break;
                 case "ul" or "ol":
                     if (_lists.Count == 0)
@@ -229,9 +230,9 @@ public static partial class WebMarkdownConverter
                     {
                         var label = _out.ToString(link.Start, _out.Length - link.Start).Trim();
                         _out.Length = link.Start;
-                        _out.Append(link.Href.Length == 0 || link.Href.StartsWith('#') || link.Href.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) || label.Length == 0
+                        _out.Append(link.Href.Length == 0 || link.Href.StartsWith('#') || Destination(link.Href) is not { } href || label.Length == 0
                             ? label
-                            : "[" + label + "](" + link.Href.Replace(" ", "%20", StringComparison.Ordinal) + ")");
+                            : "[" + Label(label) + "](" + href + ")");
                     }
                     break;
                 case "ul" or "ol":
@@ -295,6 +296,35 @@ public static partial class WebMarkdownConverter
         }
     }
 
+    // A link target that cannot end the link early or run script: allowed schemes only (no javascript:, data:…),
+    // and the characters that would close or break "(…)" escaped.
+    private static string? Destination(string url)
+    {
+        var trimmed = url.Trim();
+        if (!UrlSchemePolicy.Default.IsAllowed(trimmed))
+            return null;
+        var escaped = new StringBuilder(trimmed.Length);
+        foreach (var c in trimmed)
+        {
+            _ = c switch
+            {
+                ' ' => escaped.Append("%20"),
+                '(' => escaped.Append("%28"),
+                ')' => escaped.Append("%29"),
+                '<' => escaped.Append("%3C"),
+                '>' => escaped.Append("%3E"),
+                _ when char.IsControl(c) => escaped,
+                _ => escaped.Append(c)
+            };
+        }
+        return escaped.ToString();
+    }
+
+    // Link and image text cannot close the brackets or start a new line.
+    private static string Label(string text) =>
+        Whitespace().Replace(text, " ").Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
+
     private static string? Attribute(string attributes, string name)
     {
         foreach (Match m in AttributePattern().Matches(attributes))
@@ -305,30 +335,30 @@ public static partial class WebMarkdownConverter
         return null;
     }
 
-    [GeneratedRegex(@"<!--.*?-->(?<comment>)|<(?<close>/?)(?<name>[a-zA-Z][a-zA-Z0-9-]*)(?<attrs>(?:[^>""']|""[^""]*""|'[^']*')*)>|(?<text>[^<]+|<)", RegexOptions.Singleline)]
+    [GeneratedRegex(@"<!--.*?-->(?<comment>)|<(?<close>/?)(?<name>[a-zA-Z][a-zA-Z0-9-]*)(?<attrs>(?:[^>""']|""[^""]*""|'[^']*')*)>|(?<text>[^<]+|<)", RegexOptions.Singleline, 1000)]
     private static partial Regex Token();
 
-    [GeneratedRegex(@"(?<name>[^\s=/>]+)(?:\s*=\s*(?:""(?<dq>[^""]*)""|'(?<sq>[^']*)'|(?<bare>[^\s>]+)))?")]
+    [GeneratedRegex(@"(?<name>[^\s=/>]+)(?:\s*=\s*(?:""(?<dq>[^""]*)""|'(?<sq>[^']*)'|(?<bare>[^\s>]+)))?", RegexOptions.None, 1000)]
     private static partial Regex AttributePattern();
 
-    [GeneratedRegex(@"(?:^|\s)(?:hidden|data-llm-skip)(?:[\s=/]|$)|aria-hidden\s*=\s*[""']?true", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:^|\s)(?:hidden|data-llm-skip)(?:[\s=/]|$)|aria-hidden\s*=\s*[""']?true", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex HiddenAttribute();
 
-    [GeneratedRegex(@"<title[^>]*>(.*?)</title\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<title[^>]*>(.*?)</title\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase, 1000)]
     private static partial Regex TitleElement();
 
-    [GeneratedRegex(@"<main\b[^>]*>(.*)</main\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<main\b[^>]*>(.*)</main\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase, 1000)]
     private static partial Regex MainElement();
 
-    [GeneratedRegex(@"<body\b[^>]*>(.*)</body\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<body\b[^>]*>(.*)</body\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase, 1000)]
     private static partial Regex BodyElement();
 
-    [GeneratedRegex(@"[ \t\r\n\f]+")]
+    [GeneratedRegex(@"[ \t\r\n\f]+", RegexOptions.None, 1000)]
     private static partial Regex Whitespace();
 
-    [GeneratedRegex(@"[ \t]+\n")]
+    [GeneratedRegex(@"[ \t]+\n", RegexOptions.None, 1000)]
     private static partial Regex TrailingSpace();
 
-    [GeneratedRegex(@"\n{3,}")]
+    [GeneratedRegex(@"\n{3,}", RegexOptions.None, 1000)]
     private static partial Regex BlankLines();
 }

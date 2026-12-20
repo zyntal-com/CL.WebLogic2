@@ -67,7 +67,7 @@ internal sealed partial class MarkdownInlineRenderer
         }
 
         var email = EmailAutolink().Match(text, start);
-        if (email.Success)
+        if (email.Success && _options.UrlPolicy.IsAllowed("mailto:" + email.Groups[1].Value))
         {
             flush();
             WriteLink(output, "mailto:" + email.Groups[1].Value, email.Groups[1].Value);

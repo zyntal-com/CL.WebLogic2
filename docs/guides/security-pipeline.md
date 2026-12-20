@@ -76,7 +76,10 @@ so cached pages never embed a token.
 
 ### Webhooks
 
-A route marked `AllowCrossSitePost()` skips the CSRF checks, so it must authenticate the sender itself.
+A route marked `AllowCrossSitePost()` skips the CSRF origin checks, and a request without the site's cookies needs no
+token, so the route must authenticate the sender itself. A request that sends the session cookie still needs the token.
+`WithoutCsrf()` turns the checks off even then; the identity provider's protocol endpoints (token, revoke, …) use it,
+because they authenticate each client in the request.
 `WebWebhookVerifier` (registered by default, does nothing until called) checks an HMAC-SHA256 signature:
 
 ```csharp

@@ -38,8 +38,19 @@ public static class HtmlTokenizer
 
             if (next == '!' && string.CompareOrdinal(s, i, "<!--", 0, 4) == 0)
             {
-                var close = s.IndexOf("-->", i + 4, StringComparison.Ordinal);
-                end = close < 0 ? s.Length : close + 3;
+                // As browsers read it: "<!-->" and "<!--->" are whole (empty) comments, and "--!>" also ends one.
+                int close, closeLength;
+                if (string.CompareOrdinal(s, i + 4, ">", 0, 1) == 0)
+                    (close, closeLength) = (i + 4, 1);
+                else if (string.CompareOrdinal(s, i + 4, "->", 0, 2) == 0)
+                    (close, closeLength) = (i + 4, 2);
+                else
+                {
+                    var plain = s.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                    var bang = s.IndexOf("--!>", i + 4, StringComparison.Ordinal);
+                    (close, closeLength) = bang >= 0 && (plain < 0 || bang < plain) ? (bang, 4) : (plain, 3);
+                }
+                end = close < 0 ? s.Length : close + closeLength;
                 token = new HtmlToken(HtmlTokenKind.Comment, string.Empty, s.Substring(i + 4, (close < 0 ? s.Length : close) - i - 4), [], false);
             }
             else if (next is '!' or '?')
@@ -54,6 +65,9 @@ public static class HtmlTokenizer
             else if (char.IsAsciiLetter(next))
             {
                 token = ReadTag(s, i + 1, isEnd: false, out end);
+                // A browser ignores "/>" on these: "<script/>" still opens a script whose text follows.
+                if (token is { SelfClosing: true } && RawTextElements.Contains(token.Name))
+                    token = new HtmlToken(token.Kind, token.Name, token.Text, token.Attributes, selfClosing: false);
             }
             else if (next == '/' && i + 2 < s.Length && char.IsAsciiLetter(s[i + 2]))
             {

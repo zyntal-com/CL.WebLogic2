@@ -46,6 +46,16 @@ test('only style blocks with the fetched response nonce get the document nonce',
   const good = node({ nonce: from });
   const other = node({ nonce: 'injected' });
   adoptNonce(tree({ 'style[nonce]': [good, other] }), from, 'current');
-  assert.equal(good.getAttribute('nonce'), 'current');
+  // Security audit LOW-13: the document's nonce goes into the element's slot, never into an attribute.
+  assert.equal(good.nonce, 'current');
+  assert.equal(good.getAttribute('nonce'), '');
   assert.equal(other.getAttribute('nonce'), 'injected');
+  assert.equal(other.nonce, undefined);
+});
+
+test('the nonce is read from the directive that governs style blocks', () => {
+  assert.equal(policyNonce("script-src 'nonce-c2NyaXB0'; style-src 'self' 'nonce-c3R5bGU='"), 'c3R5bGU=');
+  assert.equal(policyNonce("script-src 'nonce-c2NyaXB0'; style-src 'self'"), null);
+  assert.equal(policyNonce("default-src 'nonce-ZGVm'; script-src 'nonce-c2NyaXB0'"), 'ZGVm');
+  assert.equal(policyNonce("style-src 'nonce-YQ=='; style-src-elem 'nonce-Yg=='"), 'Yg==');
 });

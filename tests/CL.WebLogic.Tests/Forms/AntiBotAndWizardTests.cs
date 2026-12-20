@@ -53,6 +53,12 @@ public sealed class AntiBotAndWizardTests
         Assert.Equal("x,y", state.Value.Values["Tags"].ToString());
 
         Assert.Null(wizard.Read("other", token));
+        // Security audit LOW-08: the state belongs to whoever filled it in.
+        var owned = wizard.Protect("signup", 1, FormTestServices.Values(("Email", "a@b.co")), "t1\nu1");
+        Assert.NotNull(wizard.Read("signup", owned, "t1\nu1"));
+        Assert.Null(wizard.Read("signup", owned, "t1\nu2"));
+        Assert.Null(wizard.Read("signup", owned, "t2\nu1"));
+        Assert.Null(wizard.Read("signup", owned));
         // Change a character in the middle: the last ones may only carry padding bits (or already be "zz").
         var middle = token.Length / 2;
         Assert.Null(wizard.Read("signup", token[..middle] + (token[middle] == 'A' ? 'B' : 'A') + token[(middle + 1)..]));

@@ -38,9 +38,10 @@ public sealed class DataWebAuditSink : IWebAuditSink
         Category = Truncate(entry.Category, 100),
         Outcome = Truncate(entry.Outcome, 200),
         StatusCode = entry.StatusCode,
-        UserId = entry.UserId,
-        TenantId = entry.TenantId,
-        IpHash = entry.IpHash,
+        // Every value fits its column: one oversized value would fail the whole batch insert.
+        UserId = TruncateOrNull(entry.UserId, 64),
+        TenantId = TruncateOrNull(entry.TenantId, 128),
+        IpHash = TruncateOrNull(entry.IpHash, 128),
         Method = Truncate(entry.Method, 16),
         Path = Truncate(entry.Path, 1024),
         TraceId = Truncate(entry.TraceId, 128),
@@ -49,4 +50,6 @@ public sealed class DataWebAuditSink : IWebAuditSink
 
     private static string Truncate(string? value, int max) =>
         value is null ? string.Empty : value.Length <= max ? value : value[..max];
+
+    private static string? TruncateOrNull(string? value, int max) => value is null ? null : Truncate(value, max);
 }

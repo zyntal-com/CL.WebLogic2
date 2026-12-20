@@ -164,7 +164,9 @@ public sealed partial class WebOidcTokenService
         if (record.UsedAt is { } usedAt && Now - usedAt <= _options.RefreshRetryWindow && record.ProtectedResponse is { } stored)
         {
             var grant = await _store.FindGrantAsync(record.GrantId, cancellationToken).ConfigureAwait(false);
-            if (grant is not null && grant.IsActive(Now))
+            // The retry answer holds fresh tokens: only while the account may still use them.
+            var user = grant?.UserId is null ? null : await _users.FindByIdAsync(grant.UserId, cancellationToken).ConfigureAwait(false);
+            if (grant is not null && grant.IsActive(Now) && (grant.UserId is null || UserMayUse(user, grant)))
             {
                 try
                 {

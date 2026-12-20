@@ -63,6 +63,9 @@ public sealed class WebRouteMetadata
     /// <summary>Unsafe methods may come from cross-site origins.</summary>
     public bool AllowCrossSitePost { get; init; }
 
+    /// <summary>No CSRF checks at all, even with the site's cookies (<c>WithoutCsrf()</c>).</summary>
+    public bool SkipCsrf { get; init; }
+
     /// <summary><c>X-Robots-Tag</c> value set with <c>WithRobots</c>, or null.</summary>
     public string? Robots { get; init; }
 
@@ -112,6 +115,7 @@ public sealed class WebRouteMetadata
         Robots = settings.Robots,
         Markdown = settings.Markdown ?? false,
         AllowCrossSitePost = settings.AllowCrossSitePost,
+        SkipCsrf = settings.SkipCsrf,
         LoginPath = settings.LoginPath,
         Layout = settings.Layout,
         AccessDeniedPath = settings.AccessDeniedPath,

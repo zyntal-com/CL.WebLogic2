@@ -106,6 +106,47 @@ Fixes from the December 2026 security audit. Every one comes with a regression t
   parameters. Layouts now only list widgets the caller may use.
 - **CMS: an old slug redirected to its entry's new slug even when that entry was taken down or the reader may not read
   it**, which told the new slug. It now answers 404 then.
+- **CSRF: `AllowCrossSitePost()` no longer waives the token when the browser sends the session cookie.** It only
+  skips the origin and `Sec-Fetch-Site` checks, as documented; a cookie-authenticated post still needs the token.
+  Endpoints that must accept posts from other sites with no token at all (OAuth token, revocation and
+  introspection endpoints) use the new `WithoutCsrf()`; the identity provider's endpoints do.
+- **External logins: a provider identity linked to one account can no longer be linked to another.**
+  `WebExternalLoginFlow.LinkAsync` returns a `Result` and fails with `weblogic.auth.external_login_taken`
+  (409) when the identity belongs to someone else; the in-memory, data and sample stores add links atomically.
+- **E-mail verification links are bound to the address they were sent to.** A link no longer confirms an address set
+  later; links sent before this version stop working (send a new one).
+- **OIDC: a refresh-token retry within the grace window returns nothing once the account is disabled.**
+- **Signing key files are created readable by the owner only** (`0600`) on Linux and macOS.
+- **Form wizards: the protected state is bound to the tenant and the signed-in user**, so it cannot be replayed by
+  someone else.
+- **CMS: preview links can be revoked** (`POST …/entries/{id}/preview/revoke`, `RevokePreviewsAsync`), and
+  unpublishing an entry revokes its preview links. A malformed JSON body answers 400 instead of 500.
+- **Data stores: audit columns are truncated to their size**, and login throttle keys longer than the column are
+  hashed, so long user names can no longer share a throttle bucket or fail the insert.
+- **OpenAPI: unknown versions answer 404 without adding a cache entry each.** Theme text resources refuse a
+  `locales` folder that is a link.
+- **Markdown: e-mail autolinks follow the URL policy, and `\\host` style links count as other sites.** The HTML to
+  Markdown converter (`/page.md`) only writes links and images with allowed schemes, escapes brackets and
+  parentheses in labels and URLs, and its patterns have a time limit (the page is sent as HTML when it runs out).
+- **Client:**
+  - `navigate()` ignores another site's URL unless called with `{ external: true }`.
+  - The realtime URL must be on the site.
+  - Server messages cannot pose as the client's own `realtime:status` and `realtime:message` events.
+  - Form values and field errors named `__proto__` or `constructor` stay plain fields.
+  - Partial navigation adopts the style nonce from `style-src` only, into the element and not its attribute.
+  - Malformed fragment ids no longer throw.
+- **The browser test bundle (`weblogic.tests.*`) is only served where its test page is (Development)**, and the test
+  page encodes what it writes.
+- **Bots: the verification cache trims old entries** instead of emptying itself at 10,000 addresses.
+- **Static export: only inline blocks that carried the page's nonce are hashed** into the exported policy.
+- **HTML tokenizer: `<!-->`, `<!--->` and `--!>` end comments, and `<script/>` still opens a script, as in
+  browsers.** The theme checker does not follow links. The iframe `FrameSandbox` documentation names the risk of
+  framing this site.
+- **Realtime: API keys and OAuth grants revoked on another node close this node's connections** within
+  `realtime.sessionCheckSeconds`, and a ticket whose key or grant was revoked opens nothing. The identity provider
+  registers an `IWebRealtimeGrantCheck` for this.
+- **Output cache: every cached response gets a fresh CSP nonce.** The page's stored nonce is rewritten in the HTML
+  on the way out, instead of every visitor sharing it for the cache lifetime.
 
 ### Fixed
 
@@ -134,6 +175,9 @@ Fixes from the December 2026 security audit. Every one comes with a regression t
 
 ### Breaking
 
+- **`WebExternalLoginFlow.LinkAsync` returns `Task<Result>`**: check it, a link can now be refused (see Security).
+- **`AllowCrossSitePost()` keeps the CSRF token for cookie sessions**; use `WithoutCsrf()` for endpoints that take
+  no token at all.
 - **`siteOrigins` replaces `security.csrf.trustedOrigins`.** One list of this site's own origins (with
   `PublicBaseUrl`'s), trusted for CSRF, passkeys and realtime. Other applications get a CORS policy:
   `web.AddCorsPolicy(name, ...)` registers it with ASP.NET and, when it allows credentials, trusts its origins

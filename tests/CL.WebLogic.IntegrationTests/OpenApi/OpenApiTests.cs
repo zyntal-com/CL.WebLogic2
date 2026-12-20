@@ -6,6 +6,7 @@ using CL.WebLogic.Results;
 using CL.WebLogic.Routing.Models;
 using CL.WebLogic.Routing.Services;
 using CL.WebLogic.Testing.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CL.WebLogic.IntegrationTests.OpenApi;
 
@@ -90,6 +91,12 @@ public sealed class OpenApiTests
         Assert.Equal("v1", v1.GetProperty("info").GetProperty("version").GetString());
         Assert.Equal(["/api/v1/orders/{id}"], v1.GetProperty("paths").EnumerateObject().Select(p => p.Name));
         Assert.Equal(HttpStatusCode.NotFound, (await host.Client.GetAsync("/_weblogic/openapi/v9.json")).StatusCode);
+        // Security audit LOW-11: every unknown version used to add a cache entry for good.
+        var builder = host.Services.GetRequiredService<CL.WebLogic.OpenApi.Services.WebOpenApiDocumentBuilder>();
+        var cached = builder.CachedDocuments;
+        for (var i = 0; i < 20; i++)
+            await host.Client.GetAsync($"/_weblogic/openapi/x{i}.json");
+        Assert.Equal(cached, builder.CachedDocuments);
     }
 
     [Fact]

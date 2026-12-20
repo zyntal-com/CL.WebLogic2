@@ -174,6 +174,35 @@ public sealed class CmsTests
     }
 
     [Fact]
+    public async Task Preview_links_can_be_revoked_and_stop_when_the_entry_is_unpublished() // security audit LOW-09
+    {
+        await using var site = await CmsTestSite.StartAsync();
+        var editor = await site.EditorAsync();
+        var visitor = site.Host.CreateClient();
+        async Task<string> LinkAsync(string id) =>
+            (await CmsTestSite.JsonAsync(await CmsTestSite.PostAsync(editor, $"{Api}/entries/{id}/preview", new { }))).GetProperty("url").GetString()!;
+        async Task<long> VersionAsync(string id) =>
+            (await CmsTestSite.JsonAsync(await editor.GetAsync($"{Api}/entries/{id}"))).GetProperty("entry").GetProperty("version").GetInt64();
+
+        var (draftId, _) = await CreateAsync(editor, "page", "plans", "Plans");
+        var draftLink = await LinkAsync(draftId);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(draftLink)).StatusCode);
+        await CmsTestSite.JsonAsync(await CmsTestSite.PostAsync(editor, $"{Api}/entries/{draftId}/preview/revoke", new { version = await VersionAsync(draftId) }));
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(draftLink)).StatusCode);
+
+        var (postId, postVersion) = await CreateAsync(editor, "post", "story", "Story");
+        postVersion = await PublishAsync(editor, postId, postVersion);
+        var postLink = await LinkAsync(postId);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(postLink)).StatusCode);
+        await CmsTestSite.JsonAsync(await CmsTestSite.PostAsync(editor, $"{Api}/entries/{postId}/unpublish", new { version = await VersionAsync(postId) }));
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(postLink)).StatusCode);
+
+        // Malformed JSON is a client mistake, not a server error.
+        using var bad = await editor.PostAsync($"{Api}/entries", new StringContent("{not json", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
+
+    [Fact]
     public async Task Publishing_purges_tags_lists_the_entry_submits_index_now_and_sends_signed_webhooks()
     {
         await using var site = await CmsTestSite.StartAsync();

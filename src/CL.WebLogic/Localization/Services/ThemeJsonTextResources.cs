@@ -108,7 +108,7 @@ public sealed class ThemeJsonTextResources : IWebTextResources
             return null;
 
         var file = new FileInfo(full);
-        return file.Exists && file.LinkTarget is null ? file : null;
+        return file.Exists && !ThemeLinks.AnyBelow(root, file) ? file : null; // no link anywhere below the theme
     }
 
     private IReadOnlyDictionary<string, string> Read(FileInfo file, IReadOnlyDictionary<string, string> previous)

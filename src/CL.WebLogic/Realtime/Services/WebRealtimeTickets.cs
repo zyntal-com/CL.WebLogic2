@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using CL.WebLogic.Auth.ApiKeys;
 using CL.WebLogic.Auth.Tokens;
 using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Realtime.Models;
@@ -19,10 +20,15 @@ public sealed class WebRealtimeTickets
     private readonly WebLogicConfigHolder _config;
     private readonly IWebOneTimeUseStore _oneTime;
     private readonly TimeProvider _time;
+    private readonly IWebApiKeyStore? _apiKeys;
+    private readonly IWebRealtimeGrantCheck[] _grants;
 
     /// <summary>Creates the service.</summary>
-    public WebRealtimeTickets(IDataProtectionProvider protection, WebLogicConfigHolder config, IWebOneTimeUseStore oneTime, TimeProvider? time = null)
+    public WebRealtimeTickets(IDataProtectionProvider protection, WebLogicConfigHolder config, IWebOneTimeUseStore oneTime, TimeProvider? time = null,
+        IWebApiKeyStore? apiKeys = null, IEnumerable<IWebRealtimeGrantCheck>? grants = null)
     {
+        _apiKeys = apiKeys;
+        _grants = [.. grants ?? []];
         _oneTime = oneTime ?? throw new ArgumentNullException(nameof(oneTime));
         _protector = (protection ?? throw new ArgumentNullException(nameof(protection))).CreateProtector("CL.WebLogic.Realtime.Ticket.v1");
         _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -40,11 +46,14 @@ public sealed class WebRealtimeTickets
     }
 
     /// <summary>
-    /// The identity in a valid, unexpired ticket that was not used before, and spends it; otherwise null.
+    /// The identity in a valid, unexpired ticket that was not used before, and spends it; otherwise null. A ticket
+    /// whose API key or OAuth grant was revoked since it was issued (on any node) opens nothing.
     /// </summary>
     public async ValueTask<WebRealtimeIdentity?> RedeemAsync(string? ticket, CancellationToken cancellationToken)
     {
         if (Read(ticket, out var id, out var expiresAt) is not { } identity || id is null)
+            return null;
+        if (!await RealtimeCredentials.ActiveAsync(identity, _apiKeys, _grants, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false))
             return null;
         return await _oneTime.TryUseAsync("realtime-ticket:" + id, expiresAt, cancellationToken).ConfigureAwait(false) ? identity : null;
     }

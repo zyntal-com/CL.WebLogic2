@@ -23,8 +23,10 @@ public sealed partial class AccountPages
         var (info, user, returnUrl) = (outcome.Value!.Info, outcome.Value.User, outcome.Value.ReturnUrl);
         if (user is null && await request.Auth.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false) is { } current)
         {
-            await _external.LinkAsync(current, info, cancellationToken).ConfigureAwait(false);
-            return Redirect("/account");
+            var linked = await _external.LinkAsync(current, info, cancellationToken).ConfigureAwait(false);
+            return linked.IsSuccess
+                ? Redirect("/account")
+                : WebResult.Page("templates/account/external-failed", new { linked.Error!.Message }, PageModels.Meta("Sign-in failed"), statusCode: 409);
         }
 
         if (user is null)
@@ -40,7 +42,9 @@ public sealed partial class AccountPages
             if (created.IsFailure)
                 return WebResult.Page("templates/account/external-failed", new { created.Error!.Message }, PageModels.Meta("Sign-in failed"), statusCode: 409);
             user = created.Value!;
-            await _external.LinkAsync(user, info, cancellationToken).ConfigureAwait(false);
+            var linked = await _external.LinkAsync(user, info, cancellationToken).ConfigureAwait(false);
+            if (linked.IsFailure)
+                return WebResult.Page("templates/account/external-failed", new { linked.Error!.Message }, PageModels.Meta("Sign-in failed"), statusCode: 409);
         }
 
         // Applies the account rules and asks two-factor users for their code, like a password sign-in.

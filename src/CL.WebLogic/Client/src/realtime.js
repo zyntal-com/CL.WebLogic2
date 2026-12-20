@@ -82,6 +82,11 @@ export function createRealtime({ bus, config, location }) {
       url: connectOptions.url || (transport === 'ws' ? settings.wsUrl || '/_weblogic/realtime/ws' : settings.sseUrl || '/_weblogic/realtime/sse'),
       channels: connectOptions.channels || settings.channels || []
     };
+    // The stream carries the visitor's session: only this site ("//other.host" would be another one).
+    if (new URL(address(), loc.href).origin !== new URL(loc.href).origin) {
+      options = null;
+      throw new Error('WebLogic: the realtime URL must be on this site.');
+    }
     stopped = false;
     attempt = 0;
     open();
@@ -128,7 +133,8 @@ export function createRealtime({ bus, config, location }) {
     if (eventId) lastEventId = eventId;
     else if (envelope.id) lastEventId = envelope.id;
     bus.emit('realtime:message', envelope);
-    bus.emit('realtime:' + envelope.type, envelope);
+    // "status" and "message" are the client's own events: a server message cannot pose as them.
+    if (envelope.type !== 'status' && envelope.type !== 'message') bus.emit('realtime:' + envelope.type, envelope);
   }
 
   function retry() {
