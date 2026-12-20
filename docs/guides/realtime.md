@@ -57,10 +57,13 @@ resumes from `Last-Event-ID`; the replay buffer only replays events the connecti
   expired session closes it at once on the same node (`SessionEndedEvent`) and within
   `realtime.sessionCheckSeconds` (30) on every other node, which look the session up in the shared
   session store. Tickets carry the session too.
-- A connection opened with an API key (or a ticket minted from one) closes when the key is revoked.
+- A connection opened with an API key (or a ticket minted from one) closes when the key is revoked: at once on
+  the node that revoked it, and within `realtime.sessionCheckSeconds` on the others, which look the key up in
+  the key store. A ticket whose key was revoked opens nothing.
 - A changed security stamp (password, e-mail, passkey or two-factor change) closes all of the user's connections
   (`SecurityStampChangedEvent`). A connection opened with an OAuth token whose identity has a `grant_id` claim (the
-  identity provider add-on sets it) closes when that grant is revoked (`WebGrantRevokedEvent`).
+  identity provider add-on sets it) closes when that grant is revoked (`WebGrantRevokedEvent`), and on other nodes
+  within `realtime.sessionCheckSeconds`: the add-on registers an `IWebRealtimeGrantCheck` that asks the grant store.
 - `realtime.maxConnectionsPerClient` counts IPv6 clients per network prefix
   (`security.rateLimits.ipv6PrefixLength`, a /64 by default), like the rate limits.
 - WebSocket upgrades check `Origin` against the site's origins (`PublicBaseUrl`, `siteOrigins`) and

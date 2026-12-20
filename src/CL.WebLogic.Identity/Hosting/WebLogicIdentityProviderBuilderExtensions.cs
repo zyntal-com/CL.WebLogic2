@@ -38,6 +38,7 @@ public static class WebLogicIdentityProviderBuilderExtensions
         services.AddSingleton<WebOidcTokenService>();
         services.AddSingleton<IWebOidcClaimsProvider, WebOidcStandardClaimsProvider>();
         services.AddSingleton<IWebAuthenticationHandler, WebOidcBearerHandler>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<CL.WebLogic.Realtime.Services.IWebRealtimeGrantCheck, WebOidcRealtimeGrantCheck>());
         services.AddHostedService<WebIdentityProviderBackgroundService>();
         services.AddSingleton(new WebClusterContract(typeof(IWebOidcGrantStore), "codes, refresh tokens and revocations would be per node: a used code or refresh token would work again on another node"));
         services.AddSingleton(new WebClusterContract(typeof(IWebSigningKeyStore), "each node would sign with its own key, which the other nodes' JWKS does not list"));

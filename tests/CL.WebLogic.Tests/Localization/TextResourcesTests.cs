@@ -47,6 +47,33 @@ public sealed class TextResourcesTests : IDisposable
     }
 
     [Fact]
+    public void A_locales_folder_linked_to_somewhere_else_is_not_read() // security audit LOW-11
+    {
+        var outside = Path.Combine(Path.GetTempPath(), "weblogic-locales-out", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "en.json"), """{ "greeting": "from outside" }""");
+        try
+        {
+            Directory.Delete(Path.Combine(_theme, "locales"));
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(_theme, "locales"), outside);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                Directory.CreateDirectory(Path.Combine(_theme, "locales"));
+                return; // Windows without the symlink privilege; Linux CI runs the rest.
+            }
+            // Only the file itself was checked for being a link, not the folders above it.
+            Assert.Null(Create().Resources.GetText("en", "greeting"));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Texts_fall_back_from_region_to_language_to_default_to_key()
     {
         Write("sv-SE", """{ "greeting": "Hej (SE)" }""");

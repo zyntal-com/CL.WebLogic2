@@ -155,9 +155,26 @@ public static class WebRouteSettingsExtensions
         return builder;
     }
 
-    /// <summary>Accepts unsafe methods from cross-site origins (e.g. a public webhook). CSRF tokens still apply to cookie sessions.</summary>
+    /// <summary>
+    /// Accepts unsafe methods from other sites (e.g. a public webhook): the Origin / Sec-Fetch-Site checks are skipped,
+    /// and requests without the site's cookies need no CSRF token. A request that sends the session cookie still needs
+    /// the token. The route must authenticate the sender itself (see <c>WebWebhookVerifier</c>).
+    /// </summary>
     public static T AllowCrossSitePost<T>(this T builder) where T : IWebRouteSettingsBuilder
     {
+        builder.Settings.AllowCrossSitePost = true;
+        return builder;
+    }
+
+    /// <summary>
+    /// Turns every CSRF check off for these routes, even when a browser sends the site's session cookie. Only for
+    /// endpoints that authenticate each caller in the request itself and never act on the cookie session alone, such
+    /// as OAuth token endpoints (client secret, PKCE) or webhooks that verify a signature. Prefer
+    /// <see cref="AllowCrossSitePost{T}(T)"/>.
+    /// </summary>
+    public static T WithoutCsrf<T>(this T builder) where T : IWebRouteSettingsBuilder
+    {
+        builder.Settings.SkipCsrf = true;
         builder.Settings.AllowCrossSitePost = true;
         return builder;
     }

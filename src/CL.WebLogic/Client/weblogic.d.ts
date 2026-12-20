@@ -234,7 +234,8 @@ export interface WebLogicApi {
   };
   readonly realtime: Realtime;
   readonly passkeys: Passkeys;
-  navigate(url: string): Promise<boolean>;
+  /** Navigates within the site; another site's URL is ignored unless options.external is true. */
+  navigate(url: string, options?: { external?: boolean }): Promise<boolean>;
   enhance(root: Element): void;
   readonly url: { isLocalUrl(url: unknown): boolean; isSameOrigin(url: string, origin: string): boolean };
   start(): void;

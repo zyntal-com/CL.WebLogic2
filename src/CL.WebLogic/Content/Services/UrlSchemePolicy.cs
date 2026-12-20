@@ -39,9 +39,13 @@ public sealed class UrlSchemePolicy
 
         // Entity or percent tricks in the scheme part are never legitimate.
         var colon = compact.IndexOf(':');
-        var firstDelimiter = compact.IndexOfAny(['/', '?', '#']);
+        var firstDelimiter = compact.IndexOfAny(['/', '\\', '?', '#']);
         if (colon < 0 || (firstDelimiter >= 0 && firstDelimiter < colon))
-            return !compact.StartsWith("//", StringComparison.Ordinal) || IsAllowedScheme("https");
+        {
+            // Browsers treat a backslash here like a slash: \host, /\host and \/host all mean //host (another site).
+            var slashes = compact.Replace('\\', '/');
+            return !slashes.StartsWith("//", StringComparison.Ordinal) || IsAllowedScheme("https");
+        }
 
         var scheme = compact.Substring(0, colon);
         if (scheme.Contains('&') || scheme.Contains('%') || scheme.Contains('\\'))

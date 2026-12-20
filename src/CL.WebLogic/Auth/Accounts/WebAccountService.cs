@@ -99,7 +99,8 @@ public sealed partial class WebAccountService
     {
         ArgumentNullException.ThrowIfNull(user);
         var tokens = _config.Current.Auth.Tokens;
-        var token = _tokens.Create(WebTokenPurposes.EmailVerification, user, TimeSpan.FromHours(tokens.EmailVerificationHours));
+        // Bound to the address it was sent to: it confirms nothing once the address has changed.
+        var token = _tokens.Create(WebTokenPurposes.EmailVerification, user, TimeSpan.FromHours(tokens.EmailVerificationHours), user.Email);
         _notifications.Enqueue(user, WebSecurityNotificationKind.EmailVerification, BuildLink(tokens.EmailVerificationPath, token, user.TenantId));
     }
 
@@ -109,7 +110,9 @@ public sealed partial class WebAccountService
         var validated = await _tokens.ValidateAsync(WebTokenPurposes.EmailVerification, token, consume: true, cancellationToken).ConfigureAwait(false);
         if (validated.IsFailure)
             return Result<WebUser>.Failure(validated.Error!);
-        var user = validated.Value!.User with { EmailConfirmed = true };
+        if (validated.Value!.User.Email is not { } current || !string.Equals(validated.Value.Data, current, StringComparison.OrdinalIgnoreCase))
+            return Fail<WebUser>(WebAuthErrorCodes.TokenInvalid, "This link is for another e-mail address; ask for a new one.");
+        var user = validated.Value.User with { EmailConfirmed = true };
         await _users.UpdateAsync(user, cancellationToken).ConfigureAwait(false);
         _context.Events.Publish(new EmailConfirmedEvent(user.Id));
         return Result<WebUser>.Success(user);

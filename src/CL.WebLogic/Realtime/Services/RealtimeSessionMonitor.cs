@@ -1,3 +1,4 @@
+using CL.WebLogic.Auth.ApiKeys;
 using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Security.Sessions;
@@ -10,7 +11,9 @@ namespace CL.WebLogic.Realtime.Services;
 /// the sessions behind this node's open connections are looked up in the session store; a session
 /// that was revoked (on any node), evicted, signed out or has expired closes its connections, and
 /// the client reconnects with whatever identity it has now. Same-node revocations close at once
-/// (<see cref="Auth.Events.SessionEndedEvent"/>); this check covers the rest.
+/// (<see cref="Auth.Events.SessionEndedEvent"/>); this check covers the rest. API keys and OAuth grants are
+/// re-checked the same way (the key store, and <see cref="IWebRealtimeGrantCheck"/>), so revoking one on any node
+/// ends its connections here within one round.
 /// </summary>
 public sealed class RealtimeSessionMonitor : BackgroundService
 {
@@ -21,10 +24,15 @@ public sealed class RealtimeSessionMonitor : BackgroundService
     private readonly WebLogicConfigHolder _config;
     private readonly IWebLogicContext _context;
     private readonly TimeProvider _time;
+    private readonly IWebApiKeyStore? _apiKeys;
+    private readonly IWebRealtimeGrantCheck[] _grants;
 
     /// <summary>Creates the monitor.</summary>
-    public RealtimeSessionMonitor(WebRealtimeHub hub, IWebSessionStore sessions, WebLogicConfigHolder config, IWebLogicContext context, TimeProvider? time = null)
+    public RealtimeSessionMonitor(WebRealtimeHub hub, IWebSessionStore sessions, WebLogicConfigHolder config, IWebLogicContext context, TimeProvider? time = null,
+        IWebApiKeyStore? apiKeys = null, IEnumerable<IWebRealtimeGrantCheck>? grants = null)
     {
+        _apiKeys = apiKeys;
+        _grants = [.. grants ?? []];
         _hub = hub ?? throw new ArgumentNullException(nameof(hub));
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -32,7 +40,7 @@ public sealed class RealtimeSessionMonitor : BackgroundService
         _time = time ?? TimeProvider.System;
     }
 
-    /// <summary>Checks every open session-backed connection once; returns how many were closed.</summary>
+    /// <summary>Checks every open session-, API-key- and grant-backed connection once; returns how many were closed.</summary>
     public async Task<int> CheckAsync(CancellationToken cancellationToken)
     {
         var now = _time.GetUtcNow();
@@ -45,8 +53,18 @@ public sealed class RealtimeSessionMonitor : BackgroundService
             if (!live)
                 closed += _hub.CloseSession(idHash);
         }
+        foreach (var keyId in _hub.Connections.Select(c => c.Identity.ApiKeyId).OfType<string>().Distinct(StringComparer.Ordinal).ToList())
+        {
+            if (!await RealtimeCredentials.ApiKeyActiveAsync(_apiKeys, keyId, now, cancellationToken).ConfigureAwait(false))
+                closed += _hub.CloseApiKey(keyId);
+        }
+        foreach (var grantId in _hub.Connections.Select(c => c.Identity.GrantId).OfType<string>().Distinct(StringComparer.Ordinal).ToList())
+        {
+            if (!await RealtimeCredentials.GrantActiveAsync(_grants, grantId, cancellationToken).ConfigureAwait(false))
+                closed += _hub.CloseGrant(grantId);
+        }
         if (closed > 0)
-            _context.Logger.Debug($"Closed {closed} realtime connections whose session ended");
+            _context.Logger.Debug($"Closed {closed} realtime connections whose session, API key or grant ended");
         return closed;
     }
 

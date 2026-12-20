@@ -118,7 +118,7 @@ public sealed class InMemoryWebUserStore : IWebUserStore, IWebUserLockoutStore, 
     /// <inheritdoc/>
     public Task AddExternalLoginAsync(string userId, string provider, string providerKey, CancellationToken cancellationToken)
     {
-        _externalLogins[provider + "|" + providerKey] = userId;
+        _externalLogins.TryAdd(provider + "|" + providerKey, userId); // a link never moves to another user
         return Task.CompletedTask;
     }
 

@@ -82,6 +82,11 @@ public sealed class StaticExportTests : IDisposable
     [Fact]
     public void Policies_without_nonces_are_kept()
     {
+        // Security audit INFO-02: with the page's nonce, only the blocks that carry it are allowed in the copy.
+        var page = "<script nonce=\"n1\">ok()</script><textarea><script>evil()</script></textarea><style nonce=\"n1\">a{}</style><style>b{}</style>";
+        Assert.Equal("script-src 'self' " + Hash("ok()") + "; style-src 'self' " + Hash("a{}"),
+            WebStaticExporter.HashPolicy("script-src 'self' 'nonce-n1'; style-src 'self' 'nonce-n1'", page, "n1"));
+
         Assert.Equal("default-src 'self'; img-src 'self' data:", WebStaticExporter.HashPolicy("default-src 'self'; img-src 'self' data:", "<script>x</script>"));
         Assert.Equal("script-src 'self'; style-src 'self'", WebStaticExporter.HashPolicy("script-src 'self' 'nonce-abc' 'strict-dynamic'; style-src 'self' 'nonce-abc'", "<script src=\"/a.js\"></script>"));
     }

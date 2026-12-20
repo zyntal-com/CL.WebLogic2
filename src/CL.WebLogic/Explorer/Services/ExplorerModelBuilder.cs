@@ -73,6 +73,7 @@ public sealed class ExplorerModelBuilder
                 outputCache = m.OutputCachePolicy,
                 maxBodyBytes = m.MaxBodyBytes,
                 crossSitePost = m.AllowCrossSitePost,
+                skipCsrf = m.SkipCsrf,
                 loginPath = m.LoginPath,
                 accessDeniedPath = m.AccessDeniedPath,
                 recentSignIn = m.RecentSignIn?.Description,

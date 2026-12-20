@@ -133,7 +133,8 @@ public sealed partial class WebCmsService
             return NotFound();
         if (entry.Status != WebCmsEntryStatus.Published)
             return Result<WebCmsEntry>.Success(entry);
-        var updated = entry with { Version = entry.Version + 1, Status = WebCmsEntryStatus.Unpublished, Published = null, PublishedRevision = null, UpdatedAt = Now };
+        // Taken down: links shared for review stop working too.
+        var updated = entry with { Version = entry.Version + 1, Status = WebCmsEntryStatus.Unpublished, Published = null, PublishedRevision = null, UpdatedAt = Now, PreviewsRevokedAt = Now };
         if (!await _store.UpdateAsync(updated, expectedVersion, cancellationToken).ConfigureAwait(false))
             return Stale();
         await _publisher.ChangedAsync(updated, "unpublished", [_publisher.PathOf(updated)], cancellationToken).ConfigureAwait(false);
@@ -214,9 +215,22 @@ public sealed partial class WebCmsService
             : (null, null, null);
     }
 
+    /// <summary>Stops every preview link of the entry created so far.</summary>
+    public async Task<Result<WebCmsEntry>> RevokePreviewsAsync(string tenantId, string id, long expectedVersion, CancellationToken cancellationToken)
+    {
+        var entry = await _store.FindAsync(tenantId, id, cancellationToken).ConfigureAwait(false);
+        if (entry is null)
+            return NotFound();
+        var updated = entry with { Version = entry.Version + 1, PreviewsRevokedAt = Now };
+        return await _store.UpdateAsync(updated, expectedVersion, cancellationToken).ConfigureAwait(false)
+            ? Result<WebCmsEntry>.Success(updated)
+            : Stale();
+    }
+
     /// <summary>
     /// A preview link for one revision of one entry, for <paramref name="tenantId"/> only, working for
-    /// <paramref name="lifetime"/> (default <c>PreviewLifetime</c>). Anyone with the link can read that revision.
+    /// <paramref name="lifetime"/> (default <c>PreviewLifetime</c>) or until <see cref="RevokePreviewsAsync"/> or
+    /// unpublishing. Anyone with the link can read that revision.
     /// </summary>
     public async Task<Result<string>> CreatePreviewLinkAsync(string tenantId, string id, int? revision, TimeSpan? lifetime, CancellationToken cancellationToken)
     {
@@ -229,7 +243,7 @@ public sealed partial class WebCmsService
         var span = lifetime ?? _options.PreviewLifetime;
         if (span <= TimeSpan.Zero || span > _options.MaxPreviewLifetime)
             return Result<string>.Failure(Error.Validation("cms.preview-lifetime", "The preview lifetime is out of range."));
-        var token = _preview.Protect(JsonSerializer.Serialize(new PreviewTicket(tenantId, id, number)), Now + span);
+        var token = _preview.Protect(JsonSerializer.Serialize(new PreviewTicket(tenantId, id, number, Now.ToUnixTimeMilliseconds())), Now + span);
         return Result<string>.Success(_options.PreviewPath + "?token=" + Uri.EscapeDataString(token));
     }
 
@@ -252,11 +266,14 @@ public sealed partial class WebCmsService
         if (ticket is null || ticket.TenantId != tenantId)
             return null;
         var entry = await _store.FindAsync(tenantId, ticket.EntryId, cancellationToken).ConfigureAwait(false);
+        if (entry?.PreviewsRevokedAt is { } revoked && ticket.IssuedAt <= revoked.ToUnixTimeMilliseconds())
+            return null;
         var revision = entry is null ? null : await _store.FindRevisionAsync(entry.Id, ticket.Revision, cancellationToken).ConfigureAwait(false);
         return entry is null || revision is null ? null : (entry, revision);
     }
 
-    private sealed record PreviewTicket(string TenantId, string EntryId, int Revision);
+    // IssuedAt (Unix ms) is 0 in links made before revocation existed: any revocation stops them.
+    private sealed record PreviewTicket(string TenantId, string EntryId, int Revision, long IssuedAt = 0);
 
     // A redirect never points at another redirect, and never at itself.
     private async Task CheckNoChainAsync(string tenantId, string type, string liveSlug, CancellationToken cancellationToken)

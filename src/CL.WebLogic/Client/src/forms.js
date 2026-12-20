@@ -18,7 +18,9 @@ import { defaultMessages, validateAll, validateField } from './validation.js';
 export function readFormValues(form) {
   const values = {};
   for (const [name, value] of new FormData(form)) {
-    values[name] = name in values ? [].concat(values[name], value) : value;
+    // Own properties only: a field named "__proto__" or "constructor" is just a field.
+    const next = Object.hasOwn(values, name) ? [].concat(values[name], value) : value;
+    Object.defineProperty(values, name, { value: next, enumerable: true, writable: true, configurable: true });
   }
   return values;
 }

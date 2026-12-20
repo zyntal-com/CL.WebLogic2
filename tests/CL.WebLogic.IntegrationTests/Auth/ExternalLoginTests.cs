@@ -1,4 +1,5 @@
 using System.Net;
+using CL.WebLogic.Auth.Accounts;
 using CL.WebLogic.Auth.Events;
 using CL.WebLogic.Auth.External;
 using CL.WebLogic.Auth.Users;
@@ -40,6 +41,26 @@ public sealed class ExternalLoginTests
             }).AllowAnonymous();
         }), new WebContributorDescriptor { Id = "tests.external", Name = "External" });
     });
+
+    [Fact]
+    public async Task A_linked_identity_never_moves_to_another_user() // security audit HIGH-13
+    {
+        await using var host = await StartAsync();
+        var users = host.Services.GetRequiredService<IWebUserStore>();
+        var flow = host.Services.GetRequiredService<WebExternalLoginFlow>();
+        var owner = new WebUser { Id = "owner", UserName = "owner" };
+        var other = new WebUser { Id = "other", UserName = "other" };
+        await users.CreateAsync(owner, default);
+        await users.CreateAsync(other, default);
+        var info = new WebExternalLoginInfo { Provider = "fake", ProviderKey = "7656" };
+
+        Assert.True((await flow.LinkAsync(owner, info, default)).IsSuccess);
+        Assert.True((await flow.LinkAsync(owner, info, default)).IsSuccess); // linking again is harmless
+        var taken = await flow.LinkAsync(other, info, default);
+        Assert.Equal(WebAuthErrorCodes.ExternalLoginTaken, taken.Error!.Code);
+        Assert.Equal("owner", (await ((IWebUserExternalLoginStore)users).FindByExternalLoginAsync("fake", "7656", default))!.Id);
+
+    }
 
     [Fact]
     public async Task Challenge_SetsState_AndCallbackVerifiesIt()

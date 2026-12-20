@@ -105,6 +105,7 @@ public sealed class DataWebLoginThrottle : IWebLoginThrottle
     private static string LoginKey(string login)
     {
         var key = "login:" + (login ?? string.Empty).Trim().ToUpperInvariant();
-        return key.Length <= 300 ? key : key[..300];
+        // Long names are hashed, not cut: cut names sharing their first characters would share one counter.
+        return key.Length <= 300 ? key : "login#" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
     }
 }

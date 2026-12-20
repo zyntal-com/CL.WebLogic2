@@ -56,13 +56,14 @@ public sealed class ResponseHardener
         var settings = security.Settings;
         var config = settings.Config.Headers;
 
-        // A page from the output cache has the nonce of the request that rendered it in its HTML: answer with that
-        // one, or the browser blocks every script and style on the page. The carrier header never leaves the server.
-        if (headers.TryGetValue(CspNonceProvider.CachedNonceHeader, out var cachedNonce))
+        // A page from the output cache has the nonce of the request that rendered it in its HTML. The body is
+        // rewritten to a fresh nonce on the way out (WebCachedNonceMiddleware), and the policy names that one; when it
+        // cannot be, the stored nonce is used. The carrier header never leaves the server.
+        if (headers.ContainsKey(CspNonceProvider.CachedNonceHeader))
         {
-            headers.Remove(CspNonceProvider.CachedNonceHeader);
             if (Caching.Services.WebLogicOutputCachePolicy.IsServedFromCache(httpContext))
-                CspNonceProvider.Adopt(httpContext, cachedNonce.ToString());
+                CspNonceProvider.SwapForCachedPage(httpContext, _nonce);
+            headers.Remove(CspNonceProvider.CachedNonceHeader);
         }
 
         foreach (var name in ManagedHeaders)

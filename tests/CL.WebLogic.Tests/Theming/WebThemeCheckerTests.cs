@@ -43,6 +43,29 @@ public sealed class WebThemeCheckerTests : IDisposable
     }
 
     [Fact]
+    public void Linked_folders_are_not_followed() // security audit INFO-04
+    {
+        var outside = Directory.CreateTempSubdirectory("wl-themecheck-out-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "broken.html"), "{if:");
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(_theme, "linked"), outside);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                return; // Windows without the symlink privilege; Linux CI runs the rest.
+            }
+            Assert.Empty(WebThemeChecker.Check(_theme));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
     public void A_missing_folder_is_an_error() =>
         Assert.Throws<DirectoryNotFoundException>(() => WebThemeChecker.Check(Path.Combine(_theme, "nope")));
 

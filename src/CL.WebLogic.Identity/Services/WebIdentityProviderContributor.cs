@@ -69,14 +69,14 @@ public sealed partial class WebIdentityProviderContributor : IWebContributor
         ArgumentNullException.ThrowIfNull(builder);
         Api(builder.Map(WebRouteKind.Api, WebOidcEndpoints.DiscoveryPath, (_, _) => ValueTask.FromResult(Discovery()), "GET"), "discovery");
         Api(builder.Map(WebRouteKind.Api, WebOidcEndpoints.JwksPath, JwksAsync, "GET"), "jwks");
-        Page(builder.Map(WebRouteKind.Page, _endpoints.Path("authorize"), AuthorizeAsync, "GET", "POST"), "authorize").AllowCrossSitePost();
+        Page(builder.Map(WebRouteKind.Page, _endpoints.Path("authorize"), AuthorizeAsync, "GET", "POST"), "authorize").WithoutCsrf();
         Page(builder.Map(WebRouteKind.Page, _endpoints.Path("authorize/consent"), ConsentAsync, "POST"), "consent");
-        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("par"), PushAsync, "POST"), "par").AllowCrossSitePost();
-        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("token"), TokenAsync, "POST"), "token").AllowCrossSitePost();
-        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("userinfo"), UserInfoAsync, "GET", "POST"), "userinfo").AllowCrossSitePost();
-        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("revoke"), RevokeAsync, "POST"), "revoke").AllowCrossSitePost();
-        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("introspect"), IntrospectAsync, "POST"), "introspect").AllowCrossSitePost();
-        Page(builder.Map(WebRouteKind.Page, _endpoints.Path("endsession"), EndSessionAsync, "GET", "POST"), "endsession").AllowCrossSitePost();
+        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("par"), PushAsync, "POST"), "par").WithoutCsrf();
+        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("token"), TokenAsync, "POST"), "token").WithoutCsrf();
+        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("userinfo"), UserInfoAsync, "GET", "POST"), "userinfo").WithoutCsrf();
+        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("revoke"), RevokeAsync, "POST"), "revoke").WithoutCsrf();
+        Api(builder.Map(WebRouteKind.Api, _endpoints.Path("introspect"), IntrospectAsync, "POST"), "introspect").WithoutCsrf();
+        Page(builder.Map(WebRouteKind.Page, _endpoints.Path("endsession"), EndSessionAsync, "GET", "POST"), "endsession").WithoutCsrf();
         Page(builder.Map(WebRouteKind.Page, _endpoints.Path("endsession/confirm"), ConfirmEndSessionAsync, "POST"), "endsession.confirm");
         return Task.CompletedTask;
     }

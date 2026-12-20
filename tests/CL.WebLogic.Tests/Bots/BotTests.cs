@@ -159,6 +159,23 @@ public sealed class BotTests
     }
 
     [Fact]
+    public async Task A_flood_of_new_addresses_does_not_empty_the_whole_cache() // security audit INFO-01
+    {
+        var dns = new FakeDns();
+        var verifier = Verifier(dns, new FakeRanges(), new ManualTimeProvider());
+        var yandex = Bot(verifier, "YandexBot");
+        var addresses = Enumerable.Range(0, 10_001).Select(i => new IPAddress([10, (byte)(i >> 16), (byte)(i >> 8), (byte)i])).ToArray();
+        foreach (var address in addresses)
+            await verifier.VerifyAsync(yandex, address, CancellationToken.None);
+
+        // Clearing everything at 10,000 entries sent nearly every address back to DNS; trimming keeps most of them.
+        var before = dns.ReverseCalls;
+        foreach (var address in addresses)
+            await verifier.VerifyAsync(yandex, address, CancellationToken.None);
+        Assert.True(dns.ReverseCalls - before < 2_000, $"{dns.ReverseCalls - before} lookups again");
+    }
+
+    [Fact]
     public async Task A_slow_dns_answer_is_undecided()
     {
         var dns = new FakeDns { Gate = new TaskCompletionSource() };

@@ -42,6 +42,7 @@ public sealed partial class WebCmsContributor
         Route("/entries/{id}", SaveAsync, "PUT", "entries.save").RequirePermissions(_options.EditPermission);
         Route("/entries/{id}/revisions", RevisionsAsync, "GET", "entries.revisions").RequirePermissions(_options.EditPermission);
         Route("/entries/{id}/preview", PreviewLinkAsync, "POST", "entries.preview").RequirePermissions(_options.EditPermission);
+        Route("/entries/{id}/preview/revoke", (r, ct) => ChangeAsync(r, "revoke-previews", ct), "POST", "entries.preview.revoke").RequirePermissions(_options.EditPermission);
         Route("/entries/{id}/publish", (r, ct) => ChangeAsync(r, "publish", ct), "POST", "entries.publish").RequirePermissions(_options.PublishPermission);
         Route("/entries/{id}/unpublish", (r, ct) => ChangeAsync(r, "unpublish", ct), "POST", "entries.unpublish").RequirePermissions(_options.PublishPermission);
         Route("/entries/{id}/slug", (r, ct) => ChangeAsync(r, "slug", ct), "POST", "entries.slug").RequirePermissions(_options.PublishPermission);
@@ -106,7 +107,9 @@ public sealed partial class WebCmsContributor
     {
         if (ScopeProblem(request, _options.ManagementScope) is { } problem)
             return problem;
-        var body = await request.ReadJsonAsync<WriteRequest>(cancellationToken).ConfigureAwait(false);
+        var (valid, body) = await BodyAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!valid)
+            return BadJson();
         if (body?.Type is null)
             return WebResult.Problem(StatusCodes.Status400BadRequest, detail: "type and title are required.");
         var result = await _cms.CreateAsync(Tenant(request), body.Type, body.Slug, Content(body), request.Identity.UserId, cancellationToken).ConfigureAwait(false);
@@ -128,7 +131,9 @@ public sealed partial class WebCmsContributor
     {
         if (ScopeProblem(request, _options.ManagementScope) is { } problem)
             return problem;
-        var body = await request.ReadJsonAsync<WriteRequest>(cancellationToken).ConfigureAwait(false);
+        var (valid, body) = await BodyAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!valid)
+            return BadJson();
         if (body is null)
             return WebResult.Problem(StatusCodes.Status400BadRequest, detail: "A JSON body is required.");
         return Answer(await _cms.SaveDraftAsync(Tenant(request), request.GetRouteValue("id") ?? "", Content(body), body.Version, request.Identity.UserId, cancellationToken).ConfigureAwait(false));
@@ -149,7 +154,10 @@ public sealed partial class WebCmsContributor
     {
         if (ScopeProblem(request, _options.ManagementScope) is { } problem)
             return problem;
-        var body = await request.ReadJsonAsync<WriteRequest>(cancellationToken).ConfigureAwait(false) ?? new WriteRequest();
+        var (valid, read) = await BodyAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!valid)
+            return BadJson();
+        var body = read ?? new WriteRequest();
         var result = await _cms.CreatePreviewLinkAsync(Tenant(request), request.GetRouteValue("id") ?? "", body.Revision,
             body.Minutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null, cancellationToken).ConfigureAwait(false);
         return result.IsSuccess ? NoStore(WebResult.Json(new { url = result.Value })) : WebResult.Problem(result.Error);
@@ -159,17 +167,36 @@ public sealed partial class WebCmsContributor
     {
         if (ScopeProblem(request, _options.ManagementScope) is { } problem)
             return problem;
-        var body = await request.ReadJsonAsync<WriteRequest>(cancellationToken).ConfigureAwait(false) ?? new WriteRequest();
+        var (valid, read) = await BodyAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!valid)
+            return BadJson();
+        var body = read ?? new WriteRequest();
         var tenant = Tenant(request);
         var id = request.GetRouteValue("id") ?? "";
         var result = change switch
         {
             "publish" => await _cms.PublishAsync(tenant, id, body.Revision, body.Version, cancellationToken).ConfigureAwait(false),
             "unpublish" => await _cms.UnpublishAsync(tenant, id, body.Version, cancellationToken).ConfigureAwait(false),
+            "revoke-previews" => await _cms.RevokePreviewsAsync(tenant, id, body.Version, cancellationToken).ConfigureAwait(false),
             _ => await _cms.ChangeSlugAsync(tenant, id, body.Slug ?? "", body.Version, cancellationToken).ConfigureAwait(false)
         };
         return Answer(result);
     }
+
+    // Malformed JSON is the client's mistake: a 400, not an exception.
+    private static async Task<(bool Valid, WriteRequest? Body)> BodyAsync(WebRequestContext request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (true, await request.ReadJsonAsync<WriteRequest>(cancellationToken).ConfigureAwait(false));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return (false, null);
+        }
+    }
+
+    private static ProblemResult BadJson() => WebResult.Problem(StatusCodes.Status400BadRequest, detail: "The body is not valid JSON.");
 
     private async ValueTask<WebResult> DeleteAsync(WebRequestContext request, CancellationToken cancellationToken)
     {

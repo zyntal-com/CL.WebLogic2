@@ -82,7 +82,12 @@ public sealed class WebHtmlSanitizerOptions
     /// </summary>
     public IList<WebFrameSource> AllowedFrameSources { get; init; } = [];
 
-    /// <summary><c>sandbox</c> written on every kept iframe.</summary>
+    /// <summary>
+    /// <c>sandbox</c> written on every kept iframe. The default includes <c>allow-scripts</c> and
+    /// <c>allow-same-origin</c>, which video players need; together they let a framed page remove its own sandbox.
+    /// That is safe only for other sites: never list this site (or one serving user content) in
+    /// <see cref="AllowedFrameSources"/> while both are set.
+    /// </summary>
     public string FrameSandbox { get; init; } = "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox";
 
     /// <summary><c>allow</c> (permissions policy) written on every kept iframe; null writes none.</summary>

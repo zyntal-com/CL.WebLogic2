@@ -98,7 +98,7 @@ public sealed partial class WebFormService
         }
 
         if (steps.Count > 0)
-            submission.WizardToken = _wizard.Protect(definition.Id, submission.StepIndex, values);
+            submission.WizardToken = _wizard.Protect(definition.Id, submission.StepIndex, values, WizardOwner(request));
         Remember(request, submission);
         if (!submission.IsComplete && submission.IsValid)
             submission.StepHtml = await RenderAsync(request, definition, State(submission), null, cancellationToken).ConfigureAwait(false);
@@ -127,13 +127,17 @@ public sealed partial class WebFormService
         return errors.For(target.Name);
     }
 
+    // Earlier steps were checked for this tenant and user (provider choices, validators): the state stays with them.
+    private static string WizardOwner(WebRequestContext request) =>
+        (request.Security?.TenantId ?? "") + "\n" + (request.Identity.IsAuthenticated ? request.Identity.UserId : "");
+
     private (Dictionary<string, StringValues> Values, int Step, bool Back) CollectValues(WebFormDefinition definition, IFormCollection form, WebRequestContext request)
     {
         var posted = Posted(form, request);
         if (definition.Steps.Count == 0)
             return (posted, 0, false);
 
-        var state = _wizard.Read(definition.Id, form[WebWizardState.TokenField].ToString());
+        var state = _wizard.Read(definition.Id, form[WebWizardState.TokenField].ToString(), WizardOwner(request));
         var step = state is null ? 0 : Math.Clamp(state.Value.Step, 0, definition.Steps.Count - 1);
         var values = state?.Values ?? new Dictionary<string, StringValues>(StringComparer.OrdinalIgnoreCase);
         // Only the current step's fields come from the post; earlier steps come from the protected state.

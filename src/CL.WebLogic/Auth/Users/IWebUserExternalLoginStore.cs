@@ -6,7 +6,10 @@ public interface IWebUserExternalLoginStore
     /// <summary>The user linked to <paramref name="provider"/> / <paramref name="providerKey"/>, or null.</summary>
     Task<WebUser?> FindByExternalLoginAsync(string provider, string providerKey, CancellationToken cancellationToken);
 
-    /// <summary>Links an external identity to a user.</summary>
+    /// <summary>
+    /// Links an external identity to a user. An identity already linked to another user must stay with that user
+    /// (ignore the call, or throw): a link never moves from one account to another.
+    /// </summary>
     Task AddExternalLoginAsync(string userId, string provider, string providerKey, CancellationToken cancellationToken);
 
     /// <summary>

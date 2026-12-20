@@ -89,4 +89,9 @@ test('problem helpers', () => {
   assert.equal(parseProblem(400, { detail: 'd', message: 'm' }).detail, 'd');
   assert.deepEqual(normalizeErrors({ a: '', b: [1, 'x'] }), { b: ['x'] });
   assert.deepEqual(normalizeErrors(['x']), {});
+  // Security audit LOW-13: a field named __proto__ is a field, not the object's prototype.
+  const odd = normalizeErrors(JSON.parse('{"__proto__": ["bad"], "constructor": ["c"]}'));
+  assert.equal(Object.getPrototypeOf(odd), Object.prototype);
+  assert.deepEqual(Object.keys(odd), ['__proto__', 'constructor']);
+  assert.deepEqual(odd.constructor, ['c']);
 });

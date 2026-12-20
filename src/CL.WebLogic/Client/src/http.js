@@ -34,7 +34,7 @@ export function normalizeErrors(errors) {
   if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return result;
   for (const [field, value] of Object.entries(errors)) {
     const messages = (Array.isArray(value) ? value : [value]).filter((m) => typeof m === 'string' && m.length > 0);
-    if (messages.length > 0) result[field] = messages;
+    if (messages.length > 0) Object.defineProperty(result, field, { value: messages, enumerable: true, writable: true, configurable: true });
   }
   return result;
 }

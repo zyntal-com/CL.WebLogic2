@@ -65,7 +65,8 @@ On a route or a group:
 | `WithoutCompression()` | Never compress this route's responses |
 | `AllowPersonalCompression()` | Compress even personal responses when `compression.enabled` is on (BREACH: only for content with no reflected input next to a secret) |
 | `WithCors(policy)` | A CORS policy registered with `web.AddCorsPolicy` (or ASP.NET's `AddCors`); an unknown name stops startup. A policy that allows credentials is also trusted by the CSRF check on these routes |
-| `AllowCrossSitePost()` | Webhooks: skip CSRF origin checks (verify the sender with [`WebWebhookVerifier`](security-pipeline.md#webhooks)) |
+| `AllowCrossSitePost()` | Webhooks: skip CSRF origin checks; requests without the site's cookies need no token (verify the sender with [`WebWebhookVerifier`](security-pipeline.md#webhooks)) |
+| `WithoutCsrf()` | No CSRF checks at all, even with the session cookie: only for endpoints that authenticate every caller in the request (OAuth token endpoints, signed webhooks) |
 | `WithMiddleware(middleware)` | Per-route `IWebMiddleware` |
 | `WithName`, `WithDescription`, `WithTags` | Shown in the explorer |
 

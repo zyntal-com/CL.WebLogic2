@@ -81,8 +81,15 @@ function resolve(url, baseUrl) {
  * @param {string | null | undefined} policy The Content-Security-Policy header(s).
  */
 export function policyNonce(policy) {
-  const match = /'nonce-([A-Za-z0-9+/_=-]+)'/.exec(policy || '');
-  return match ? match[1] : null;
+  // The nonce that applies to style blocks: style-src-elem, then style-src, then default-src.
+  const directives = String(policy || '').split(/[;,]/).map((d) => d.trim().split(/\s+/));
+  for (const name of ['style-src-elem', 'style-src', 'default-src']) {
+    const directive = directives.find((d) => d[0].toLowerCase() === name);
+    if (!directive) continue;
+    const match = directive.map((token) => /^'nonce-([A-Za-z0-9+/_=-]+)'$/.exec(token)).find(Boolean);
+    return match ? match[1] : null;
+  }
+  return null;
 }
 
 /**
@@ -95,7 +102,20 @@ export function policyNonce(policy) {
 export function adoptNonce(root, from, to) {
   if (!from || !to) return;
   for (const style of root.querySelectorAll('style[nonce]')) {
-    if (style.getAttribute('nonce') === from) style.setAttribute('nonce', to);
+    if (style.getAttribute('nonce') !== from) continue;
+    // The nonce goes into the element's internal slot only: an attribute would show this document's nonce to
+    // anything that reads the fetched document (navigate:end) or matches attributes with CSS.
+    style.setAttribute('nonce', '');
+    style.nonce = to;
+  }
+}
+
+/** A fragment id; a malformed escape ("#%E0") is used as written instead of throwing. */
+function decodeHash(fragment) {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
   }
 }
 
@@ -145,12 +165,15 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
   /**
    * Navigates to url (partially when possible). Resolves true when the shell was swapped.
    * @param {string} url
-   * @param {{ replace?: boolean, history?: 'push' | 'none', scroll?: boolean }} [options]
+   * @param {{ replace?: boolean, history?: 'push' | 'none', scroll?: boolean, external?: boolean }} [options]
+   *   external: true to allow another site (otherwise such a URL is ignored).
    */
   async function navigate(url, options = {}) {
     const target = new URL(url, globalThis.location.href);
     // Only web pages: a javascript: or data: URL would run in this page.
     if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
+    // Another site only when the caller says so: a URL from data could otherwise send visitors anywhere.
+    if (target.origin !== globalThis.location.origin && options.external !== true) return false;
     if (!enabled || target.origin !== globalThis.location.origin) {
       globalThis.location.assign(target.href);
       return false;
@@ -227,7 +250,7 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
 
   function settle(shell, hash, scroll) {
     if (scroll) {
-      const anchor = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+      const anchor = hash ? document.getElementById(decodeHash(hash.slice(1))) : null;
       if (anchor) anchor.scrollIntoView();
       else globalThis.scrollTo(0, 0);
     }

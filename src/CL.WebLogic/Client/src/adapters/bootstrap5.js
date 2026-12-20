@@ -6,7 +6,7 @@ import { el } from '../dom.js';
 import { errorId, fieldsNamed, plainAdapter } from './plain.js';
 
 const VARIANTS = { success: 'success', info: 'info', warning: 'warning', danger: 'danger', error: 'danger', primary: 'primary', secondary: 'secondary' };
-const variantOf = (value) => VARIANTS[value] || 'info';
+const variantOf = (value) => (Object.hasOwn(VARIANTS, value) ? VARIANTS[value] : 'info');
 
 function toastContainer() {
   let node = document.querySelector('.wl-bs-toasts');

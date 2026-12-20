@@ -220,6 +220,29 @@ public sealed class AntiforgeryTests
         Assert.Equal(HttpStatusCode.OK, (await (await SecurityTestSite.StartAsync()).Client.PostAsync("/hook", new StringContent("{}"))).StatusCode);
 
     [Fact]
+    public async Task AllowCrossSitePost_still_needs_the_token_when_the_browser_sends_the_session() // security audit LOW-02
+    {
+        await using var host = await SecurityTestSite.StartAsync();
+        var token = await SecurityTestSite.GetCsrfTokenAsync(host.Client); // the client now holds the site's cookies
+
+        var forged = new HttpRequestMessage(HttpMethod.Post, "/hook") { Content = new StringContent("{}") };
+        forged.Headers.Add("Origin", "https://evil.test");
+        forged.Headers.Add("Sec-Fetch-Site", "cross-site");
+        Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.SendAsync(forged)).StatusCode);
+
+        var withToken = new HttpRequestMessage(HttpMethod.Post, "/hook") { Content = new StringContent("{}") };
+        withToken.Headers.Add("Origin", "https://partner.test");
+        withToken.Headers.Add("Sec-Fetch-Site", "cross-site");
+        withToken.Headers.Add("X-CSRF-Token", token);
+        Assert.Equal(HttpStatusCode.OK, (await host.Client.SendAsync(withToken)).StatusCode); // the origin checks stay off
+
+        var server = host.CreateClient(); // a webhook sender: no cookies, no token
+        var hook = new HttpRequestMessage(HttpMethod.Post, "/hook") { Content = new StringContent("{}") };
+        hook.Headers.Add("Origin", "https://partner.test");
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(hook)).StatusCode);
+    }
+
+    [Fact]
     public async Task CsrfEndpoint_IsNotCacheable()
     {
         await using var host = await SecurityTestSite.StartAsync();

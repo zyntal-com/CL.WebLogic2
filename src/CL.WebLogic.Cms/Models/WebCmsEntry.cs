@@ -47,4 +47,10 @@ public sealed record WebCmsEntry
 
     /// <summary>When it was first published (kept when republished).</summary>
     public DateTimeOffset? FirstPublishedAt { get; init; }
+
+    /// <summary>
+    /// Preview links created up to this moment no longer work (set by <c>RevokePreviewsAsync</c> and when the entry is
+    /// unpublished). A custom store must keep it for revocation to work.
+    /// </summary>
+    public DateTimeOffset? PreviewsRevokedAt { get; init; }
 }

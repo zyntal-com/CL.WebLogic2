@@ -21,7 +21,7 @@ namespace CL.WebLogic.OpenApi.Services;
 /// <c>/_weblogic</c> endpoints and routes marked <c>ExcludeFromOpenApi</c>), one per API version and one with every version. Schemas come from <see cref="JsonSchemaExporter"/> with each route's JSON options, so
 /// they match what the route reads and writes. Documents are cached until the routes or the configuration change.
 /// </summary>
-public sealed class WebOpenApiDocumentBuilder
+public sealed partial class WebOpenApiDocumentBuilder
 {
     private static readonly JsonSchemaExporterOptions ExporterOptions = new() { TreatNullObliviousAsNonNullable = true };
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = false };
@@ -31,6 +31,9 @@ public sealed class WebOpenApiDocumentBuilder
     private readonly IEnumerable<IWebAuthenticationHandler> _handlers;
     private readonly ConditionalWeakTable<JsonSerializerOptions, JsonSerializerOptions> _schemaOptions = new();
     private volatile Cache? _cache;
+
+    /// <summary>Documents built so far (tests).</summary>
+    internal int CachedDocuments => _cache?.Documents.Count ?? 0;
 
     /// <summary>Creates the builder.</summary>
     public WebOpenApiDocumentBuilder(WebRouteRegistry routes, WebLogicConfigHolder config, IEnumerable<IWebAuthenticationHandler> handlers)
@@ -58,6 +61,9 @@ public sealed class WebOpenApiDocumentBuilder
             cache = new Cache(_routes.Version, config);
             _cache = cache;
         }
+        // Only versions routes declare get a cache entry: any other string would add one per request.
+        if (version is not null && !Versions.Contains(version, StringComparer.Ordinal))
+            return null;
         return cache.Documents.GetOrAdd(version ?? string.Empty, key => BuildDocument(config, key.Length == 0 ? null : key)) is { Length: > 0 } bytes ? bytes : null;
     }
 
@@ -337,84 +343,5 @@ public sealed class WebOpenApiDocumentBuilder
     private sealed record Cache(long RouteVersion, WebLogicConfig Config)
     {
         public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Documents { get; } = new(StringComparer.Ordinal);
-    }
-
-    /// <summary>Component schemas of one document: object types are named once and referenced.</summary>
-    private sealed class SchemaSet(WebOpenApiDocumentBuilder owner)
-    {
-        private readonly Dictionary<Type, string> _names = [];
-
-        public JsonObject Components { get; } = [];
-
-        public JsonNode Inline(Type type, JsonSerializerOptions options) =>
-            JsonSchemaExporter.GetJsonSchemaAsNode(owner.SchemaOptions(options), type, ExporterOptions);
-
-        public JsonNode Reference(Type type, JsonSerializerOptions options)
-        {
-            if (_names.TryGetValue(type, out var known))
-                return Ref(known);
-            var schema = Inline(type, options);
-            if (!IsObject(schema) || IsDictionary(type))
-                return schema;
-
-            var name = UniqueName(type);
-            _names[type] = name;
-            Components[name] = RebaseReferences(schema, "#/components/schemas/" + name);
-            return Ref(name);
-        }
-
-        private static JsonObject Ref(string name) => new() { ["$ref"] = "#/components/schemas/" + name };
-
-        private static bool IsObject(JsonNode schema) => schema is JsonObject obj && obj["type"] switch
-        {
-            JsonValue v => v.TryGetValue<string>(out var s) && s == "object",
-            JsonArray a => a.Any(n => n is JsonValue v && v.TryGetValue<string>(out var s) && s == "object"),
-            _ => false
-        };
-
-        private static bool IsDictionary(Type type) =>
-            type.GetInterfaces().Append(type).Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>) || i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>));
-
-        // The exporter writes references to recursive types relative to the schema root ("#", "#/properties/x").
-        private static JsonNode RebaseReferences(JsonNode node, string root)
-        {
-            switch (node)
-            {
-                case JsonObject obj:
-                    foreach (var (key, value) in obj.ToList())
-                    {
-                        if (key == "$ref" && value is JsonValue v && v.TryGetValue<string>(out var target) && target.StartsWith('#'))
-                            obj[key] = root + target[1..];
-                        else if (value is not null)
-                            RebaseReferences(value, root);
-                    }
-                    break;
-                case JsonArray array:
-                    foreach (var item in array)
-                        if (item is not null)
-                            RebaseReferences(item, root);
-                    break;
-            }
-            return node;
-        }
-
-        private string UniqueName(Type type)
-        {
-            var name = Name(type);
-            var unique = name;
-            for (var n = 2; Components.ContainsKey(unique); n++)
-                unique = name + n.ToString(CultureInfo.InvariantCulture);
-            return unique;
-        }
-
-        private static string Name(Type type)
-        {
-            if (Nullable.GetUnderlyingType(type) is { } inner)
-                return Name(inner);
-            if (!type.IsGenericType)
-                return type.Name;
-            var tick = type.Name.IndexOf('`', StringComparison.Ordinal);
-            return (tick > 0 ? type.Name[..tick] : type.Name) + "Of" + string.Join("And", type.GetGenericArguments().Select(Name));
-        }
     }
 }

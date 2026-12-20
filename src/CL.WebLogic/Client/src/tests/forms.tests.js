@@ -1,4 +1,4 @@
-import { createForms } from '../forms.js';
+import { createForms, readFormValues } from '../forms.js';
 import { Bus } from '../core.js';
 import { createUi } from '../ui.js';
 import { assert, test, setHtml } from './testkit.js';
@@ -76,4 +76,12 @@ test('double submit is ignored while busy', async (fixture) => {
   await first;
   assert.equal(await second, null);
   assert.equal(requests.length, 1);
+});
+
+test('form fields named like object internals stay plain fields', (fixture) => {
+  // Security audit LOW-13: values[name] = … with name "__proto__" replaced the object's prototype.
+  setHtml(fixture, '<form><input name="__proto__" value="a"><input name="__proto__" value="b"><input name="constructor" value="c"></form>');
+  const values = readFormValues(fixture.querySelector('form'));
+  assert.equal(Object.getPrototypeOf(values), Object.prototype);
+  assert.equal(JSON.stringify(values), '{"__proto__":["a","b"],"constructor":"c"}');
 });

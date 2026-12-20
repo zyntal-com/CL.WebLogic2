@@ -74,9 +74,10 @@ public sealed class WebMarkdownMiddleware
         }
 
         if (response.StatusCode == StatusCodes.Status200OK && isMarkdownRoute
-            && response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
+            && response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true
+            && TryConvert(Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length)) is { } converted)
         {
-            var markdown = Encoding.UTF8.GetBytes(WebMarkdownConverter.Convert(Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length)));
+            var markdown = Encoding.UTF8.GetBytes(converted);
             response.ContentType = "text/markdown; charset=utf-8";
             response.ContentLength = markdown.Length;
             response.Headers.Remove("ETag");
@@ -117,5 +118,18 @@ public sealed class WebMarkdownMiddleware
             index++;
         }
         return markdown is > 0 && (html is null || markdown > html || (markdown == html && markdownAt < htmlAt));
+    }
+
+    // A page whose markup makes the converter's patterns run too long is sent as HTML instead.
+    private static string? TryConvert(string html)
+    {
+        try
+        {
+            return WebMarkdownConverter.Convert(html);
+        }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            return null;
+        }
     }
 }
