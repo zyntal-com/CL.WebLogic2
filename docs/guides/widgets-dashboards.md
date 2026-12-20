@@ -68,8 +68,15 @@ return WebResult.Page("templates/dashboard", new { Dashboard = new WebHtml(html)
 
 The client handles editing (drag and drop plus keyboard moves, add, remove) and saves through
 `/_weblogic/dashboard/{key}`. `WebDashboardLayouts` has the helpers your own code can use:
-`Normalize`, `Move`, `Add`, `Remove`, `IsValidKey`, `NewInstanceId` and `DefaultInstanceId` (stable
-ids for default items, so their settings survive the first save).
+`Normalize`, `Move`, `Add`, `Remove`, `MergeHidden`, `IsValidKey`, `NewInstanceId` and `DefaultInstanceId`
+(stable ids for default items, so their settings survive the first save).
+
+A caller only sees the items it may use: widgets whose access rule (or placement rule) it does not meet, and
+widgets that are not registered right now (a plugin that is not loaded), are left out of `GetAsync`, the
+rendered dashboard and the save answer. Saving keeps those items as they were, in their zone and at their
+position (`MergeHidden`), so a user who lost a permission for a while does not lose the widget. A save
+that names a hidden item's instance id, or carries `null` items, ids, parameters or parameter values, is
+refused with `400`.
 
 ### Who owns a dashboard
 

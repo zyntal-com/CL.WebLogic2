@@ -17,13 +17,13 @@ document.addEventListener('wl:ready', ({ detail: wl }) => {
 
 | Area | What it does |
 |---|---|
-| `http` | `get`, `post`, `request`: adds the CSRF header for same-origin requests (fetching a token on demand), aborts by key, timeouts, parses ProblemDetails. `post(url, value)` sends `value` as JSON; for form posts and uploads use `request(url, { method: 'POST', form })` (see below) |
-| `forms` | Enhances `data-wl-form`: validates with the server's schema, conditional fields, repeaters, upload progress, double-submit guard, shows server errors, runs result commands |
-| `navigation` | Partial navigation: swaps `data-wl-shell`, updates title and meta, restores scroll and focus. Opt out per link with `data-wl-nav="off"`. A page with another layout loads in full (see below) |
+| `http` | `get`, `post`, `request`: adds the CSRF header for same-origin requests (fetching a token on demand), keyed requests (see below), timeouts, parses ProblemDetails. `post(url, value)` sends `value` as JSON; for form posts and uploads use `request(url, { method: 'POST', form })` (see below) |
+| `forms` | Enhances `data-wl-form`: validates with the server's schema, conditional fields, repeaters, upload progress, double-submit guard, shows server errors, runs result commands. `method="get"` forms send their values in the query string; the CSRF field is never sent to another site |
+| `navigation` | Partial navigation: swaps `data-wl-shell`, updates title and meta, restores scroll and focus. Opt out per link with `data-wl-nav="off"`. A page with another layout loads in full (see below). Back or Forward over an in-page `#anchor` jump only scrolls; the page is not fetched again |
 | `modules` | `WebLogic.modules.define('chart', (el, wl) => () => cleanup)` mounted on `data-wl-module="chart"`, unmounted when swapped out |
 | `widgets` | Widget refresh (`data-wl-refresh`), actions (`data-wl-action="/url"` with `data-wl-payload`, `data-wl-confirm`, `data-wl-target`, `data-wl-swap`) |
-| `dashboard` | Layout editing: drag and drop, keyboard moves, add, remove, optimistic-concurrency save |
-| `realtime` | SSE/WebSocket connect, reconnect with back-off, `Last-Event-ID`, `subscribe(type, handler)` |
+| `dashboard` | Layout editing: drag and drop, keyboard moves, add, remove, optimistic-concurrency save (saves of one dashboard run one after the other, each with the version the previous one answered) |
+| `realtime` | SSE/WebSocket connect, reconnect with back-off (at once when the browser comes back online), `Last-Event-ID`, `subscribe(type, handler)` |
 | `passkeys` | WebAuthn ceremonies from the server's JSON options: `data-wl-passkey="signin\|register\|verify\|autofill"` buttons, `signIn`, `register`, `verify`, `startAutofill` ([Passkeys](passkeys.md)) |
 | `commands` | Allowlisted server commands: toast, overlay, redirect/navigate (local URLs only), reload, replace, remove, addClass, removeClass |
 | `ui` | Toasts, overlays, field errors, progress bar, screen-reader announcements, through a UI adapter |
@@ -36,8 +36,15 @@ const { data } = await wl.http.get('/api/quota');                               
 await wl.http.post('/api/theme', { theme: 'dark' });                                // body: JSON
 const form = new FormData(); form.append('file', file); form.append('bucket', 'forum');
 await wl.http.request('/api/media', { method: 'POST', form });                       // body: multipart (or URLSearchParams)
-await wl.http.request('/search?q=' + encodeURIComponent(q), { key: 'search' });      // a newer call with the same key aborts the older one
+await wl.http.request('/search?q=' + encodeURIComponent(q), { key: 'search' });      // a newer GET with the same key aborts the older one
+await wl.http.request('/api/order', { method: 'PUT', json: order, key: 'order' });  // writes with the same key run in turn
 ```
+
+A `key` makes a newer GET or HEAD cancel the older one still in flight (an outdated read is worth nothing). Other
+methods with the same key are never cancelled: the server may already have acted on the first one, so the
+next one waits for it and then runs. A cancelled request rejects with an `AbortError`; the built-in forms,
+widgets and dashboards ignore it. Whether a URL is on this site is judged after resolving it against
+`document.baseURI`, the way `fetch` resolves it.
 
 Every same-origin request carries the CSRF header, so POST routes accept them without a token field. Calls
 resolve to `{ data, status, headers, response }` (`data` is parsed JSON or text). A non-2xx response throws

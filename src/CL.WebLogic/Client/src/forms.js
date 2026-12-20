@@ -26,12 +26,45 @@ export function readFormValues(form) {
 }
 
 /**
- * @param {{ http: any, ui: any, commands: any, bus: any, navigate: (url: string) => any, config: any }} services
+ * The URL of a GET (or HEAD) submit: the form's values replace the action's query string, as a
+ * browser does; a file field contributes its file name. The CSRF field is left out: a token never
+ * goes into a URL.
+ * @param {string} url
+ * @param {FormData} data
+ * @param {string} baseUrl
+ * @param {string} [csrfField]
  */
-export function createForms({ http, ui, commands, bus, navigate, config }) {
+export function queryUrl(url, data, baseUrl, csrfField) {
+  const target = new URL(url, baseUrl);
+  const query = new URLSearchParams();
+  for (const [name, value] of data) {
+    if (name === csrfField) continue;
+    query.append(name, typeof value === 'string' ? value : value.name);
+  }
+  target.search = query.toString();
+  return target.href;
+}
+
+/** What relative URLs resolve against: the document's base URL, as fetch and XMLHttpRequest do. */
+const documentBase = () => globalThis.document?.baseURI || globalThis.location.href;
+
+/** True when url, resolved like fetch resolves it, is on this site. */
+function onThisSite(url) {
+  try {
+    return isSameOrigin(new URL(url, documentBase()).href, globalThis.location.origin);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {{ http: any, ui: any, commands: any, bus: any, navigate: (url: string) => any, config: any,
+ *           unmount?: (root: Element) => void }} services
+ */
+export function createForms({ http, ui, commands, bus, navigate, config, unmount }) {
   const bound = new WeakSet();
 
-  const extras = createFormExtras({ http, ui, config });
+  const extras = createFormExtras({ http, ui, config, unmount });
   const schemaOf = (form) => readJson(form, 'script[type="application/json"][data-wl-form-schema]') || { fields: [] };
   const messagesOf = (schema) => ({ ...defaultMessages, ...(schema.messages || {}) });
 
@@ -115,19 +148,25 @@ export function createForms({ http, ui, commands, bus, navigate, config }) {
     } catch {
       data = new FormData(form);
     }
-    const url = (submitter && submitter.getAttribute('formaction')) || form.getAttribute('action') || globalThis.location.href;
+    const action = (submitter && submitter.getAttribute('formaction')) || form.getAttribute('action') || globalThis.location.href;
     const method = ((submitter && submitter.getAttribute('formmethod')) || form.getAttribute('method') || 'post').toUpperCase();
+    const bodyless = method === 'GET' || method === 'HEAD';
+    // The CSRF token only ever goes to this site, like every other request (http.js).
+    if (config.csrfField && !onThisSite(action)) data.delete(config.csrfField);
 
     form.dataset.wlBusy = '1';
     setBusy(form, true);
     ui.progress.start();
+    let url = action;
     try {
-      const { data: result, url: answeredBy } = hasFiles(form)
+      // GET and HEAD carry no body: the values go into the query string instead.
+      if (bodyless) url = queryUrl(action, data, documentBase(), config.csrfField);
+      const { data: result, url: answeredBy } = !bodyless && hasFiles(form)
         ? await upload(form, url, method, data)
-        : await http.request(url, { method, form: data, headers: { Accept: 'application/json' }, key: 'form:' + url })
+        : await http.request(url, { method, form: bodyless ? undefined : data, headers: { Accept: 'application/json' }, key: 'form:' + action })
           .then((r) => ({ data: r.data, url: (r.response && r.response.url) || url }));
       // Commands (which can swap HTML in) only come from this site, like widget fragments.
-      handleResult(form, result, isSameOrigin(answeredBy, globalThis.location.origin));
+      handleResult(form, result, onThisSite(answeredBy));
       return result;
     } catch (error) {
       handleError(form, error);
@@ -156,11 +195,12 @@ export function createForms({ http, ui, commands, bus, navigate, config }) {
   }
 
   function handleError(form, error) {
+    if (error && error.name === 'AbortError') return; // cancelled on purpose (a newer submit replaced it)
     if (error instanceof HttpError) {
       const errors = error.problem.errors;
       ui.showErrors(form, errors, Object.keys(errors).length > 0 ? error.problem.title : error.problem.detail || error.problem.title);
-    } else if (error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
-      ui.toast('The request was cancelled or timed out.', 'warning');
+    } else if (error && error.name === 'TimeoutError') {
+      ui.toast('The request timed out.', 'warning');
     } else {
       ui.toast('Something went wrong. Please try again.', 'danger');
     }
@@ -170,8 +210,7 @@ export function createForms({ http, ui, commands, bus, navigate, config }) {
   /** XMLHttpRequest upload with progress (fetch has no upload progress). */
   async function upload(form, url, method, data) {
     // The token only ever goes to this site, like every other request (http.js).
-    const sameOrigin = isSameOrigin(url, globalThis.location.origin);
-    const token = sameOrigin ? await http.csrfToken() : null;
+    const token = onThisSite(url) ? await http.csrfToken() : null;
     const progress = form.querySelector('progress[data-wl-form-progress]');
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();

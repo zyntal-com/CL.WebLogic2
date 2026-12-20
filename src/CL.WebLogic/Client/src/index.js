@@ -51,7 +51,7 @@ function create() {
   };
   const navigate = (url, options) => navigation.navigate(url, options);
   const commands = createCommands({ ui, navigate, swap, enhance, unmount: modules.unmount });
-  const forms = createForms({ http, ui, commands, bus, navigate, config });
+  const forms = createForms({ http, ui, commands, bus, navigate, config, unmount: modules.unmount });
   const widgets = createWidgets({ http, commands, ui, bus, swap, enhance, unmount: modules.unmount });
   const dashboard = createDashboard({ http, ui, bus, swap, enhance, unmount: modules.unmount });
   const realtime = createRealtime({ bus, config });

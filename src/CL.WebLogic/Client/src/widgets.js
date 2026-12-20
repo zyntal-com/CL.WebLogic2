@@ -11,11 +11,21 @@ import { isLocalUrl, isSameOrigin } from './url.js';
 
 const MIN_INTERVAL_SECONDS = 5;
 
+/** A request cancelled on purpose (a newer one replaced it, or the caller aborted): nothing to report. */
+const isAbort = (error) => Boolean(error && error.name === 'AbortError');
+
 /**
  * @param {{ http: any, commands: any, ui: any, bus: any, swap: Function, enhance: (root: Element) => void, unmount: (root: Element) => void }} services
  */
 export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount }) {
   const timers = new Map();
+  // Request keys are per element: two widgets with the same URL never cancel each other.
+  const ids = new WeakMap();
+  let nextId = 0;
+  const keyOf = (prefix, element, url) => {
+    if (!ids.has(element)) ids.set(element, ++nextId);
+    return `${prefix}:${ids.get(element)}:${url}`;
+  };
   let listening = false;
 
   /** Starts click handling and refresh timers in root. */
@@ -66,13 +76,14 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
       const result = await http.request(url, {
         method,
         json: method === 'GET' ? undefined : payload,
-        key: 'action:' + url,
+        key: keyOf('action', element, url),
         headers: { Accept: 'application/json, text/html' }
       });
       apply(element, result, target(element), element.getAttribute('data-wl-swap') || 'inner');
       bus.emit('action:done', { element, url, data: result.data });
       return result.data;
     } catch (error) {
+      if (isAbort(error)) return null;
       ui.toast(error && error.problem ? error.problem.detail || error.problem.title : 'The action failed.', 'danger');
       bus.emit('action:error', { element, url, error });
       return null;
@@ -89,10 +100,11 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
     const url = element.getAttribute('data-wl-refresh');
     if (!isLocalUrl(url)) return false;
     try {
-      const result = await http.request(url, { key: 'refresh:' + url, headers: { Accept: 'text/html' } });
+      const result = await http.request(url, { key: keyOf('refresh', element, url), headers: { Accept: 'text/html' } });
       apply(element, result, element, element.getAttribute('data-wl-swap') || 'inner');
       return true;
     } catch (error) {
+      if (isAbort(error)) return false;
       bus.emit('refresh:error', { element, url, error });
       return false;
     }

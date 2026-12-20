@@ -14,7 +14,7 @@ const markup = (version = 1) => `<div data-wl-dashboard="home" data-wl-dashboard
 
 const active = [];
 
-function setup(fixture, respond) {
+function setup(fixture, respond, ui = createUi()) {
   while (active.length) active.pop().destroy();
   setHtml(fixture, markup());
   const requests = [];
@@ -24,7 +24,7 @@ function setup(fixture, respond) {
       return respond(url, options);
     }
   };
-  const dashboard = createDashboard({ http, ui: createUi(), bus: new Bus(), swap, enhance: () => {}, unmount: () => {}, root: fixture });
+  const dashboard = createDashboard({ http, ui, bus: new Bus(), swap, enhance: () => {}, unmount: () => {}, root: fixture });
   dashboard.bind(fixture);
   active.push(dashboard);
   return { dashboard, requests, element: fixture.querySelector('[data-wl-dashboard]') };
@@ -94,4 +94,35 @@ test('a conflict reloads the dashboard from the server', async (fixture) => {
   assert.equal(await dashboard.save(element), null);
   assert.equal(requests[1].url, '/_weblogic/dashboard/home?format=html&zone=main&zone=side');
   assert.equal(fixture.querySelector('[data-wl-dashboard]').getAttribute('data-wl-dashboard-version'), '7');
+});
+
+test('quick moves save one after the other, each with the version the last save answered', async (fixture) => {
+  // Audit M11: the second PUT aborted the first (already committed) and sent a stale version: a spurious 409.
+  let version = 1;
+  const pending = [];
+  const { dashboard, element, requests } = setup(fixture, () => new Promise((resolve) => pending.push(() => resolve({ data: { version: ++version }, headers: new Headers() }))));
+  const a = element.querySelector('[data-wl-dashboard-item="a"]');
+  const first = dashboard.move(a, element.querySelector('[data-wl-dashboard-zone="side"]'), 0);
+  const second = dashboard.move(a, element.querySelector('[data-wl-dashboard-zone="main"]'), 0);
+  await tick();
+  assert.equal(requests.length, 1, 'the second save waits');
+  pending.shift()();
+  await first;
+  await tick();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].options.json.version, 2);
+  assert.deepEqual(requests[1].options.json.items.map((i) => i.instanceId + '@' + i.zone), ['a@main', 'b@main']);
+  pending.shift()();
+  await second;
+  assert.equal(element.getAttribute('data-wl-dashboard-version'), '3');
+});
+
+test('a cancelled save is not reported as a failure', async (fixture) => {
+  const toasts = [];
+  const ui = { ...createUi(), toast: (message) => toasts.push(message) };
+  const { dashboard, element } = setup(fixture, async () => {
+    throw new DOMException('cancelled', 'AbortError');
+  }, ui);
+  assert.equal(await dashboard.save(element), null);
+  assert.equal(toasts.length, 0);
 });
