@@ -68,13 +68,20 @@ public sealed class ResponseHardener
 
         foreach (var name in ManagedHeaders)
         {
-            if (headers.ContainsKey(name) && !security.HeaderOverrides.ContainsKey(name))
+            if (headers.TryGetValue(name, out var handlerValue) && !security.HeaderOverrides.ContainsKey(name)
+                && !(name == "X-Content-Type-Options" && handlerValue == "nosniff")) // the value the policy writes anyway
                 _context.Logger.Debug($"Handler-set '{name}' replaced by the security policy [{httpContext.TraceIdentifier}]. Use request.Security.OverrideHeader to change it.");
         }
 
         headers.Remove("Content-Security-Policy");
         headers.Remove("Content-Security-Policy-Report-Only");
-        if (PolicyFor(security) is { } csp)
+        if (CspBuilder.IsXmlDocument(httpContext.Response.ContentType))
+        {
+            // A sitemap or feed: the site policy would break the browser's XML viewer, and this one is stricter for it.
+            if (CspBuilder.XmlDocument(config) is { } xml && settings.ContentSecurityPolicy is not null)
+                headers[config.CspReportOnly ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy"] = xml;
+        }
+        else if (PolicyFor(security) is { } csp)
         {
             var value = csp.Replace(CspBuilder.NoncePlaceholder, _nonce.GetNonce(httpContext), StringComparison.Ordinal);
             headers[config.CspReportOnly ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy"] = value;
@@ -131,7 +138,7 @@ public sealed class ResponseHardener
     }
 
     private static bool RequiresSignIn(WebRouteMetadata route) =>
-        !route.AllowAnonymous || route.RequiredGroups.Count > 0 || route.RequiredPermissions.Count > 0 || route.Policies.Count > 0;
+        !route.AllowAnonymous || route.HasAccessRequirements;
 
     private static void Set(IHeaderDictionary headers, string name, string value)
     {

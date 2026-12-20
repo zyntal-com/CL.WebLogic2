@@ -33,7 +33,12 @@ names the new one. Visitors never share a nonce. A copy kept by a CDN or proxy i
 replays the nonce it stored, so keep `Cache-Control: public` lifetimes short for pages that rely on nonces.
 Because the body changes on every hit, an ETag on such a page also changes every time.
 
-Evict with `IWebCacheInvalidator.EvictTagsAsync(["pages"], ct)`, for example after publishing a post.
+Evict with `IWebCacheInvalidator.EvictTagsAsync(["pages"], ct)`, for example after publishing a post, or let the
+write routes do it: `.EvictsCacheTags("pages")` on a route or group evicts the tags after every successful unsafe
+request (POST, PUT, PATCH, DELETE answered below 400).
+
+Concurrent misses for the same page each render it (no request locking): with locking, a waiting request failed
+when the first visitor went away.
 For several nodes, register a shared `IOutputCacheStore` (ASP.NET) on your cache server.
 
 ### CDNs

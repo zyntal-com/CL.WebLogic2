@@ -232,7 +232,7 @@ public sealed class WebSitemapService
     private static bool IsListed(WebRouteMetadata route) =>
         route.Kind == WebRouteKind.Page
         && route.AllowAnonymous
-        && route.RequiredGroups.Count == 0 && route.RequiredPermissions.Count == 0 && route.Policies.Count == 0 && route.RecentSignIn is null
+        && !route.HasAccessRequirements
         && route.Methods.Contains("GET", StringComparer.OrdinalIgnoreCase)
         && !route.Pattern.Contains('{', StringComparison.Ordinal) && !route.Pattern.Contains('*', StringComparison.Ordinal)
         && !route.Pattern.StartsWith("/_weblogic", StringComparison.OrdinalIgnoreCase)

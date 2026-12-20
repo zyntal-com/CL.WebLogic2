@@ -28,8 +28,14 @@ public sealed class WebRouteSettings
     /// <summary>Caller must hold every one of these permissions.</summary>
     public List<string> RequiredPermissions { get; } = [];
 
+    /// <summary>Caller must hold at least one permission of every set (each <c>RequireAnyPermission</c> call adds a set).</summary>
+    public List<IReadOnlyList<string>> RequiredAnyPermissions { get; } = [];
+
     /// <summary>Named authorization policies that must all succeed.</summary>
     public List<string> Policies { get; } = [];
+
+    /// <summary>Cache tags evicted after a successful unsafe request (POST, PUT, PATCH, DELETE answered below 400).</summary>
+    public List<string> EvictCacheTags { get; } = [];
 
     /// <summary>Named CORS policy, or null for none.</summary>
     public string? CorsPolicy { get; set; }
@@ -110,7 +116,9 @@ public sealed class WebRouteSettings
         Tags.InsertRange(0, source.Tags.Except(Tags, StringComparer.OrdinalIgnoreCase));
         RequiredGroups.InsertRange(0, source.RequiredGroups.Except(RequiredGroups, StringComparer.OrdinalIgnoreCase));
         RequiredPermissions.InsertRange(0, source.RequiredPermissions.Except(RequiredPermissions, StringComparer.OrdinalIgnoreCase));
+        RequiredAnyPermissions.InsertRange(0, source.RequiredAnyPermissions);
         Policies.InsertRange(0, source.Policies.Except(Policies, StringComparer.Ordinal));
+        EvictCacheTags.InsertRange(0, source.EvictCacheTags.Except(EvictCacheTags, StringComparer.Ordinal));
         Middleware.InsertRange(0, source.Middleware);
         LoginPath ??= source.LoginPath;
         Layout ??= source.Layout;
