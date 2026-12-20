@@ -22,4 +22,17 @@ public sealed class WebDataTablesTests
         Assert.All(all, name => Assert.StartsWith("wl_", name, StringComparison.Ordinal));
         Assert.DoesNotContain("wl_users", Names(WebDataTables.For(WebDataStores.All & ~WebDataStores.Users & ~WebDataStores.ApiKeys)));
     }
+
+    [Fact]
+    public void Every_tenant_column_holds_the_same_tenant_ids() // L40
+    {
+        static int Size(Type row) =>
+            System.Reflection.CustomAttributeExtensions.GetCustomAttribute<CL.Data.ColumnAttribute>(row.GetProperty("TenantId")!)!.Size;
+
+        var expected = Size(typeof(CL.WebLogic.Data.Entities.UserRow));
+        Assert.Equal(128, expected);
+        Assert.Equal(expected, Size(typeof(CL.WebLogic.Data.Entities.AuditRow)));
+        Assert.Equal(expected, Size(typeof(CL.WebLogic.Cms.Data.Entities.CmsEntryRow)));
+        Assert.Equal(expected, Size(typeof(CL.WebLogic.Cms.Data.Entities.CmsRedirectRow)));
+    }
 }

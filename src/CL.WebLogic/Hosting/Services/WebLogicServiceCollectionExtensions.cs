@@ -98,7 +98,8 @@ public static class WebLogicServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebThemeSource, LocalThemeSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebThemeSource, GitThemeSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebThemeSource, StorageThemeSource>());
-        services.TryAddSingleton<ThemeSyncService>();
+        services.TryAddSingleton(sp => new ThemeSyncService(sp.GetServices<IWebThemeSource>(), sp.GetRequiredService<IWebThemeRoot>(),
+            sp.GetRequiredService<WebLogicConfigHolder>(), sp.GetRequiredService<ThemeTemplateLoader>(), sp.GetRequiredService<IWebLogicContext>(), ThemeCaches(sp)));
         services.TryAddSingleton(sp => new ThemeAssetResolver(sp.GetRequiredService<WebActiveTheme>(), sp.GetRequiredService<WebLogicConfigHolder>(), sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ThemeAssetContributor>();
         services.TryAddSingleton<PluginAssetContributor>();
@@ -114,6 +115,12 @@ public static class WebLogicServiceCollectionExtensions
         configure?.Invoke(builder);
         return builder;
     }
+
+    // Everything a theme sync must drop: the built-in caches (or their replacements, when they are theme caches too)
+    // and any app cache registered as IWebThemeCache.
+    private static IEnumerable<IWebThemeCache> ThemeCaches(IServiceProvider sp) =>
+        new object?[] { sp.GetService<WebThemeChain>(), sp.GetService<ThemeAssetResolver>(), sp.GetService<ITemplateAssetUrlResolver>(), sp.GetService<IWebTextResources>() }
+            .OfType<IWebThemeCache>().Concat(sp.GetServices<IWebThemeCache>());
 
     private static void AddTemplates(IServiceCollection services)
     {

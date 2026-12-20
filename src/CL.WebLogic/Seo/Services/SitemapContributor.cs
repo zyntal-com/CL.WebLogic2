@@ -82,7 +82,7 @@ public sealed class SitemapContributor : IWebContributor
         if (For(request) is not { } target)
             return WebResult.Status(404);
         var limit = _options.MaxEntries;
-        var count = await _sitemap.CountAsync(target, (long)limit * WebSitemapOptions.ProtocolMaxFiles + 1, cancellationToken).ConfigureAwait(false);
+        var count = await _sitemap.GetListedCountAsync(target, cancellationToken).ConfigureAwait(false);
         if (count <= limit)
             return Cached(new WebSitemapStreamResult((stream, ct) => _sitemap.WriteUrlSetAsync(stream, target, 0, ct), _options.Gzip));
 
@@ -100,7 +100,8 @@ public sealed class SitemapContributor : IWebContributor
             return WebResult.Status(404);
         var skip = (long)(file - 1) * _options.MaxEntries;
         // A file exists only when the index lists it: there are more entries than one file holds, and some at this position.
-        var count = await _sitemap.CountAsync(target, Math.Max(skip + 1, _options.MaxEntries + 1L), cancellationToken).ConfigureAwait(false);
+        // The (cached) count answers that without reading the catalog up to the file.
+        var count = await _sitemap.GetListedCountAsync(target, cancellationToken).ConfigureAwait(false);
         if (count <= _options.MaxEntries || count <= skip)
             return WebResult.Status(404);
         return Cached(new WebSitemapStreamResult((stream, ct) => _sitemap.WriteUrlSetAsync(stream, target, skip, ct), _options.Gzip));
@@ -112,6 +113,9 @@ public sealed class SitemapContributor : IWebContributor
         var size = _options.HtmlPageSize;
         var page = int.TryParse(request.GetQuery("page"), NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p >= 1 ? p : 1;
         var skip = (long)(page - 1) * size;
+        // Pages past the end answer 404 from the (cached) count, without reading the catalog up to them.
+        if (page > 1 && await _sitemap.GetListedCountAsync(target, cancellationToken).ConfigureAwait(false) <= skip)
+            return WebResult.Status(404);
         var entries = new List<WebSitemapEntry>();
         long position = 0;
         var more = false;

@@ -75,17 +75,33 @@ public sealed partial class WebBotVerifier : Security.Services.IWebNodeLocalStor
         if (_results.TryGet(key, out var cached))
             return cached;
 
-        var lazy = _inflight.GetOrAdd(key, _ => new Lazy<Task<WebBotVerification>>(() => LookUpAsync(bot, address, key)));
+        // The lookup removes its own entry when it ends, so a caller that gives up (client abort) cannot leave a finished
+        // lookup behind to answer for the key after its result expired.
+        var lazy = _inflight.GetOrAdd(key, _ => NewLookup(bot, address, key));
+        return await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private Lazy<Task<WebBotVerification>> NewLookup(WebBotDefinition bot, IPAddress address, string key)
+    {
+        Lazy<Task<WebBotVerification>>? lazy = null;
+        lazy = new Lazy<Task<WebBotVerification>>(() => LookUpOnceAsync(bot, address, key, lazy!));
+        return lazy;
+    }
+
+    private async Task<WebBotVerification> LookUpOnceAsync(WebBotDefinition bot, IPAddress address, string key, Lazy<Task<WebBotVerification>> self)
+    {
         try
         {
-            return await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await LookUpAsync(bot, address, key).ConfigureAwait(false);
         }
         finally
         {
-            if (lazy.Value.IsCompleted)
-                _inflight.TryRemove(new KeyValuePair<string, Lazy<Task<WebBotVerification>>>(key, lazy));
+            _inflight.TryRemove(new KeyValuePair<string, Lazy<Task<WebBotVerification>>>(key, self));
         }
     }
+
+    /// <summary>Lookups in progress (tests).</summary>
+    internal int InflightCount => _inflight.Count;
 
     // The bot's published networks when loaded; starts a background download when missing or old.
     private IReadOnlyList<IPNetwork>? Networks(WebBotDefinition bot, DateTimeOffset now)

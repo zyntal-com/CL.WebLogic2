@@ -1,5 +1,6 @@
 using System.Net;
 using CL.WebLogic.Testing.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CL.WebLogic.IntegrationTests.Theming;
 
@@ -27,6 +28,34 @@ public sealed class ThemeAssetTests
         Assert.Equal("body{}", await response.Content.ReadAsStringAsync());
         Assert.NotNull(response.Headers.ETag);
         Assert.Contains("max-age=3600", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task Asset_in_another_letter_case_is_404_on_every_platform() // M12
+    {
+        await using var host = await StartWithThemeAsync();
+
+        Assert.Equal(HttpStatusCode.OK, (await host.Client.GetAsync("/assets/site.css")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await host.Client.GetAsync("/assets/SITE.css")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await host.Client.GetAsync("/assets/site.CSS")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_theme_sync_refreshes_asset_fingerprints_when_files_are_never_rechecked() // L25
+    {
+        await using var host = await WebLogicTestHost.StartAsync(new WebLogicTestHostOptions
+        {
+            Config = new Configuration.Models.WebLogicConfig { Theme = new Configuration.Models.ThemeConfig { TemplateChangeCheckSeconds = 0 } }
+        });
+        host.WriteContentFile("theme/assets/site.css", "body{}");
+        var urls = host.Services.GetRequiredService<Templates.Rendering.ITemplateAssetUrlResolver>();
+        var before = urls.GetUrl("site.css");
+
+        host.WriteContentFile("theme/assets/site.css", "body{color:red}");
+        Assert.Equal(before, urls.GetUrl("site.css"));
+        await host.Services.GetRequiredService<CL.WebLogic.Theming.Services.ThemeSyncService>().RefreshAsync(CancellationToken.None);
+
+        Assert.NotEqual(before, urls.GetUrl("site.css"));
     }
 
     [Fact]

@@ -62,7 +62,31 @@ public sealed class MarkdownConverterTests
         Assert.DoesNotContain("JAVASCRIPT", markdown, StringComparison.Ordinal); // the link is dropped, its text stays
         Assert.Contains("[a \\] b c](/b)", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("vbscript", markdown, StringComparison.Ordinal);
-        Assert.Contains("![x\\](javascript:y)](/i.png)", markdown, StringComparison.Ordinal);
+        Assert.Contains("![x\\]\\(javascript:y\\)](/i.png)", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Page_text_cannot_become_live_markdown_or_html() // L22
+    {
+        var markdown = WebMarkdownConverter.Convert(
+            "<body><p>[x](javascript:alert(1)) &lt;img src=x onerror=alert(1)&gt; *bold* _em_ `tick` \\ # ! </p>"
+            + "<p>- not a list</p><p>1. not numbered</p><p>+ plus</p>"
+            + "<p><code>a`b</code></p><pre>```\n[x](javascript:y)\n```</pre></body>");
+
+        Assert.Contains("\\[x\\]\\(javascript:alert\\(1\\)\\)", markdown, StringComparison.Ordinal);
+        Assert.Contains("\\<img src=x onerror=alert\\(1\\)\\>", markdown, StringComparison.Ordinal);
+        Assert.Contains("\\*bold\\* \\_em\\_ \\`tick\\` \\\\ \\# \\!", markdown, StringComparison.Ordinal);
+        Assert.Contains("\n\\- not a list\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("\n1\\. not numbered\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("\n\\+ plus\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("``a`b``", markdown, StringComparison.Ordinal); // a backtick cannot end the code span
+        Assert.Contains("````\n```\n[x](javascript:y)\n```\n````", markdown, StringComparison.Ordinal); // nor the code block
+    }
+
+    [Fact]
+    public void A_title_is_escaped_too()
+    {
+        Assert.Equal("# \\<b\\> \\[x\\]\n\nText\n", WebMarkdownConverter.Convert("<title>&lt;b&gt; [x]</title><body><p>Text</p></body>"));
     }
 
     [Fact]

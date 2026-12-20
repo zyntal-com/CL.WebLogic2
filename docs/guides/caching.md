@@ -117,8 +117,10 @@ var report = await request.Cache.GetOrAddAsync("sales:daily", async ct =>
 
 Theme assets get an ETag and `Cache-Control: max-age` (`theme.assetCacheSeconds`); fingerprinted
 `{asset:}` URLs and the client bundle are immutable. Small files are kept in memory. Small text files (CSS,
-JavaScript, SVG, JSON…) are also compressed once, at the smallest size, and served as Brotli or gzip to browsers
-that accept it (`Vary: Accept-Encoding`); all of it shares the asset cache's 64 MB budget.
+JavaScript, SVG, JSON…) are also compressed once (Brotli quality 5, gzip optimal) and served as Brotli or gzip to
+browsers that accept it (`Vary: Accept-Encoding`); all of it shares the asset cache's 64 MB budget, and when it is
+full, some entries are dropped to make room (the cache is not emptied). Asset paths match file names exactly, letter case
+included, on every platform: on Windows and macOS `/assets/App.js` is a 404 for `app.js`, as it is on Linux.
 
 To serve theme assets from a CDN or bucket instead, upload the assets folder there (for example from the theme's CI)
 and set `theme.assetsBaseUrl` to its absolute URL. `{asset:}` then writes `{assetsBaseUrl}/{path}?v={fingerprint}`,

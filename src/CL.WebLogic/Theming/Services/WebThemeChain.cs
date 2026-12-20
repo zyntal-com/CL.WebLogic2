@@ -9,7 +9,7 @@ namespace CL.WebLogic.Theming.Services;
 /// entries to sibling folders (<see cref="WebThemeLayerLoader"/>). Results are reused for <c>Theme.TemplateChangeCheckSeconds</c>, then
 /// rebuilt when a <c>theme.json</c> changed.
 /// </summary>
-public sealed class WebThemeChain
+public sealed class WebThemeChain : IWebThemeCache
 {
     private readonly ConcurrentDictionary<string, Entry> _cache = new(StringComparer.Ordinal);
     private readonly WebLogicConfigHolder _config;
@@ -47,6 +47,9 @@ public sealed class WebThemeChain
         _cache[root] = new Entry(layers, stamps, now);
         return layers;
     }
+
+    /// <summary>Drops the resolved chains, so the next lookup reads every <c>theme.json</c> again.</summary>
+    public void Invalidate() => _cache.Clear();
 
     private static (WebThemeLayers Layers, IReadOnlyList<FileStamp> Stamps) Build(string root)
     {

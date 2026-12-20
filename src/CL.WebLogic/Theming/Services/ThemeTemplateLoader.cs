@@ -14,13 +14,12 @@ namespace CL.WebLogic.Theming.Services;
 /// Paths are contained to each theme folder; links are refused. Templates no theme layer has fall back to those
 /// contributed by plugins (<see cref="WebContributedTemplates"/>).
 /// </summary>
-public sealed class ThemeTemplateLoader : ITemplateLoader
+public sealed class ThemeTemplateLoader : ITemplateLoader, IWebThemeCache
 {
-    private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    private static readonly StringComparison PathComparison = ThemePaths.Comparison;
 
-    private readonly ConcurrentDictionary<string, Entry> _cache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, (bool Exists, DateTimeOffset CheckedAt)> _existence = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Entry> _cache = new(ThemePaths.Comparer);
+    private readonly ConcurrentDictionary<string, (bool Exists, DateTimeOffset CheckedAt)> _existence = new(ThemePaths.Comparer);
     private readonly WebActiveTheme _theme;
     private readonly WebLogicConfigHolder _config;
     private readonly TemplateInterpreter _interpreter;
@@ -141,6 +140,9 @@ public sealed class ThemeTemplateLoader : ITemplateLoader
             if (key.EndsWith("\n" + normalizedPath, StringComparison.OrdinalIgnoreCase))
                 _existence.TryRemove(key, out _);
     }
+
+    /// <inheritdoc/>
+    void IWebThemeCache.Invalidate() => Invalidate(null);
 
     private static string Key(Models.WebThemeLayers layers, string path) => layers.Key + "\n" + path;
 
