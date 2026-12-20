@@ -26,7 +26,9 @@ public sealed class WebCmsType
 
     /// <summary>
     /// Output cache policy (<c>web.AddOutputCachePolicy</c>) for the entry and listing pages, or null for none. Cached
-    /// pages are tagged per entry and type, so publishing replaces them at once.
+    /// pages are tagged per entry and type, so publishing replaces them at once. Ignored unless the registered
+    /// <c>IWebCmsEntryAccess</c> answers every anonymous visitor alike (<c>SameForEveryAnonymousReader</c>; the default
+    /// open access does).
     /// </summary>
     public string? OutputCachePolicy { get; init; }
 }

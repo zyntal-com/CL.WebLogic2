@@ -49,18 +49,20 @@ public sealed partial class WebCmsContributor : IWebContributor
     public Task ContributeAsync(WebContributionBuilder builder, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        // Only when the access rule answers every anonymous visitor alike: a page cached for one would otherwise reach another.
+        var cacheable = _access.SameForEveryAnonymousReader;
         foreach (var type in _options.Types)
         {
             var captured = type;
             var entry = builder.Map(WebRouteKind.Page, type.PathPrefix + "/{slug}", (r, ct) => EntryPageAsync(r, captured, ct), "GET")
                 .AllowAnonymous().WithMarkdown(type.Markdown).WithName("weblogic.cms." + type.Name).WithTags("CMS");
-            if (type.OutputCachePolicy is { } policy)
+            if (cacheable && type.OutputCachePolicy is { } policy)
                 entry.WithOutputCache(policy);
             if (type.ListTemplate is not null && type.PathPrefix.Length > 0)
             {
                 var list = builder.Map(WebRouteKind.Page, type.PathPrefix, (r, ct) => ListPageAsync(r, captured, ct), "GET")
                     .AllowAnonymous().WithMarkdown(type.Markdown).WithName("weblogic.cms." + type.Name + ".list").WithTags("CMS");
-                if (type.OutputCachePolicy is { } listPolicy)
+                if (cacheable && type.OutputCachePolicy is { } listPolicy)
                     list.WithOutputCache(listPolicy);
             }
         }
