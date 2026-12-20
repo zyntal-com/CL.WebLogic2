@@ -220,7 +220,11 @@ the site name, the current year or navigation items.
 - `storage`: a CL.Storage connection (S3, Azure, ...), synced to a local cache.
 
 Templates are re-checked at most every `theme.templateChangeCheckSeconds` (2 s by default; 0 for
-immutable production themes). Plugins can ship templates as embedded resources
+immutable production themes). A theme sync (`ThemeSyncService.RefreshAsync`, also run at startup) drops every theme
+cache at once, even with 0: templates, `{asset:}` fingerprints, texts and the `theme.json` chain. A cache of your own
+that reads theme files can join in by implementing `IWebThemeCache` and being registered as one
+(`services.AddSingleton<IWebThemeCache>(...)`). Theme caches compare paths as the platform does (exactly on Linux),
+so sibling themes such as `Shop` and `shop` never share entries. Plugins can ship templates as embedded resources
 ([Plugins](plugins.md)); a theme file with the same path wins.
 
 ## Checking a theme

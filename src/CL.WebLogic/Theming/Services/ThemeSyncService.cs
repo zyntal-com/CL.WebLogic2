@@ -8,7 +8,8 @@ namespace CL.WebLogic.Theming.Services;
 /// <summary>
 /// Synchronizes the theme from its source at startup (before requests are served) and on demand
 /// via <see cref="RefreshAsync"/> — e.g. from an admin action or a Git push webhook the app maps.
-/// After a sync the template and asset caches revalidate against the new files.
+/// After a sync every theme cache (<see cref="IWebThemeCache"/>: templates, asset URLs, texts, <c>theme.json</c> chains)
+/// is dropped, so the new files show at once even when <c>Theme.TemplateChangeCheckSeconds</c> is 0.
 /// </summary>
 public sealed class ThemeSyncService : IHostedService, IDisposable
 {
@@ -18,10 +19,19 @@ public sealed class ThemeSyncService : IHostedService, IDisposable
     private readonly WebLogicConfigHolder _config;
     private readonly ThemeTemplateLoader _templates;
     private readonly IWebLogicContext _context;
+    private readonly IWebThemeCache[] _caches;
 
-    /// <summary>Creates the service.</summary>
+    /// <summary>Creates the service (only the template cache is dropped after a sync).</summary>
     public ThemeSyncService(IEnumerable<IWebThemeSource> sources, IWebThemeRoot root, WebLogicConfigHolder config, ThemeTemplateLoader templates, IWebLogicContext context)
+        : this(sources, root, config, templates, context, [])
     {
+    }
+
+    /// <summary>Creates the service with the theme caches to drop after a sync (besides <paramref name="templates"/>).</summary>
+    public ThemeSyncService(IEnumerable<IWebThemeSource> sources, IWebThemeRoot root, WebLogicConfigHolder config, ThemeTemplateLoader templates, IWebLogicContext context,
+        IEnumerable<IWebThemeCache> caches)
+    {
+        _caches = [.. (caches ?? throw new ArgumentNullException(nameof(caches))).Where(c => c is not null && !ReferenceEquals(c, templates)).Distinct()];
         _sources = sources ?? throw new ArgumentNullException(nameof(sources));
         _root = root ?? throw new ArgumentNullException(nameof(root));
         _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -56,6 +66,8 @@ public sealed class ThemeSyncService : IHostedService, IDisposable
                 webRoot.SetSyncedPath(path);
 
             _templates.Invalidate();
+            foreach (var cache in _caches)
+                cache.Invalidate();
             LastSyncedAt = DateTimeOffset.UtcNow;
             if (theme.Source != Configuration.Models.ThemeSourceKind.Local)
                 _context.Logger.Info($"Theme synchronized from {theme.Source} into {path}");

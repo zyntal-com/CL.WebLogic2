@@ -53,8 +53,58 @@ public sealed class ThemeAssetResolverTests
             Assert.NotNull(resolver.GetSmallFileContent(changed));
             Assert.Equal(9_000, resolver.CachedBytes);
 
-            Assert.NotNull(resolver.GetSmallFileContent(Write("c.css", 3_000))); // over the bound: the cache starts over
-            Assert.Equal(3_000, resolver.CachedBytes);
+            // Over the bound: older entries make room, but not all of them are dropped (M12).
+            Assert.NotNull(resolver.GetSmallFileContent(Write("c.css", 3_000)));
+            Assert.InRange(resolver.CachedBytes, 7_000, 10_000);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_path_must_match_the_file_name_case_on_every_platform() // M12
+    {
+        var root = Directory.CreateTempSubdirectory("wl-assets-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "assets", "img"));
+            File.WriteAllText(Path.Combine(root, "assets", "app.js"), "x");
+            File.WriteAllText(Path.Combine(root, "assets", "img", "Logo.svg"), "<svg/>");
+            var resolver = new ThemeAssetResolver(new TestRoot(root), new WebLogicConfigHolder(new WebLogicConfig()));
+
+            Assert.True(resolver.TryResolve("app.js", out var app));
+            Assert.Equal("app.js", app.Name);
+            Assert.True(resolver.TryResolve("img/Logo.svg", out _));
+            Assert.False(resolver.TryResolve("APP.js", out _));
+            Assert.False(resolver.TryResolve("app.JS", out _));
+            Assert.False(resolver.TryResolve("IMG/Logo.svg", out _));
+            Assert.False(resolver.TryResolve("img/logo.svg", out _));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_full_content_cache_keeps_most_entries() // M12
+    {
+        var root = Directory.CreateTempSubdirectory("wl-assets-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "assets"));
+            var resolver = new ThemeAssetResolver(new TestRoot(root), new WebLogicConfigHolder(new WebLogicConfig())) { ByteLimit = 100_000 };
+            for (var i = 0; i < 20; i++)
+            {
+                var path = Path.Combine(root, "assets", "f" + i + ".css");
+                File.WriteAllBytes(path, new byte[6_000]);
+                Assert.NotNull(resolver.GetSmallFileContent(new FileInfo(path)));
+                Assert.InRange(resolver.CachedBytes, 6_000, 100_000);
+            }
+            // Clearing everything at the bound would leave one file; making room keeps well over half the budget.
+            Assert.True(resolver.CachedBytes >= 50_000, resolver.CachedBytes + " bytes kept");
         }
         finally
         {

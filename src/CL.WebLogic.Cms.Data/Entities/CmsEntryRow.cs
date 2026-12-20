@@ -16,7 +16,7 @@ public sealed class CmsEntryRow
     public string Id { get; set; } = string.Empty;
 
     /// <summary>Tenant ("" without tenants).</summary>
-    [Column(Name = "tenant_id", DataType = DataType.String, Size = 64, NotNull = true)]
+    [Column(Name = "tenant_id", DataType = DataType.String, Size = 128, NotNull = true)]
     [SqlServerColumn(Collation = WebDataCollations.SqlServer)]
     public string TenantId { get; set; } = string.Empty;
 

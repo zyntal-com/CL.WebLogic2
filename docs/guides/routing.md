@@ -252,6 +252,10 @@ public sealed class PostSitemap(PostStore posts) : IWebSitemapProvider
   URLs on other domains), `Images` become `image:image` (local or https, at most 1000). `lastmod` is written when
   set; `changefreq` and `priority` only with `WriteChangeFrequencyAndPriority` (search engines ignore them).
 - The XML is gzip-compressed for clients that accept it (`Gzip`, on).
+- **Counting.** The number of entries (which decides between a list and an index, and which files exist) is counted
+  once per tenant and base URL and reused for `CacheSeconds` (`WebSitemapService.GetListedCountAsync`); requests
+  that arrive during a count share it. `/sitemap-{n}.xml` past the last file and `/sitemap?page=N` past the last page
+  answer 404 from that count without reading the catalog. With `CacheSeconds = 0` every request counts.
 - **Tenants.** Providers get `WebSitemapRequest` (tenant, base URL). For a tenant, URLs use the request's origin
   when it is one of the tenant's site origins (`IWebSiteOrigins`); otherwise `PublicBaseUrl`.
 - **HTML sitemap.** `ServeHtml = true` serves a plain list of the pages at `HtmlPath` (`/sitemap`), `HtmlPageSize`

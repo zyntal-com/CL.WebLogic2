@@ -16,13 +16,12 @@ namespace CL.WebLogic.Localization.Services;
 /// Paths are contained to the theme; links and files over 4 MiB are refused. With parent themes, a key comes from the
 /// most derived theme that has it, so a child theme's file only needs the texts it changes.
 /// </summary>
-public sealed class ThemeJsonTextResources : IWebTextResources
+public sealed class ThemeJsonTextResources : IWebTextResources, IWebThemeCache
 {
     private const long MaxFileBytes = 4 * 1024 * 1024;
     private const int MaxCachedCultures = 256;
 
-    private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    private static readonly StringComparison PathComparison = ThemePaths.Comparison;
 
     private static readonly JsonDocumentOptions ParseOptions = new()
     {
@@ -33,7 +32,7 @@ public sealed class ThemeJsonTextResources : IWebTextResources
 
     private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();
 
-    private readonly ConcurrentDictionary<string, Entry> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Entry> _cache = new(ThemePaths.Comparer);
     private readonly WebActiveTheme _theme;
     private readonly WebLogicConfigHolder _config;
     private readonly IWebLogicContext _context;

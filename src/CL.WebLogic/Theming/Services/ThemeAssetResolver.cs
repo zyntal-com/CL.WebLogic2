@@ -9,9 +9,11 @@ namespace CL.WebLogic.Theming.Services;
 /// could escape it: traversal segments, rooted or drive paths, backslashes, alternate data
 /// streams, dotfiles, symbolic links and extensions outside the allowlist. Results (including
 /// misses) are reused for <see cref="RecheckInterval"/>, and small files are kept in memory, so a
-/// busy page does not stat and open every asset on every request.
+/// busy page does not stat and open every asset on every request. A path must match the file's name exactly, letter
+/// case included, on every platform: on Windows and macOS a different casing is refused as it is on Linux, so each
+/// casing of a URL cannot get its own cache entries and compression.
 /// </summary>
-public sealed class ThemeAssetResolver
+public sealed class ThemeAssetResolver : IWebThemeCache
 {
     /// <summary>How long a resolution (and cached content) is trusted before the file is checked again.</summary>
     public static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(2);
@@ -19,12 +21,20 @@ public sealed class ThemeAssetResolver
     /// <summary>Files up to this size are served from memory.</summary>
     public const int MaxCachedFileBytes = 256 * 1024;
 
-    /// <summary>Most bytes of file content kept in memory at once (the cache starts over beyond it).</summary>
+    /// <summary>Most bytes of file content kept in memory at once (older entries are dropped to make room).</summary>
     public const long MaxCachedBytes = 64L * 1024 * 1024;
 
     private const int MaxEntries = 2048;
-    private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    private static readonly bool CaseInsensitiveFileSystem = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+    private static readonly EnumerationOptions ExactNameOptions = new()
+    {
+        MatchType = MatchType.Simple,
+        MatchCasing = MatchCasing.CaseInsensitive,
+        AttributesToSkip = 0,
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false
+    };
+    private static readonly StringComparison PathComparison = ThemePaths.Comparison;
 
     private readonly ConcurrentDictionary<string, Resolution> _resolutions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Content> _contents = new(StringComparer.Ordinal);
@@ -71,11 +81,14 @@ public sealed class ThemeAssetResolver
 
         var resolved = layers.Roots.Select(root => Resolve(root, relativePath!)).FirstOrDefault(f => f is not null);
         if (_resolutions.Count >= MaxEntries)
-            _resolutions.Clear();
+            TrimResolutions(now);
         _resolutions[key] = new Resolution(resolved, now);
         file = resolved!;
         return resolved is not null;
     }
+
+    /// <summary>Drops the cached resolutions, so the next request checks the files again (after a theme sync).</summary>
+    public void Invalidate() => _resolutions.Clear();
 
     /// <summary>
     /// The bytes of <paramref name="file"/> when it is small enough to keep in memory (re-read when
@@ -98,22 +111,18 @@ public sealed class ThemeAssetResolver
         {
             return null;
         }
-        // The count is approximate under races (Clear can interleave), which is fine for a memory bound.
+        // The count is approximate under races, which is fine for a memory bound.
         var replaced = _contents.TryGetValue(file.FullName, out var old) ? old.Bytes.Length : 0;
         if (_contents.Count >= MaxEntries || Interlocked.Read(ref _cachedBytes) - replaced + bytes.Length > ByteLimit)
-        {
-            _contents.Clear();
-            Interlocked.Exchange(ref _cachedBytes, 0);
-            replaced = 0;
-        }
-        _contents[file.FullName] = new Content(bytes, file.LastWriteTimeUtc, file.Length);
-        Interlocked.Add(ref _cachedBytes, bytes.Length - replaced);
+            MakeRoom(bytes.Length - replaced);
+        Store(file.FullName, new Content(bytes, file.LastWriteTimeUtc, file.Length));
         return bytes;
     }
 
     /// <summary>
     /// The <paramref name="encoding"/> (<c>br</c> or <c>gzip</c>) form of a small, compressible file (CSS, JavaScript, SVG,
-    /// JSON, text…), compressed once at the optimal level and kept with the file's bytes (inside <see cref="MaxCachedBytes"/>).
+    /// JSON, text…), compressed once (Brotli quality 5, GZip optimal: fast enough to do on demand) and kept with the file's
+    /// bytes (inside <see cref="MaxCachedBytes"/>).
     /// Null when the file is large, not compressible, or does not get at least 10% smaller.
     /// </summary>
     public byte[]? GetCompressedContent(FileInfo file, string encoding)
@@ -129,17 +138,18 @@ public sealed class ThemeAssetResolver
 
         using var output = new MemoryStream();
         using (Stream compressor = encoding == "br"
-            ? new System.IO.Compression.BrotliStream(output, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true)
-            : new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+            ? new System.IO.Compression.BrotliStream(output, BrotliOptions, leaveOpen: true)
+            : new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
             compressor.Write(source);
         var compressed = output.Length < source.Length * 0.9 ? output.ToArray() : [];
         var replaced = _contents.TryGetValue(key, out var old) ? old.Bytes.Length : 0;
         if (Interlocked.Read(ref _cachedBytes) - replaced + compressed.Length > ByteLimit)
             return null; // no room to keep it: serve uncompressed rather than compress on every request
-        _contents[key] = new Content(compressed, file.LastWriteTimeUtc, file.Length);
-        Interlocked.Add(ref _cachedBytes, compressed.Length - replaced);
+        Store(key, new Content(compressed, file.LastWriteTimeUtc, file.Length));
         return compressed.Length == 0 ? null : compressed;
     }
+
+    private static readonly System.IO.Compression.BrotliCompressionOptions BrotliOptions = new() { Quality = 5 };
 
     private static readonly HashSet<string> Compressible = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -167,9 +177,75 @@ public sealed class ThemeAssetResolver
             return null;
 
         var candidate = new FileInfo(fullPath);
-        if (!candidate.Exists || ThemeLinks.AnyBelow(themeRoot, candidate))
+        if (!candidate.Exists || !HasExactCase(assetsRoot, relativePath) || ThemeLinks.AnyBelow(themeRoot, candidate))
             return null;
         return candidate;
+    }
+
+    // Each segment must be the real name on disk, letter case included (a no-op where the file system already
+    // compares exactly). Also refuses Windows short (8.3) names, whose real name differs.
+    private static bool HasExactCase(string assetsRoot, string relativePath)
+    {
+        if (!CaseInsensitiveFileSystem)
+            return true;
+        var folder = assetsRoot;
+        try
+        {
+            foreach (var segment in relativePath.Split('/'))
+            {
+                if (!Directory.EnumerateFileSystemEntries(folder, segment, ExactNameOptions)
+                        .Any(entry => string.Equals(Path.GetFileName(entry), segment, StringComparison.Ordinal)))
+                    return false;
+                folder = Path.Combine(folder, segment);
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    // Stores an entry and keeps the byte count in step with what it replaced.
+    private void Store(string key, Content content)
+    {
+        var replaced = 0;
+        _contents.AddOrUpdate(key, content, (_, old) =>
+        {
+            replaced = old.Bytes.Length;
+            return content;
+        });
+        Interlocked.Add(ref _cachedBytes, content.Bytes.Length - replaced);
+    }
+
+    // Drops entries until the new one fits with an eighth of the budget to spare, instead of emptying the whole cache.
+    private void MakeRoom(long incoming)
+    {
+        var targetBytes = ByteLimit - incoming - ByteLimit / 8;
+        var targetCount = MaxEntries * 3 / 4;
+        foreach (var key in _contents.Keys)
+        {
+            if (_contents.Count <= targetCount && Interlocked.Read(ref _cachedBytes) <= targetBytes)
+                return;
+            if (_contents.TryRemove(key, out var removed))
+                Interlocked.Add(ref _cachedBytes, -removed.Bytes.Length);
+        }
+    }
+
+    // Drops resolutions past their recheck time first, then arbitrary ones, down to three quarters of the bound.
+    private void TrimResolutions(long now)
+    {
+        foreach (var (key, resolution) in _resolutions)
+        {
+            if (_time.GetElapsedTime(resolution.CheckedAt, now) >= RecheckInterval)
+                _resolutions.TryRemove(key, out _);
+        }
+        foreach (var key in _resolutions.Keys)
+        {
+            if (_resolutions.Count <= MaxEntries * 3 / 4)
+                return;
+            _resolutions.TryRemove(key, out _);
+        }
     }
 
     /// <summary>Syntactic checks done before touching the file system.</summary>
