@@ -33,6 +33,9 @@ public sealed partial class WebIndexNowService : BackgroundService, IWebIndexNow
     private readonly IHttpClientFactory _clients;
     private readonly TimeProvider _time;
     private readonly ILogger<WebIndexNowService>? _logger;
+    // One Submit call is written as a whole and a batch is read as a whole, so a call never splits across two posts
+    // (with no delay, the reader used to take the first URL of a call and post the rest, duplicates included, again).
+    private readonly Lock _gate = new();
     private int _warnedFull;
 
     /// <summary>Creates the service.</summary>
@@ -51,13 +54,15 @@ public sealed partial class WebIndexNowService : BackgroundService, IWebIndexNow
         ArgumentNullException.ThrowIfNull(pathsOrUrls);
         if (_options.IndexNowKey is null)
             return;
-        foreach (var item in pathsOrUrls)
+        var items = pathsOrUrls.Where(item => !string.IsNullOrWhiteSpace(item)).ToList();
+        var full = false;
+        lock (_gate)
         {
-            if (string.IsNullOrWhiteSpace(item))
-                continue;
-            if (!_queue.Writer.TryWrite(item) && Interlocked.Exchange(ref _warnedFull, 1) == 0 && _logger is not null)
-                LogQueueFull(_logger, QueueCapacity);
+            foreach (var item in items)
+                full |= !_queue.Writer.TryWrite(item);
         }
+        if (full && Interlocked.Exchange(ref _warnedFull, 1) == 0 && _logger is not null)
+            LogQueueFull(_logger, QueueCapacity);
     }
 
     /// <inheritdoc/>
@@ -79,9 +84,15 @@ public sealed partial class WebIndexNowService : BackgroundService, IWebIndexNow
                 continue;
             }
 
+            var items = new List<string>();
+            lock (_gate)
+            {
+                while (reader.TryRead(out var item))
+                    items.Add(item);
+            }
             var urls = new List<string>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            while (reader.TryRead(out var item))
+            foreach (var item in items)
             {
                 if (Absolute(item, baseUrl, site) is { } url && seen.Add(url))
                     urls.Add(url);

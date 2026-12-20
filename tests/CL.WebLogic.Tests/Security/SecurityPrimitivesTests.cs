@@ -270,4 +270,25 @@ public sealed class SecurityPrimitivesTests
         public ValueTask<WebSecurityDecision> ExecuteAsync(WebSecurityContext context, CancellationToken cancellationToken) =>
             ValueTask.FromResult(WebSecurityDecision.Continue);
     }
+
+    [Theory]
+    [InlineData("application/xml; charset=utf-8", true)]
+    [InlineData("text/xml", true)]
+    [InlineData("application/rss+xml", true)]
+    [InlineData("application/atom+xml; charset=utf-8", true)]
+    [InlineData("application/xhtml+xml", false)]
+    [InlineData("image/svg+xml", false)]
+    [InlineData("text/html; charset=utf-8", false)]
+    [InlineData("application/json", false)]
+    [InlineData(null, false)]
+    public void XmlDocuments_AreRecognisedByContentType(string? contentType, bool expected) =>
+        Assert.Equal(expected, CspBuilder.IsXmlDocument(contentType));
+
+    [Fact]
+    public void XmlPolicy_FollowsFrameAncestorsAndIsOffWithCsp()
+    {
+        Assert.Equal("default-src 'none'; style-src 'unsafe-inline'; frame-ancestors https://a.example; sandbox",
+            CspBuilder.XmlDocument(new ResponseHeadersConfig { FrameAncestors = ["https://a.example"] }));
+        Assert.Null(CspBuilder.XmlDocument(new ResponseHeadersConfig { CspEnabled = false }));
+    }
 }

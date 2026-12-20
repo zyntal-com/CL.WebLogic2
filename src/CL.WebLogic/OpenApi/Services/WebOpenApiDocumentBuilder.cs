@@ -227,6 +227,8 @@ public sealed partial class WebOpenApiDocumentBuilder
             parts.Add("Groups (any): " + string.Join(", ", metadata.RequiredGroups) + ".");
         if (metadata.RequiredPermissions.Count > 0)
             parts.Add("Permissions (all): " + string.Join(", ", metadata.RequiredPermissions) + ".");
+        foreach (var any in metadata.RequiredAnyPermissions)
+            parts.Add("Permissions (any): " + string.Join(", ", any) + ".");
         if (metadata.Policies.Count > 0)
             parts.Add("Policies: " + string.Join(", ", metadata.Policies) + ".");
         if (metadata.Api.DeprecationLink is { } link)

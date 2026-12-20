@@ -17,7 +17,7 @@
          ahead of the rest (the first stable release packed all of them at one version). -->
     <CodeLogicStorageVersion>5.0.139</CodeLogicStorageVersion>
     <CodeLogicMailVersion>5.0.142</CodeLogicMailVersion>
-    <CodeLogicDataVersion>5.0.142</CodeLogicDataVersion>
+    <CodeLogicDataVersion>5.0.146</CodeLogicDataVersion>
   </PropertyGroup>
 
   <!--

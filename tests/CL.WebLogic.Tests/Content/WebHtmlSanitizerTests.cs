@@ -109,7 +109,7 @@ public sealed class WebHtmlSanitizerTests
     public void AttributeValues_AreValidated(string input, string expected) => Assert.Equal(expected, Clean(input));
 
     [Fact]
-    public void Classes_are_dropped_unless_they_have_an_allowed_prefix()
+    public void Classes_are_dropped_unless_allowed_by_name_or_prefix()
     {
         // A CSS framework class could turn user HTML into a full-page overlay or a stretched link.
         Assert.Equal("<div>x</div>", Clean("<div class=\"position-fixed top-0 start-0 w-100 h-100\">x</div>"));
@@ -119,6 +119,11 @@ public sealed class WebHtmlSanitizerTests
 
         var prefixed = new WebHtmlSanitizer(new CL.WebLogic.Content.Models.WebHtmlSanitizerOptions { AllowedClassPrefixes = new HashSet<string> { "ugc-" } });
         Assert.Equal("<p class=\"ugc-note\">x</p>", prefixed.Sanitize("<p class=\"ugc-note btn\">x</p>").Html);
+
+        var named = new WebHtmlSanitizer(new CL.WebLogic.Content.Models.WebHtmlSanitizerOptions { AllowedClasses = new HashSet<string> { "small", "bi" } });
+        Assert.Equal("<span class=\"bi language-cs\">x</span>", named.Sanitize("<span class=\"bi bi-x language-cs Small\">x</span>").Html);
+        Assert.Equal("<p class=\"small\">x</p>", named.Sanitize("<p class=\"small smaller stretched-link\">x</p>").Html);
+        Assert.Equal("<p>x</p>", named.Sanitize("<p class=\"sm&quot;all\">x</p>").Html);
 
         var everything = new CL.WebLogic.Content.Models.WebHtmlSanitizerOptions();
         everything.GlobalAttributes.Add("class");

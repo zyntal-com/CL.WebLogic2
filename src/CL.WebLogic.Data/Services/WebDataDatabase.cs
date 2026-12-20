@@ -72,15 +72,26 @@ public sealed class WebDataDatabase
     /// <summary>True when <paramref name="error"/> is a unique-key violation (a duplicate row).</summary>
     public static bool IsDuplicate(Error? error) => error?.Code == DataErrors.DuplicateKeyCode;
 
-    /// <summary>The value of <paramref name="result"/>, or an exception with its error.</summary>
+    /// <summary>The value of <paramref name="result"/>, or the <see cref="Failure"/> exception for its error.</summary>
     public static T Value<T>(Result<T> result) =>
-        result.IsSuccess ? result.Value! : throw new InvalidOperationException("WebLogic data store: " + (result.Error?.Message ?? "unknown error"));
+        result.IsSuccess ? result.Value! : throw Failure(result.Error);
 
-    /// <summary>Throws when <paramref name="result"/> failed.</summary>
+    /// <summary>Throws the <see cref="Failure"/> exception when <paramref name="result"/> failed.</summary>
     public static void Value(Result result)
     {
         if (result.IsFailure)
-            throw new InvalidOperationException("WebLogic data store: " + (result.Error?.Message ?? "unknown error"));
+            throw Failure(result.Error);
+    }
+
+    /// <summary>
+    /// The exception for a failed result: <see cref="OperationCanceledException"/> when the operation was cancelled (the
+    /// visitor went away: the exception boundary treats it as an aborted request, not as an error), otherwise a
+    /// <see cref="WebDataException"/> carrying the CL.Data error (503, 409 or 400 when the failure is not a bug).
+    /// </summary>
+    public static Exception Failure(Error? error)
+    {
+        var message = "WebLogic data store: " + (error?.Message ?? "unknown error");
+        return error?.Code == DataErrors.CancelledCode ? new OperationCanceledException(message) : new WebDataException(message, error);
     }
 
     /// <summary>UTC <see cref="DateTime"/> for a column.</summary>

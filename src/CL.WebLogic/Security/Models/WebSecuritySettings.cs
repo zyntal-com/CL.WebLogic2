@@ -28,7 +28,7 @@ public sealed class WebSecuritySettings
         BotRateLimit = config.Bots.VerifiedPermitsPerMinute > 0
             ? new RateLimitRule("bot", config.Bots.VerifiedPermitsPerMinute, config.Bots.VerifiedPermitsPerMinute / 60d, RateLimitPartition.Bot)
             : null;
-        RateLimitPolicies = security.RateLimits.Policies
+        RateLimitPolicies = RateLimitConfig.BuiltInPolicies().Concat(security.RateLimits.Policies)
             .Where(p => !string.IsNullOrWhiteSpace(p.Name))
             .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => RateLimitRule.From(g.Last()), StringComparer.OrdinalIgnoreCase);

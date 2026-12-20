@@ -57,6 +57,13 @@ public sealed class ExceptionBoundaryMiddleware
             await RenderIfPossibleAsync(httpContext, ex.StatusCode, null, clear: true).ConfigureAwait(false);
             return;
         }
+        catch (Exception ex) when (ex is IWebHttpStatus { StatusCode: >= 400 and <= 599 } && !httpContext.Response.HasStarted)
+        {
+            var status = ((IWebHttpStatus)ex).StatusCode!.Value;
+            _context.Logger.Warning($"{httpContext.Request.Method} {httpContext.Request.Path} answered {status} [{httpContext.TraceIdentifier}]: {ex.Message}");
+            await RenderIfPossibleAsync(httpContext, status, null, clear: true).ConfigureAwait(false);
+            return;
+        }
         catch (Exception ex)
         {
             _context.Logger.Error($"Unhandled exception for {httpContext.Request.Method} {httpContext.Request.Path} [{httpContext.TraceIdentifier}]: {ex.Message}", ex);

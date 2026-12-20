@@ -52,6 +52,26 @@ public sealed class ErrorBoundaryTests
         Assert.Contains("dev-detail", body);
     }
 
+    private sealed class StatusException(int? status) : Exception("status-detail"), CL.WebLogic.Runtime.Models.IWebHttpStatus
+    {
+        public int? StatusCode { get; } = status;
+    }
+
+    [Theory]
+    [InlineData(503, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(409, HttpStatusCode.Conflict)]
+    [InlineData(null, HttpStatusCode.InternalServerError)]
+    public async Task StatusException_AnswersWithItsStatus_AndIsNotLoggedAsUnhandled(int? status, HttpStatusCode expected)
+    {
+        await using var host = await StartAsync(b => b.MapApi("/api/busy", (_, _) => throw new StatusException(status)).AllowAnonymous());
+
+        var response = await host.Client.GetAsync("/api/busy");
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.DoesNotContain("status-detail", await response.Content.ReadAsStringAsync());
+        Assert.Equal(status is null, host.Context.Log.Entries.Any(e => e.Message.Contains("Unhandled exception")));
+    }
+
     [Fact]
     public async Task EmptyNotFound_GetsStatusPage()
     {

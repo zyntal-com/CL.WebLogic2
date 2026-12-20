@@ -24,6 +24,14 @@ public static class WebAuthorizationRequirements
         new Assertion("permissions:" + string.Join(',', permissions), async (c, ct) =>
             WebPermissionMatcher.GrantsAll(await c.GetPermissionsAsync(ct).ConfigureAwait(false), permissions));
 
+    /// <summary>The user holds at least one of <paramref name="permissions"/> (wildcards such as <c>posts.*</c> grant).</summary>
+    public static IWebAuthorizationRequirement AnyPermission(params string[] permissions) =>
+        new Assertion("any-permission:" + string.Join(',', permissions), async (c, ct) =>
+        {
+            var granted = await c.GetPermissionsAsync(ct).ConfigureAwait(false);
+            return permissions.Any(p => WebPermissionMatcher.Grants(granted, p));
+        });
+
     /// <summary>The identity was established by one of <paramref name="schemes"/>.</summary>
     public static IWebAuthorizationRequirement Scheme(params string[] schemes) =>
         new Assertion("scheme:" + string.Join(',', schemes),

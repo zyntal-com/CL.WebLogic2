@@ -57,6 +57,20 @@ public static class WebRouteSettingsExtensions
         return builder;
     }
 
+    /// <summary>
+    /// Requires at least one of <paramref name="permissions"/> (wildcards resolved by the permission resolver). Each call
+    /// adds a set that must be met, next to <see cref="RequirePermissions{T}"/>, which needs every permission it lists.
+    /// </summary>
+    public static T RequireAnyPermission<T>(this T builder, params string[] permissions) where T : IWebRouteSettingsBuilder
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        if (permissions.Length == 0)
+            throw new ArgumentException("List at least one permission.", nameof(permissions));
+        builder.Settings.AllowAnonymous = false;
+        builder.Settings.RequiredAnyPermissions.Add([.. permissions]);
+        return builder;
+    }
+
     /// <summary>Requires the named authorization policy (and so a signed-in user).</summary>
     public static T RequirePolicy<T>(this T builder, string policy) where T : IWebRouteSettingsBuilder
     {
@@ -84,6 +98,20 @@ public static class WebRouteSettingsExtensions
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         builder.Settings.MaxBodyBytes = maxBytes;
+        return builder;
+    }
+
+    /// <summary>
+    /// After a successful unsafe request (POST, PUT, PATCH or DELETE answered below 400), evicts <paramref name="tags"/>
+    /// from the output and fragment caches (and the CDN, when a purger is registered): a write route, or a group of
+    /// them, keeps the cached pages it changes fresh without calling <c>IWebCacheInvalidator</c> itself.
+    /// </summary>
+    public static T EvictsCacheTags<T>(this T builder, params string[] tags) where T : IWebRouteSettingsBuilder
+    {
+        ArgumentNullException.ThrowIfNull(tags);
+        foreach (var tag in tags.Where(t => !string.IsNullOrWhiteSpace(t)))
+            if (!builder.Settings.EvictCacheTags.Contains(tag, StringComparer.Ordinal))
+                builder.Settings.EvictCacheTags.Add(tag);
         return builder;
     }
 

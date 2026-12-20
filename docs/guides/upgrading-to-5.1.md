@@ -58,10 +58,15 @@ spent through `IWebOneTimeUseStore`, so in a cluster register a shared store (th
 
 `|sanitize` and `IWebHtmlSanitizer` no longer keep `class` attributes, so user HTML cannot borrow the site's CSS
 classes for overlays or stretched links. Class names starting with `language-` (code blocks) are kept. To keep
-your editor's classes, give them a prefix and allow it, or (only for trusted authors) allow every class:
+your editor's classes, give them a prefix and allow it, list exact names in `AllowedClasses` (a few framework or icon
+classes your editor writes as they are), or (only for trusted authors) allow every class:
 
 ```csharp
-web.UseSanitizerOptions(new WebHtmlSanitizerOptions { AllowedClassPrefixes = new HashSet<string> { "language-", "ugc-" } });
+web.UseSanitizerOptions(new WebHtmlSanitizerOptions
+{
+    AllowedClassPrefixes = new HashSet<string> { "language-", "ugc-" },
+    AllowedClasses = new HashSet<string> { "small", "bi" }
+});
 ```
 
 ### Confirmed e-mail is required for password sign-in
