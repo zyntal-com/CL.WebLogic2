@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.1.31 (2026-12-21)
+
+Stable release of 5.1.29-preview and 5.1.30-preview (both December 2026 security audits; see their
+sections below, including Breaking).
+
+### Changed
+
+- CodeLogic.Storage 5.0.147 (from 5.0.139): additive only (public object URLs with signed, expiring tokens;
+  `Cache-Control`/`Content-Disposition` on uploads; AWSSDK.S3 and Google.Cloud.Storage.V1 updates). Every other
+  CodeLogic package (CodeLogic, Data with the MySQL/PostgreSQL/SQL Server/SQLite providers, Mail, the libraries) and
+  test dependency was already current. No vulnerable packages, direct or transitive.
+
 ## 5.1.30-preview (2026-12-21)
 
 Fixes from the final whole-code security audit (December 2026). Every fix comes with a regression test. A few
