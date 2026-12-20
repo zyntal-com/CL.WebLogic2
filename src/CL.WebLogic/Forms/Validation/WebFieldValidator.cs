@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using CL.WebLogic.Forms.Models;
 using CL.WebLogic.Forms.Services;
 using CL.WebLogic.Forms.Uploads;
+using Microsoft.Extensions.Primitives;
 
 namespace CL.WebLogic.Forms.Validation;
 
@@ -21,8 +22,21 @@ public sealed partial class WebFieldValidator
     /// <summary>Creates the validator.</summary>
     public WebFieldValidator(WebFormMessages messages) => _messages = messages ?? throw new ArgumentNullException(nameof(messages));
 
-    /// <summary>Validates the visible <paramref name="fields"/> of <paramref name="model"/>.</summary>
-    public void Validate(WebFormDefinition definition, IEnumerable<WebFieldDefinition> fields, object model, Func<string, bool> isVisible, WebFormErrors errors, string prefix = "")
+    /// <summary>
+    /// Validates the visible <paramref name="fields"/> of <paramref name="model"/>. Repeater items are keyed
+    /// <c>{field}[0]</c>, <c>{field}[1]</c>, ... in list order; for a model bound from posted values use the overload
+    /// that takes them, so the keys are the posted indexes.
+    /// </summary>
+    public void Validate(WebFormDefinition definition, IEnumerable<WebFieldDefinition> fields, object model, Func<string, bool> isVisible, WebFormErrors errors, string prefix = "") =>
+        Validate(definition, fields, model, isVisible, errors, null, prefix);
+
+    /// <summary>
+    /// Validates the visible <paramref name="fields"/> of a model bound from <paramref name="values"/>: repeater items
+    /// keep the indexes they were posted with (<c>{field}[7].Name</c>), the same keys the binder, the show-when
+    /// conditions, the upload checks and the rendered form use.
+    /// </summary>
+    public void Validate(WebFormDefinition definition, IEnumerable<WebFieldDefinition> fields, object model, Func<string, bool> isVisible, WebFormErrors errors,
+        IReadOnlyDictionary<string, StringValues>? values, string prefix = "")
     {
         ArgumentNullException.ThrowIfNull(model);
         foreach (var field in fields)
@@ -35,12 +49,12 @@ public sealed partial class WebFieldValidator
 
             if (field.Repeater is not null && value is System.Collections.IEnumerable items)
             {
-                var index = 0;
-                foreach (var item in items)
+                var list = items.Cast<object?>().ToList();
+                var indexes = WebFormBinder.ItemIndexes(field, key, values, list.Count);
+                for (var i = 0; i < list.Count; i++)
                 {
-                    if (item is not null)
-                        Validate(field.Repeater, field.Repeater.Fields, item, isVisible, errors, $"{key}[{index}].");
-                    index++;
+                    if (list[i] is { } item)
+                        Validate(field.Repeater, field.Repeater.Fields, item, isVisible, errors, values, $"{key}[{indexes[i]}].");
                 }
             }
         }

@@ -15,13 +15,50 @@ namespace CL.WebLogic.Forms.Services;
 /// binds; <see cref="WebIgnoreAttribute"/> properties and read-only fields never), so anything the form does not define
 /// stays untouched on the entity. Properties marked <see cref="WebFormMapIgnoreAttribute"/> are
 /// skipped in both directions — use it on sensitive entity properties. Read-only and init-only
-/// targets and uploaded files are never written. Property maps are cached per type pair in a
-/// <see cref="ConditionalWeakTable{TKey,TValue}"/>, so plugin types can unload.
+/// targets and uploaded files are never written. Fields made read-only by an <see cref="IWebFormConfigurator{TModel}"/>
+/// count as read-only when the mapper comes from DI (it reads the configured definitions). Map a
+/// <see cref="Models.WebFormSubmission{TModel}"/> to also leave out the fields that were hidden (show-when) in that post.
+/// Property maps are cached per type pair in a <see cref="ConditionalWeakTable{TKey,TValue}"/>, so plugin types can unload.
 /// </remarks>
 public sealed class WebFormMapper
 {
     private readonly ConditionalWeakTable<Type, ConditionalWeakTable<Type, PropertyPair[]>> _toEntity = [];
     private readonly ConditionalWeakTable<Type, ConditionalWeakTable<Type, PropertyPair[]>> _toForm = [];
+    private readonly WebFormDefinitionProvider? _definitions;
+
+    /// <summary>A mapper that reads form fields from the model's attributes only.</summary>
+    public WebFormMapper()
+    {
+    }
+
+    /// <summary>A mapper that reads the configured form definitions (configurators applied), as registered in DI.</summary>
+    public WebFormMapper(WebFormDefinitionProvider definitions) => _definitions = definitions ?? throw new ArgumentNullException(nameof(definitions));
+
+    /// <summary>
+    /// Copies the fields of a submission's model onto <paramref name="entity"/> like
+    /// <see cref="ToEntity{TForm, TEntity}(TForm, TEntity)"/>, leaving out the fields that were hidden in that post (a
+    /// show-when condition was false, so the field was neither bound nor validated) and the fields the submission's
+    /// definition marks read-only: the entity keeps its values for them instead of getting the model's defaults.
+    /// </summary>
+    public TEntity ToEntity<TForm, TEntity>(Models.WebFormSubmission<TForm> submission, TEntity entity)
+        where TForm : class
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(submission);
+        ArgumentNullException.ThrowIfNull(entity);
+        var definition = submission.Definition;
+        var visible = WebFormVisibility.For(definition, submission.Values);
+        var map = GetMap(_toEntity, submission.Model.GetType(), entity.GetType(), toEntity: true)
+            .Where(p => p.Field is null || (definition.Field(p.Field) is not { ReadOnly: true } && visible(p.Field)));
+        Copy(map, submission.Model, entity);
+        return entity;
+    }
+
+    /// <summary>Creates a <typeparamref name="TEntity"/> from a submission (see <see cref="ToEntity{TForm, TEntity}(Models.WebFormSubmission{TForm}, TEntity)"/>).</summary>
+    public TEntity ToEntity<TForm, TEntity>(Models.WebFormSubmission<TForm> submission)
+        where TForm : class
+        where TEntity : class, new() =>
+        ToEntity(submission, new TEntity());
 
     /// <summary>
     /// Copies <paramref name="form"/>'s fields onto <paramref name="entity"/> and returns it. Only
@@ -66,7 +103,7 @@ public sealed class WebFormMapper
         where TForm : class, new() =>
         ToForm(entity, new TForm());
 
-    private static void Copy(PropertyPair[] map, object source, object target)
+    private static void Copy(IEnumerable<PropertyPair> map, object source, object target)
     {
         foreach (var pair in map)
         {
@@ -85,16 +122,16 @@ public sealed class WebFormMapper
         }
     }
 
-    private static PropertyPair[] GetMap(ConditionalWeakTable<Type, ConditionalWeakTable<Type, PropertyPair[]>> cache, Type formType, Type entityType, bool toEntity) =>
+    private PropertyPair[] GetMap(ConditionalWeakTable<Type, ConditionalWeakTable<Type, PropertyPair[]>> cache, Type formType, Type entityType, bool toEntity) =>
         cache.GetValue(formType, _ => [])
              .GetValue(entityType, _ => Build(formType, entityType, toEntity));
 
-    private static PropertyPair[] Build(Type formType, Type entityType, bool toEntity)
+    private PropertyPair[] Build(Type formType, Type entityType, bool toEntity)
     {
         // Form → entity: only the fields binding writes (read-only fields are never bound, so they
-        // would copy defaults over the entity). Entity → form: any writable form property.
+        // would copy defaults over the entity), as configured. Entity → form: any writable form property.
         var formProperties = toEntity
-            ? WebFormDefinitionBuilder.Build(formType).Fields.Where(f => !f.ReadOnly).Select(f => f.Property).Where(p => p.GetMethod is { IsPublic: true })
+            ? (_definitions?.Get(formType) ?? WebFormDefinitionBuilder.Build(formType)).Fields.Where(f => !f.ReadOnly).Select(f => f.Property).Where(p => p.GetMethod is { IsPublic: true })
             : Properties(formType).Where(IsWritable);
         var entityProperties = Properties(entityType).Where(p => toEntity ? IsWritable(p) : p.GetMethod is { IsPublic: true }).ToList();
 
@@ -110,7 +147,7 @@ public sealed class WebFormMapper
                 throw new InvalidOperationException(
                     $"More than one property of '{formType}' maps to '{entityType}.{entityProperty.Name}'.");
             var target = toEntity ? entityProperty : formProperty;
-            pairs.Add(new PropertyPair(toEntity ? formProperty : entityProperty, target, AcceptsNull(target, nullability)));
+            pairs.Add(new PropertyPair(toEntity ? formProperty : entityProperty, target, AcceptsNull(target, nullability), toEntity ? formProperty.Name : null));
         }
         return [.. pairs];
     }
@@ -150,5 +187,5 @@ public sealed class WebFormMapper
         type == typeof(WebUploadedFile)
         || (WebValueConverter.CollectionElement(type) is { } element && element == typeof(WebUploadedFile));
 
-    private sealed record PropertyPair(PropertyInfo Source, PropertyInfo Target, bool TargetAcceptsNull);
+    private sealed record PropertyPair(PropertyInfo Source, PropertyInfo Target, bool TargetAcceptsNull, string? Field);
 }
