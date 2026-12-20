@@ -159,6 +159,32 @@ public sealed class BotTests
     }
 
     [Fact]
+    public async Task A_lookup_abandoned_by_its_caller_does_not_outlive_its_result() // L24
+    {
+        var dns = new FakeDns { Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var time = new ManualTimeProvider();
+        var verifier = Verifier(dns, new FakeRanges(), time);
+        var yandex = Bot(verifier, "YandexBot");
+        var address = IPAddress.Parse("5.255.250.1");
+        dns.Ptr["5.255.250.1"] = "spider.yandex.com";
+        dns.A["spider.yandex.com"] = [address];
+
+        using var abort = new CancellationTokenSource();
+        var aborted = verifier.VerifyAsync(yandex, address, abort.Token).AsTask();
+        abort.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => aborted);
+        dns.Gate.SetResult();
+        for (var i = 0; i < 200 && verifier.InflightCount > 0; i++)
+            await Task.Delay(10);
+        Assert.Equal(0, verifier.InflightCount);
+
+        // After the result expires, the address is looked up again instead of getting the old answer back.
+        time.Advance(TimeSpan.FromHours(7));
+        dns.Ptr["5.255.250.1"] = "evil.example.com";
+        Assert.Equal(WebBotVerification.Fake, await verifier.VerifyAsync(yandex, address, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_flood_of_new_addresses_does_not_empty_the_whole_cache() // security audit INFO-01
     {
         var dns = new FakeDns();

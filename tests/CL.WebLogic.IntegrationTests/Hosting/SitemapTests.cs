@@ -149,6 +149,45 @@ public sealed class SitemapTests
     }
 
     [Fact]
+    public async Task The_catalog_is_counted_once_per_cache_period_and_past_the_end_is_404_without_a_scan() // L23
+    {
+        var counter = new CountingProvider();
+        await using var host = await StartAsync(configure: o =>
+        {
+            o.MaxEntries = 2;
+            o.ServeHtml = true;
+            o.HtmlPageSize = 3;
+        }, services: s => s.AddSingleton<IWebSitemapProvider>(counter));
+
+        Assert.Contains("<sitemapindex", await host.Client.GetStringAsync("/sitemap.xml"), StringComparison.Ordinal);
+        var scans = counter.Scans;
+        Assert.Contains("<sitemapindex", await host.Client.GetStringAsync("/sitemap.xml"), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await host.Client.GetAsync("/sitemap-999.xml")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await host.Client.GetAsync("/sitemap?page=99999")).StatusCode);
+        Assert.Equal(scans, counter.Scans); // answered from the cached count
+
+        Assert.Contains("<urlset", await host.Client.GetStringAsync("/sitemap-8.xml"), StringComparison.Ordinal);
+        Assert.Equal(scans + 1, counter.Scans); // a real file still streams its entries
+    }
+
+    private sealed class CountingProvider : IWebSitemapProvider
+    {
+        private int _scans;
+
+        public int Scans => Volatile.Read(ref _scans);
+
+        public async IAsyncEnumerable<WebSitemapEntry> StreamEntriesAsync(WebSitemapRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _scans);
+            for (var i = 0; i < 20; i++)
+            {
+                await Task.Yield();
+                yield return new WebSitemapEntry { Path = "/item/" + i };
+            }
+        }
+    }
+
+    [Fact]
     public async Task Entries_carry_language_versions_and_images_and_gzip_is_used_when_accepted()
     {
         await using var host = await StartAsync(more: true);

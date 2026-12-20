@@ -30,6 +30,7 @@ public sealed class StaticExportTests : IDisposable
         {
             b.MapPage("/", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/home"))).AllowAnonymous();
             b.MapPage("/about", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/home"))).AllowAnonymous();
+            b.MapPage("/odd", (_, _) => ValueTask.FromResult<WebResult>(WebResult.Page("templates/odd"))).AllowAnonymous();
             b.MapPage("/contact", (r, _) =>
             {
                 r.GetRequiredService<IWebCsrfTokens>().GetToken(r.HttpContext);
@@ -40,6 +41,8 @@ public sealed class StaticExportTests : IDisposable
         host.WriteContentFile("themes/main/layouts/site.html",
             "<html><head>{theme_css}<link rel=\"stylesheet\" href=\"{asset:site.css}\"><script>var started = 1;</script></head><body>{renderbody}</body></html>");
         host.WriteContentFile("themes/main/templates/home.html", "{layout:layouts/site}<h1>home</h1><img src=\"{asset:logo.svg}\">");
+        host.WriteContentFile("themes/main/templates/odd.html",
+            "{layout:layouts/site}<img src=\"/a/%2e%2e/%2e%2e/%2e%2e/x.png\"><img src=\"/a/%5c..%5c..%5cy.png\"><img src=\"/b%3Az.png\">");
         host.WriteContentFile("themes/main/assets/site.css", "@font-face { src: url(fonts/body.woff2); } body { color: var(--theme-accent); }");
         host.WriteContentFile("themes/main/assets/fonts/body.woff2", "font");
         host.WriteContentFile("themes/main/assets/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
@@ -77,6 +80,21 @@ public sealed class StaticExportTests : IDisposable
         Assert.Contains("\n/about\n", "\n" + headers);
         Assert.Contains("X-Frame-Options: DENY", headers);
         Assert.True(File.Exists(Path.Combine(_output, "headers.json")));
+    }
+
+    [Fact]
+    public async Task Encoded_traversal_in_page_urls_is_skipped_not_fatal() // L39
+    {
+        await using var host = await StartAsync();
+        var result = await WebStaticExporter.ExportAsync(host.CreateClient(), ["/odd", "/%2e%2e/secret"], _output, CancellationToken.None);
+
+        Assert.Equal(["/odd"], result.Pages);
+        Assert.Equal("not a site path", result.Skipped["/%2e%2e/secret"]);
+        Assert.Equal("not a site path", result.Skipped["/a/%2e%2e/%2e%2e/%2e%2e/x.png"]);
+        Assert.Equal("not a site path", result.Skipped["/a/%5c..%5c..%5cy.png"]);
+        Assert.Equal("not a site path", result.Skipped["/b%3Az.png"]);
+        Assert.True(File.Exists(Path.Combine(_output, "assets", "site.css")));
+        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(_output)!, "x.png")));
     }
 
     [Fact]
