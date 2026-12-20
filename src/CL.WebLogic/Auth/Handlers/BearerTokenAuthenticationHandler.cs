@@ -38,6 +38,9 @@ public sealed class BearerTokenAuthenticationHandler : IWebAuthenticationHandler
         var identity = await _validator.ValidateAsync(token, context, cancellationToken).ConfigureAwait(false);
         if (identity is null || !identity.IsAuthenticated)
             return WebAuthenticationResult.Fail("bearer-invalid");
+        // Like API keys: a token naming another tenant never signs anybody in on this tenant's host.
+        if (context.TenantId is not null && identity.TenantId is not null && !string.Equals(context.TenantId, identity.TenantId, StringComparison.Ordinal))
+            return WebAuthenticationResult.Fail("bearer-tenant");
 
         // Bearer tokens are never sent automatically by browsers, so no CSRF exposure.
         return WebAuthenticationResult.Success(new WebIdentity
@@ -51,6 +54,7 @@ public sealed class BearerTokenAuthenticationHandler : IWebAuthenticationHandler
             Scopes = identity.Scopes,
             TenantId = identity.TenantId,
             AuthenticationMethods = identity.AuthenticationMethods.Count > 0 ? identity.AuthenticationMethods : ["bearer"],
+            AuthenticatedAt = identity.AuthenticatedAt,
             Claims = identity.Claims
         });
     }

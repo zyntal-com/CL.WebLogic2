@@ -208,12 +208,14 @@ disabled or deleted. API-key requests are not "ambient", so they need no CSRF to
 
 - `web.AddJwtBearer(new WebJwtBearerOptions { Authority = ..., Audience = ... })`: JWT access tokens from an
   OpenID Connect issuer, checked in-house against the issuer's JWKS (refreshed on an unknown key id, at most every
-  30 seconds). The token must be typed `at+jwt` (RFC 9068), so ID tokens are never accepted as access tokens;
+  30 seconds counted from the start of the last fetch; concurrent requests share one fetch, and an issuer that cannot
+  be reached during a refresh means 401, not 500). The token must be typed `at+jwt` (RFC 9068), so ID tokens are never accepted as access tokens;
   issuers that type access tokens `JWT` (Entra, Auth0, Keycloak) need `AllowedTypes = ["at+jwt", "JWT"]`. `scope`/`scp`
-  become scopes, `groups` and `permissions` become groups and permissions (`MapIdentity` adjusts or refuses the
-  identity). Test such APIs with `WebTestTokenIssuer` from `CodeLogic.WebLogic.Testing`.
+  become scopes, `groups` and `permissions` become groups and permissions, `auth_time` becomes `AuthenticatedAt`
+  (`MapIdentity` adjusts or refuses the identity). With `TenantClaim` set, a token naming another tenant than the
+  request's is refused (`bearer-tenant`), as API keys are. Test such APIs with `WebTestTokenIssuer` from `CodeLogic.WebLogic.Testing`.
 - `web.AddBearerTokens<TValidator>()`: you validate the token (JWT or opaque) in `IWebBearerTokenValidator`
-  and return a `WebIdentity`.
+  and return a `WebIdentity`. An identity whose `TenantId` differs from the request's tenant is refused.
 - `web.AddAspNetAuthenticationScheme("Negotiate", ambient: true)`: reuse an ASP.NET handler (Windows
   auth, JwtBearer, ...).
 - `auth.trustedHeader`: identity from a fronting proxy such as oauth2-proxy, accepted only from a
