@@ -1,7 +1,13 @@
-/** fetch wrapper: CSRF tokens for same-origin unsafe requests, timeouts, keyed cancellation, ProblemDetails. */
+/**
+ * fetch wrapper: CSRF tokens for same-origin unsafe requests, timeouts, keyed requests, ProblemDetails.
+ * A keyed GET/HEAD cancels the previous keyed GET/HEAD in flight (a stale read is worthless); other
+ * methods with a key wait for the previous one instead, because the server may already have acted on it.
+ */
 import { isSameOrigin } from './url.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/** Methods whose keyed requests replace (abort) each other; every other keyed request is queued. */
+const REPLACEABLE_METHODS = new Set(['GET', 'HEAD']);
 
 /**
  * A non-2xx response; `problem` is the parsed ProblemDetails (or a stand-in), `data` the parsed body as it came
@@ -59,12 +65,17 @@ export function parseProblem(status, data) {
 
 /**
  * Creates the HTTP client.
- * @param {{ config: { basePath: string, csrfHeader: string, csrfUrl: string }, fetchImpl?: typeof fetch, origin?: string }} options
+ * @param {{ config: { basePath: string, csrfHeader: string, csrfUrl: string }, fetchImpl?: typeof fetch, origin?: string,
+ *           baseUrl?: string }} options baseUrl: what relative URLs resolve against (document.baseURI, like fetch).
  */
-export function createHttp({ config, fetchImpl, origin }) {
+export function createHttp({ config, fetchImpl, origin, baseUrl }) {
   const doFetch = fetchImpl || ((...args) => globalThis.fetch(...args));
   const siteOrigin = origin || (globalThis.location ? globalThis.location.origin : 'http://localhost');
+  const base = () => baseUrl || globalThis.document?.baseURI || siteOrigin;
+  /** key → { controller, replaceable } of the keyed request in flight. */
   const inflight = new Map();
+  /** key → the settled-or-not tail of the queued (non-GET) requests with that key. */
+  const queues = new Map();
   let token = null;
   let pending = null;
 
@@ -94,9 +105,24 @@ export function createHttp({ config, fetchImpl, origin }) {
    * @param {{ method?: string, headers?: HeadersInit, body?: BodyInit, json?: unknown, form?: FormData | URLSearchParams,
    *           key?: string, timeout?: number, signal?: AbortSignal, retryCsrf?: boolean }} [options]
    */
-  async function request(url, options = {}) {
+  function request(url, options = {}) {
     const method = (options.method || 'GET').toUpperCase();
-    const sameOrigin = isSameOrigin(url, siteOrigin);
+    const key = options.key;
+    if (!key || REPLACEABLE_METHODS.has(method)) return send(url, options, method);
+    // A write is never cancelled by the next one with its key: it waits for it instead.
+    const previous = queues.get(key) || Promise.resolve();
+    const result = previous.then(() => send(url, options, method));
+    const tail = result.then(() => {}, () => {});
+    queues.set(key, tail);
+    tail.then(() => {
+      if (queues.get(key) === tail) queues.delete(key);
+    });
+    return result;
+  }
+
+  async function send(url, options, method) {
+    // fetch resolves a relative URL against the document's base URL, so the origin check does too.
+    const sameOrigin = isSameOrigin(resolve(url, base()), siteOrigin);
     const headers = new Headers(options.headers || {});
     if (sameOrigin) headers.set('X-Requested-With', 'WebLogic');
     if (!headers.has('Accept')) headers.set('Accept', 'application/json, text/html;q=0.9, */*;q=0.1');
@@ -109,9 +135,15 @@ export function createHttp({ config, fetchImpl, origin }) {
       body = options.form;
     }
 
-    if (options.key) inflight.get(options.key)?.abort();
+    const key = options.key;
+    const replaceable = REPLACEABLE_METHODS.has(method);
+    if (key && replaceable) {
+      const previous = inflight.get(key);
+      if (previous && previous.replaceable) previous.controller.abort();
+    }
     const controller = new AbortController();
-    if (options.key) inflight.set(options.key, controller);
+    const entry = { controller, replaceable };
+    if (key) inflight.set(key, entry);
     const signals = [controller.signal];
     if (options.signal) signals.push(options.signal);
     if (options.timeout !== 0) signals.push(AbortSignal.timeout(options.timeout ?? 30000));
@@ -119,21 +151,21 @@ export function createHttp({ config, fetchImpl, origin }) {
 
     // The token is only ever sent to this site.
     const needsToken = !SAFE_METHODS.has(method) && sameOrigin;
-    const send = async (refresh) => {
+    const attempt = async (refresh) => {
       if (needsToken) headers.set(config.csrfHeader, await csrfToken(refresh));
       return doFetch(url, { method, headers, body, signal, credentials: 'same-origin' });
     };
 
     try {
-      let response = await send(false);
+      let response = await attempt(false);
       if (response.status === 403 && needsToken && options.retryCsrf !== false && !(body instanceof ReadableStream)) {
-        response = await send(true); // the token may have rotated (sign-in, sign-out)
+        response = await attempt(true); // the token may have rotated (sign-in, sign-out)
       }
       const data = await readBody(response);
       if (!response.ok) throw new HttpError(response.status, parseProblem(response.status, data), response, data);
       return { response, data, status: response.status, headers: response.headers };
     } finally {
-      if (options.key && inflight.get(options.key) === controller) inflight.delete(options.key);
+      if (key && inflight.get(key) === entry) inflight.delete(key);
     }
   }
 
@@ -146,11 +178,19 @@ export function createHttp({ config, fetchImpl, origin }) {
     },
     get: (url, options) => request(url, { ...options, method: 'GET' }),
     post: (url, json, options) => request(url, { ...options, method: 'POST', json }),
-    /** Cancels the in-flight request with this key. */
+    /** Cancels the in-flight request with this key (a queued write still runs when its turn comes). */
     abort(key) {
-      inflight.get(key)?.abort();
+      inflight.get(key)?.controller.abort();
     }
   };
+}
+
+function resolve(url, baseUrl) {
+  try {
+    return new URL(url, baseUrl).href;
+  } catch {
+    return String(url);
+  }
 }
 
 /** Reads JSON (by content type) or text. */

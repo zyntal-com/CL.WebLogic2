@@ -46,6 +46,21 @@ public sealed class DashboardLayoutTests
     }
 
     [Fact]
+    public void MergeHidden_puts_hidden_items_back_in_their_zone_and_position()
+    {
+        // Audit L34: a save replaced the layout with what the client sent, so items the caller could not see were lost.
+        IReadOnlyList<WebDashboardItem> visible = [Item("b", "main", 0), Item("a", "main", 1), Item("c", "side", 0)];
+        IReadOnlyList<WebDashboardItem> hidden = [Item("h1", "main", 1), Item("h2", "main", 9), Item("h3", "admin", 0)];
+
+        var merged = WebDashboardLayouts.MergeHidden(visible, hidden);
+
+        Assert.Equal(["b", "h1", "a", "h2"], merged.Where(i => i.Zone == "main").Select(i => i.InstanceId));
+        Assert.Equal([0, 1, 2, 3], merged.Where(i => i.Zone == "main").Select(i => i.Order));
+        Assert.Equal(["main", "side", "admin"], merged.Select(i => i.Zone).Distinct());
+        Assert.Same(visible, WebDashboardLayouts.MergeHidden(visible, []));
+    }
+
+    [Fact]
     public async Task In_memory_store_uses_optimistic_versions()
     {
         var store = new InMemoryDashboardLayoutStore();

@@ -72,6 +72,56 @@ test('keyed requests cancel the previous one', async () => {
   assert.deepEqual((await second).data, { ok: 2 });
 });
 
+test('keyed writes wait for each other instead of being cancelled', async () => {
+  // Audit M11: aborting a PUT the server already committed lost the next one (stale version, 409).
+  const order = [];
+  const releases = [];
+  const fetchImpl = fakeFetch((url, init) => {
+    if (url.endsWith('/csrf')) return json({ token: 'T' });
+    order.push('start ' + url);
+    return new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(init.signal.reason));
+      releases.push(() => {
+        order.push('end ' + url);
+        resolve(json({ url }));
+      });
+    });
+  });
+  const http = createHttp({ config, fetchImpl, origin: 'https://site.test' });
+  const first = http.request('/one', { method: 'PUT', json: {}, key: 'k' });
+  const second = http.request('/two', { method: 'PUT', json: {}, key: 'k' });
+  const read = http.get('/read', { key: 'k' }); // a keyed GET never cancels a write
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(order, ['start /read', 'start /one']);
+  releases.shift()(); // /read
+  releases.shift()(); // /one
+  assert.deepEqual((await first).data, { url: '/one' });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  releases.shift()();
+  assert.deepEqual((await second).data, { url: '/two' });
+  assert.deepEqual((await read).data, { url: '/read' });
+  assert.deepEqual(order, ['start /read', 'start /one', 'end /read', 'end /one', 'start /two', 'end /two']);
+});
+
+test('a failed keyed write does not stop the next one', async () => {
+  const fetchImpl = fakeFetch((url) => (url.endsWith('/csrf') ? json({ token: 'T' }) : url.endsWith('/bad') ? json({ title: 'No' }, 400) : json({ ok: true })));
+  const http = createHttp({ config, fetchImpl, origin: 'https://site.test' });
+  const bad = http.request('/bad', { method: 'POST', json: {}, key: 'k' });
+  const good = http.request('/good', { method: 'POST', json: {}, key: 'k' });
+  await assert.rejects(bad);
+  assert.deepEqual((await good).data, { ok: true });
+});
+
+test('same-origin is judged against the base URL, like fetch resolves it', async () => {
+  // A <base href> on another site makes a relative URL go there: no token, no X-Requested-With.
+  const fetchImpl = fakeFetch((url) => (url.endsWith('/csrf') ? json({ token: 'T' }) : json({ ok: true })));
+  const http = createHttp({ config, fetchImpl, origin: 'https://site.test', baseUrl: 'https://cdn.other.test/app/' });
+  await http.post('api/x', {});
+  assert.equal(fetchImpl.calls.length, 1);
+  assert.equal(fetchImpl.calls[0].init.headers.has('X-CSRF-Token'), false);
+  assert.equal(fetchImpl.calls[0].init.headers.has('X-Requested-With'), false);
+});
+
 test('errors keep the body; a plain message becomes the detail', async () => {
   const body = { success: false, error: 'abuse_block', message: 'Come back in 24 hours.' };
   const fetchImpl = fakeFetch(() => json(body, 429));

@@ -46,30 +46,16 @@ public sealed class WebDashboardService
         var owner = await OwnerAsync(httpContext, dashboardKey, cancellationToken).ConfigureAwait(false);
         if (owner.IsFailure)
             return Result<WebDashboardLayout>.Failure(owner.Error!);
-        var stored = await _store.GetAsync(owner.Value!, dashboardKey, cancellationToken).ConfigureAwait(false);
-        var layout = stored ?? new WebDashboardLayout
-        {
-            OwnerKey = owner.Value!,
-            DashboardKey = dashboardKey,
-            // Defaults get stable ids, so widget settings saved before the first layout save still match.
-            Items = WebDashboardLayouts.Normalize((await _defaults.GetAsync(dashboardKey, cancellationToken).ConfigureAwait(false))
-                .Select((item, position) => string.IsNullOrEmpty(item.InstanceId)
-                    ? item with { InstanceId = WebDashboardLayouts.DefaultInstanceId(owner.Value!, dashboardKey, position, item.WidgetName) }
-                    : item))
-        };
+        var layout = await FullLayoutAsync(owner.Value!, dashboardKey, cancellationToken).ConfigureAwait(false);
         // Only what the caller may see: restricted widgets, their instance ids and parameters stay out of the answer.
-        var security = WebSecurityContext.Get(httpContext);
-        var visible = new List<WebDashboardItem>(layout.Items.Count);
-        foreach (var item in layout.Items)
-        {
-            if (_widgets.Find(item.WidgetName) is { } widget && await AllowsAsync(security, widget, cancellationToken).ConfigureAwait(false)
-                && !WebWidgetPlacementAccess.IsPlacementInstance(_widgets, item.InstanceId))
-                visible.Add(item);
-        }
-        return Result<WebDashboardLayout>.Success(visible.Count == layout.Items.Count ? layout : layout with { Items = visible });
+        return Result<WebDashboardLayout>.Success(await VisibleAsync(httpContext, layout, cancellationToken).ConfigureAwait(false));
     }
 
-    /// <summary>Validates and saves the caller's items.</summary>
+    /// <summary>
+    /// Validates and saves the caller's items. Stored items the caller cannot see (see
+    /// <see cref="GetAsync"/>) were never sent to the client, so they are kept as they were, in
+    /// their zone and at their position. The result holds only what the caller may see.
+    /// </summary>
     public async Task<Result<WebDashboardLayout>> SaveAsync(HttpContext httpContext, string dashboardKey, IReadOnlyList<WebDashboardItem> items, long expectedVersion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -82,6 +68,9 @@ public sealed class WebDashboardService
         var security = WebSecurityContext.Get(httpContext);
         foreach (var item in items)
         {
+            // JSON can carry nulls where the model has none: refuse them rather than fail later.
+            if (item is null || string.IsNullOrEmpty(item.WidgetName) || item.InstanceId is null || item.Parameters is null)
+                return Invalid("Every item needs a widget name, an instance id (empty for a new item) and parameters.");
             var widget = _widgets.Find(item.WidgetName);
             if (widget is null || !widget.Dashboard)
                 return Invalid($"'{item.WidgetName}' is not a dashboard widget.");
@@ -93,12 +82,22 @@ public sealed class WebDashboardService
                 return Invalid($"Zone '{item.Zone}' is not valid.");
             if (item.InstanceId.Length > 0 && !WebWidgetRegistry.IsValidInstanceId(item.InstanceId))
                 return Invalid($"Instance id '{item.InstanceId}' is not valid.");
-            if (item.Parameters.Count > MaxParameters || item.Parameters.Any(p => p.Key.Length > 100 || p.Value.Length > MaxParameterLength))
-                return Invalid("Too many or too long widget parameters.");
+            if (item.Parameters.Count > MaxParameters || item.Parameters.Any(p => p.Key is null || p.Value is null || p.Key.Length > 100 || p.Value.Length > MaxParameterLength))
+                return Invalid("Too many, too long or empty widget parameters.");
         }
 
-        var layout = new WebDashboardLayout { OwnerKey = owner.Value!, DashboardKey = dashboardKey, Items = WebDashboardLayouts.Normalize(items) };
-        return await _store.SaveAsync(layout, expectedVersion, cancellationToken).ConfigureAwait(false);
+        var stored = await FullLayoutAsync(owner.Value!, dashboardKey, cancellationToken).ConfigureAwait(false);
+        var hidden = await HiddenAsync(security, stored.Items, cancellationToken).ConfigureAwait(false);
+        if (hidden.Count > 0 && items.Any(i => i.InstanceId.Length > 0 && hidden.Any(h => string.Equals(h.InstanceId, i.InstanceId, StringComparison.Ordinal))))
+            return Invalid("An instance id is already in use.");
+        if (items.Count + hidden.Count > WebDashboardLayouts.MaxItems)
+            return Invalid($"A dashboard holds at most {WebDashboardLayouts.MaxItems} items.");
+
+        var layout = new WebDashboardLayout { OwnerKey = owner.Value!, DashboardKey = dashboardKey, Items = WebDashboardLayouts.MergeHidden(WebDashboardLayouts.Normalize(items), hidden) };
+        var saved = await _store.SaveAsync(layout, expectedVersion, cancellationToken).ConfigureAwait(false);
+        return saved.IsSuccess
+            ? Result<WebDashboardLayout>.Success(await VisibleAsync(httpContext, saved.Value!, cancellationToken).ConfigureAwait(false))
+            : saved;
     }
 
     /// <summary>
@@ -150,6 +149,55 @@ public sealed class WebDashboardService
         }
         return available;
     }
+
+    /// <summary>The stored layout, or the defaults (with stable ids) when nothing was saved yet.</summary>
+    private async Task<WebDashboardLayout> FullLayoutAsync(string owner, string dashboardKey, CancellationToken cancellationToken)
+    {
+        var stored = await _store.GetAsync(owner, dashboardKey, cancellationToken).ConfigureAwait(false);
+        return stored ?? new WebDashboardLayout
+        {
+            OwnerKey = owner,
+            DashboardKey = dashboardKey,
+            // Defaults get stable ids, so widget settings saved before the first layout save still match.
+            Items = WebDashboardLayouts.Normalize((await _defaults.GetAsync(dashboardKey, cancellationToken).ConfigureAwait(false))
+                .Select((item, position) => string.IsNullOrEmpty(item.InstanceId)
+                    ? item with { InstanceId = WebDashboardLayouts.DefaultInstanceId(owner, dashboardKey, position, item.WidgetName) }
+                    : item))
+        };
+    }
+
+    /// <summary>The layout with only the items the caller may see.</summary>
+    private async Task<WebDashboardLayout> VisibleAsync(HttpContext httpContext, WebDashboardLayout layout, CancellationToken cancellationToken)
+    {
+        var security = WebSecurityContext.Get(httpContext);
+        var visible = new List<WebDashboardItem>(layout.Items.Count);
+        foreach (var item in layout.Items)
+        {
+            if (await IsVisibleAsync(security, item, cancellationToken).ConfigureAwait(false))
+                visible.Add(item);
+        }
+        return visible.Count == layout.Items.Count ? layout : layout with { Items = visible };
+    }
+
+    /// <summary>
+    /// Stored items the caller does not get to see but that a save keeps: widgets it may not use and
+    /// widgets that are not registered now (a plugin that is not loaded). Items that reuse a
+    /// placement's instance id are invalid, so they are neither shown nor kept.
+    /// </summary>
+    private async Task<IReadOnlyList<WebDashboardItem>> HiddenAsync(WebSecurityContext? security, IReadOnlyList<WebDashboardItem> items, CancellationToken cancellationToken)
+    {
+        var hidden = new List<WebDashboardItem>();
+        foreach (var item in items)
+        {
+            if (!WebWidgetPlacementAccess.IsPlacementInstance(_widgets, item.InstanceId) && !await IsVisibleAsync(security, item, cancellationToken).ConfigureAwait(false))
+                hidden.Add(item);
+        }
+        return hidden;
+    }
+
+    private async ValueTask<bool> IsVisibleAsync(WebSecurityContext? security, WebDashboardItem item, CancellationToken cancellationToken) =>
+        _widgets.Find(item.WidgetName) is { } widget && await AllowsAsync(security, widget, cancellationToken).ConfigureAwait(false)
+        && !WebWidgetPlacementAccess.IsPlacementInstance(_widgets, item.InstanceId);
 
     private async Task<Result<string>> OwnerAsync(HttpContext httpContext, string dashboardKey, CancellationToken cancellationToken)
     {

@@ -50,6 +50,8 @@ export function createDashboard({ http, ui, bus, swap, enhance, unmount, root: e
     dragend: () => (dragged = null)
   };
   const bound = new WeakSet();
+  /** dashboard → its latest save (the next one waits for it). */
+  const saving = new WeakMap();
   let listening = false;
   let dragged = null;
 
@@ -91,13 +93,29 @@ export function createDashboard({ http, ui, bus, swap, enhance, unmount, root: e
   }
 
   /**
-   * Saves the layout shown in the DOM (or items); resolves with the saved layout or null.
+   * Saves the layout shown in the DOM (or items); resolves with the saved layout or null. Saves of
+   * one dashboard run one after the other: each reads the layout and the version the previous
+   * save answered with, so quick moves never send a stale version (a spurious 409).
    * @param {Element} dashboard
    * @param {any[]} [items]
    */
-  async function save(dashboard, items) {
+  function save(dashboard, items) {
+    const previous = saving.get(dashboard);
+    const run = () => saveNow(dashboard, items, Boolean(previous));
+    const next = previous ? previous.then(run, run) : run();
+    saving.set(dashboard, next);
+    const settled = () => {
+      if (saving.get(dashboard) === next) saving.delete(dashboard);
+    };
+    next.then(settled, settled);
+    return next;
+  }
+
+  async function saveNow(dashboard, items, queued) {
     const url = dashboard.getAttribute('data-wl-dashboard-url');
     if (!isLocalUrl(url)) return null;
+    // A conflict while this save waited reloaded (replaced) the dashboard: its DOM is not the layout anymore.
+    if (queued && !dashboard.isConnected) return null;
     const version = Number(dashboard.getAttribute('data-wl-dashboard-version') || 0);
     try {
       const { data } = await http.request(url, { method: 'PUT', json: { version, items: items || readLayout(dashboard) }, key: 'dashboard:' + url });
@@ -105,6 +123,7 @@ export function createDashboard({ http, ui, bus, swap, enhance, unmount, root: e
       bus.emit('dashboard:saved', { dashboard, layout: data });
       return data;
     } catch (error) {
+      if (error && error.name === 'AbortError') return null; // cancelled on purpose: nothing to report
       if (error && error.status === 409) {
         ui.toast('This dashboard was changed elsewhere and has been reloaded.', 'warning');
         await reload(dashboard);

@@ -12,6 +12,11 @@ test('el refuses event handler attributes', () => {
   assert.throws(() => el('a', { onclick: 'x()' }));
 });
 
+test('el refuses srcdoc (audit L38)', () => {
+  assert.throws(() => el('iframe', { srcdoc: '<script>parent.__wlPwned = 1</script>' }));
+  assert.throws(() => el('iframe', { SRCDOC: '<p>x</p>' }));
+});
+
 test('el drops javascript: and data: URLs', () => {
   assert.equal(el('a', { href: ' JaVa\tScript:alert(1)' }).hasAttribute('href'), false);
   assert.equal(el('img', { src: 'data:text/html,x' }).hasAttribute('src'), false);

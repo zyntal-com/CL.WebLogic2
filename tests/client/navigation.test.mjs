@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adoptNonce, policyNonce, sameLayout, scriptUrls, stylesheetUrls } from '../../src/CL.WebLogic/Client/src/navigation.js';
+import { adoptNonce, pageUrl, policyNonce, sameLayout, scriptUrls, stylesheetUrls } from '../../src/CL.WebLogic/Client/src/navigation.js';
 
 // The smallest element stand-in sameLayout needs.
 const shell = (layout) => ({ getAttribute: (name) => (name === 'data-wl-layout' ? layout ?? null : null) });
@@ -58,4 +58,12 @@ test('the nonce is read from the directive that governs style blocks', () => {
   assert.equal(policyNonce("script-src 'nonce-c2NyaXB0'; style-src 'self'"), null);
   assert.equal(policyNonce("default-src 'nonce-ZGVm'; script-src 'nonce-c2NyaXB0'"), 'ZGVm');
   assert.equal(policyNonce("style-src 'nonce-YQ=='; style-src-elem 'nonce-Yg=='"), 'Yg==');
+});
+
+test('pageUrl drops only the fragment (Back over an anchor jump is the same page)', () => {
+  // Audit L33: Back after an in-page #anchor click fetched the page again and lost the visitor's input.
+  assert.equal(pageUrl('https://site.test/a?q=1#top'), 'https://site.test/a?q=1');
+  assert.equal(pageUrl('https://site.test/a?q=1'), 'https://site.test/a?q=1');
+  assert.equal(pageUrl('https://site.test/a#'), 'https://site.test/a');
+  assert.notEqual(pageUrl('https://site.test/a?q=1#x'), pageUrl('https://site.test/a?q=2#x'));
 });

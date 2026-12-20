@@ -4,6 +4,8 @@ import './runtime.tests.js';
 import './forms.tests.js';
 import './formextras.tests.js';
 import './dashboard.tests.js';
+import './widgets.tests.js';
+import './navigation.tests.js';
 import { run } from './testkit.js';
 
 export const started = true;

@@ -44,7 +44,10 @@ export interface RequestOptions {
   body?: BodyInit;
   json?: unknown;
   form?: FormData | URLSearchParams;
-  /** Requests with the same key cancel each other (last one wins). */
+  /**
+   * GET/HEAD requests with the same key cancel each other (last one wins); other methods with the
+   * same key run one after the other, since the server may already have acted on an earlier one.
+   */
   key?: string;
   /** Milliseconds; 0 disables. Default 30000. */
   timeout?: number;
@@ -66,6 +69,7 @@ export interface Http {
   post<T = unknown>(url: string, json?: unknown, options?: RequestOptions): Promise<HttpResult<T>>;
   csrfToken(refresh?: boolean): Promise<string>;
   setToken(token: string | null): void;
+  /** Cancels the request with this key that is in flight now (queued writes still run). */
   abort(key: string): void;
 }
 

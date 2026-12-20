@@ -79,6 +79,29 @@ public static partial class WebDashboardLayouts
     public static IReadOnlyList<WebDashboardItem> Remove(IReadOnlyList<WebDashboardItem> items, string instanceId) =>
         Normalize((items ?? throw new ArgumentNullException(nameof(items))).Where(i => i.InstanceId != instanceId));
 
+    /// <summary>
+    /// Puts <paramref name="hidden"/> items (stored items a caller could not see, so could not send
+    /// back) into <paramref name="items"/>: each keeps its zone and goes back to its stored position
+    /// in that zone (clamped to the zone's end). Zones only hidden items use come last.
+    /// </summary>
+    public static IReadOnlyList<WebDashboardItem> MergeHidden(IReadOnlyList<WebDashboardItem> items, IReadOnlyList<WebDashboardItem> hidden)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(hidden);
+        if (hidden.Count == 0)
+            return items;
+        var zones = items.Select(i => i.Zone).Concat(hidden.Select(i => i.Zone)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var merged = new List<WebDashboardItem>(items.Count + hidden.Count);
+        foreach (var zone in zones)
+        {
+            var inZone = items.Where(i => string.Equals(i.Zone, zone, StringComparison.OrdinalIgnoreCase)).OrderBy(i => i.Order).ToList();
+            foreach (var item in hidden.Where(i => string.Equals(i.Zone, zone, StringComparison.OrdinalIgnoreCase)).OrderBy(i => i.Order))
+                inZone.Insert(Math.Clamp(item.Order, 0, inZone.Count), item);
+            merged.AddRange(inZone.Select((item, position) => item with { Order = position }));
+        }
+        return Normalize(merged, zones);
+    }
+
     private static int ZoneRank(IReadOnlyList<string> zones, string zone)
     {
         for (var i = 0; i < zones.Count; i++)

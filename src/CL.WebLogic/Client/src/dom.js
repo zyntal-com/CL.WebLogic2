@@ -33,8 +33,8 @@ export function isSafeUrlValue(value) {
 }
 
 /**
- * Creates an element. Children that are not nodes become text. Event-handler attributes are
- * refused, unsafe URLs in URL attributes are dropped.
+ * Creates an element. Children that are not nodes become text. Event-handler attributes and
+ * srcdoc (a whole document, scripts included) are refused, unsafe URLs in URL attributes are dropped.
  * @param {string} tag
  * @param {Record<string, any> | null} [attributes]
  * @param {...any} children
@@ -44,6 +44,7 @@ export function el(tag, attributes, ...children) {
   for (const [key, value] of Object.entries(attributes || {})) {
     if (value === null || value === undefined || value === false) continue;
     if (/^on/i.test(key)) throw new Error(`WebLogic: '${key}' is not allowed; use addEventListener.`);
+    if (key.toLowerCase() === 'srcdoc') throw new Error(`WebLogic: '${key}' is not allowed; load the frame from a URL.`);
     if (key === 'class') node.className = Array.isArray(value) ? value.filter(Boolean).join(' ') : String(value);
     else if (key === 'dataset') Object.assign(node.dataset, value);
     else if (key === 'text') node.textContent = String(value);

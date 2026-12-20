@@ -47,9 +47,10 @@ export function isHidden(form, name) {
 }
 
 /**
- * @param {{ http: any, ui: any, config: any }} services
+ * @param {{ http: any, ui: any, config: any, unmount?: (root: Element) => void }} services
+ *   unmount: cleans up the modules of a repeater item before it is removed.
  */
-export function createFormExtras({ http, ui, config }) {
+export function createFormExtras({ http, ui, config, unmount = () => {} }) {
   /** Applies every show-when condition of the form. */
   function refresh(form) {
     // Repeat until stable so chains (A shows B shows C) settle in one call.
@@ -123,6 +124,7 @@ export function createFormExtras({ http, ui, config }) {
     const min = Number(repeater.getAttribute('data-wl-repeater-min') || 0);
     const items = repeater.querySelectorAll('[data-wl-repeater-items] > [data-wl-repeater-item]');
     if (items.length <= min) return false;
+    unmount(item); // its modules' cleanup runs before the item leaves the page
     item.remove();
     updateButtons(repeater);
     return true;

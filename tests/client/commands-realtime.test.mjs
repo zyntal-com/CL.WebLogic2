@@ -32,6 +32,7 @@ test('realtime connects to this site only and server messages cannot pose as cli
   globalThis.EventSource = class {
     constructor(url) { this.url = url; this.listeners = {}; sources.push(this); }
     addEventListener(type, handler) { this.listeners[type] = handler; }
+    removeEventListener(type) { delete this.listeners[type]; }
     close() {}
   };
   try {

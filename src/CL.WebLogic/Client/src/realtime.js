@@ -62,6 +62,7 @@ export function createRealtime({ bus, config, location }) {
   let status = 'closed';
   let options = null;
   let stopped = true;
+  let detach = () => {};
 
   const setStatus = (next) => {
     if (status === next) return;
@@ -102,24 +103,45 @@ export function createRealtime({ bus, config, location }) {
 
   function open() {
     setStatus(attempt > 0 ? 'reconnecting' : 'connecting');
+    // Every handler checks that its connection is still the current one: a replaced or closed
+    // connection's late events (close, error) must not touch the one that replaced it.
     if (options.transport === 'ws') {
-      socket = new WebSocket(toWebSocketUrl(address(), loc.href));
-      socket.addEventListener('open', opened);
-      socket.addEventListener('message', (event) => receive(event.data, null));
-      socket.addEventListener('close', () => {
-        socket = null;
-        retry();
+      const current = new WebSocket(toWebSocketUrl(address(), loc.href));
+      socket = current;
+      listen(current, {
+        open: () => socket === current && opened(),
+        message: (event) => socket === current && receive(event.data, null),
+        close: () => {
+          if (socket !== current) return;
+          detach();
+          socket = null;
+          retry();
+        }
       });
     } else {
-      source = new EventSource(address());
-      source.addEventListener('open', opened);
-      source.addEventListener('message', (event) => receive(event.data, event.lastEventId));
-      source.addEventListener('error', () => {
-        source?.close();
-        source = null;
-        retry();
+      const current = new EventSource(address());
+      source = current;
+      listen(current, {
+        open: () => source === current && opened(),
+        message: (event) => source === current && receive(event.data, event.lastEventId),
+        error: () => {
+          if (source !== current) return;
+          detach();
+          current.close();
+          source = null;
+          retry();
+        }
       });
     }
+  }
+
+  /** Adds handlers to the current connection; detach() removes them again. */
+  function listen(target, handlers) {
+    for (const [type, handler] of Object.entries(handlers)) target.addEventListener(type, handler);
+    detach = () => {
+      for (const [type, handler] of Object.entries(handlers)) target.removeEventListener(type, handler);
+      detach = () => {};
+    };
   }
 
   function opened() {
@@ -148,6 +170,7 @@ export function createRealtime({ bus, config, location }) {
   function disconnect() {
     stopped = true;
     clearTimeout(timer);
+    detach();
     source?.close();
     socket?.close();
     source = null;
@@ -167,7 +190,8 @@ export function createRealtime({ bus, config, location }) {
 
   if (globalThis.addEventListener) {
     globalThis.addEventListener('online', () => {
-      if (!stopped && status === 'reconnecting') {
+      // Only while waiting for the retry timer: not while an attempt is still connecting.
+      if (!stopped && status === 'reconnecting' && !socket && !source) {
         clearTimeout(timer);
         open();
       }

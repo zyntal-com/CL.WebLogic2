@@ -110,6 +110,16 @@ export function adoptNonce(root, from, to) {
   }
 }
 
+/**
+ * The URL without its fragment: two history entries with the same value are the same page
+ * (moving between them is an in-page anchor jump, not a navigation).
+ * @param {string} url
+ */
+export function pageUrl(url) {
+  const hash = String(url).indexOf('#');
+  return hash < 0 ? String(url) : String(url).slice(0, hash);
+}
+
 /** A fragment id; a malformed escape ("#%E0") is used as written instead of throwing. */
 function decodeHash(fragment) {
   try {
@@ -129,6 +139,8 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
   // What this document has run: a swapped-out <script> stays loaded.
   const loaded = new Set();
   let nonce = null;
+  // The page the shell shows now (without the fragment): Back over an anchor jump stays on it.
+  let current = null;
 
   /** Enables navigation when the page has a shell. */
   function start() {
@@ -143,8 +155,19 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
       event.preventDefault();
       navigate(link.href);
     });
+    current = pageUrl(globalThis.location.href);
     globalThis.addEventListener('popstate', (event) => {
-      if (event.state && event.state.wl) navigate(globalThis.location.href, { history: 'none', scroll: false });
+      if (!event.state || !event.state.wl) return;
+      // Only the fragment changed (Back after an in-page #anchor click): the page is already here,
+      // and fetching it again would lose what the visitor typed.
+      if (pageUrl(globalThis.location.href) === current) {
+        controller?.abort(); // a page this history step left behind must not swap in now
+        const hash = globalThis.location.hash;
+        const anchor = hash.length > 1 ? document.getElementById(decodeHash(hash.slice(1))) : null;
+        anchor?.scrollIntoView();
+        return;
+      }
+      navigate(globalThis.location.href, { history: 'none', scroll: false });
     });
     history.replaceState({ ...(history.state || {}), wl: true }, '');
   }
@@ -216,6 +239,7 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
 
       const address = finalUrl.pathname + finalUrl.search + (finalUrl.hash || target.hash);
       if (options.history !== 'none') history[options.replace ? 'replaceState' : 'pushState']({ wl: true }, '', address);
+      current = pageUrl(globalThis.location.href);
       afterSwap(shell);
       settle(shell, target.hash, options.scroll !== false);
       // document: the rest of the fetched page (inert; shell and head nodes have moved), for parts outside the shell.
