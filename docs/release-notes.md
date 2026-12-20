@@ -17,6 +17,60 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
+## 5.1.31
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-success">Stable</span>
+<span class="badge rounded-pill text-bg-danger">Security</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="badge rounded-pill text-bg-info">Dependencies</span>
+<span class="rn-date">21 December 2026 · <code>weblogic-v31</code></span>
+</div>
+
+The stable release of both December security audits. It includes everything in
+[5.1.29-preview](#5129-preview) and [5.1.30-preview](#5130-preview), and updates the dependencies. If you are on
+5.1.28, read the ⚠️ Breaking sections of both previews before upgrading.
+
+#### 🔒 Security
+
+- **5.1.29-preview: the first December audit.**
+  - Templates escape legacy tokens and loop items for their real context.
+  - CSRF tokens rotate at sign-in.
+  - OIDC and API-key tokens stay on their own tenant.
+  - Outbound HTTP is guarded.
+  - Every output-cache hit gets a fresh CSP nonce.
+  - Realtime connections close when their key or grant is revoked.
+- **5.1.30-preview: the final whole-code audit.**
+  - A squatted account can be taken back cleanly.
+  - Revoked sessions stay revoked.
+  - Bearer and OIDC tokens are bound to the tenant that issued them.
+  - Template partials, sections and branches are context-checked.
+  - Form actions use the encoded path, so they can't post cross-site.
+  - Outbound clients never use a proxy.
+  - An app's output-cache policy can't undo WebLogic's rules.
+  - Realtime re-checks rights and token expiry.
+
+#### 📦 Dependencies
+
+- **CodeLogic.Storage:** 5.0.147 (from 5.0.139). Adds public object URLs with signed, expiring tokens, and
+  `Cache-Control` and `Content-Disposition` on uploads. Updates AWSSDK.S3 and Google.Cloud.Storage.V1. No breaking
+  changes.
+- **Everything else** (CodeLogic, CodeLogic.Data and its MySQL, PostgreSQL, SQL Server and SQLite providers,
+  CodeLogic.Mail and the CodeLogic libraries) was already on the latest version.
+- **Vulnerabilities:** none reported, direct or transitive.
+
+#### ⚠️ Breaking
+
+- **Unsafe templates** now fail to parse.
+- **`RefreshAsync` after a security change** needs the user loaded with `GetCurrentUserAsync()` first.
+- **User stores:** `UpdateAsync` ignores the lockout fields.
+- **Introspection** of other clients' tokens is opt-in.
+- **Theme asset URLs** are case-sensitive on every platform.
+- **Endpoint-less middleware** gets the body limit and the CSRF check.
+- **Older changes:** the two small API changes listed in 5.1.29-preview.
+
+---
+
 ## 5.1.30-preview
 
 <div class="rn-meta">
