@@ -82,7 +82,7 @@ public sealed partial class WebFormService
         else
         {
             if (form.Files.Count > 0)
-                await BindFilesAsync(definition.FieldsOf(steps.Count == 0 ? null : steps[stepIndex].Name), "", form.Files, model!, visible, errors, cancellationToken).ConfigureAwait(false);
+                await BindFilesAsync(request, definition.Id, definition.FieldsOf(steps.Count == 0 ? null : steps[stepIndex].Name), "", form.Files, model!, visible, errors, cancellationToken).ConfigureAwait(false);
             _validator.Validate(definition, fields, model!, visible, errors);
             if (!errors.Any)
                 await CheckProviderChoicesAsync(definition, fields, values, visible, request, errors, cancellationToken).ConfigureAwait(false);
@@ -170,20 +170,25 @@ public sealed partial class WebFormService
         key.StartsWith("__wl_", StringComparison.OrdinalIgnoreCase)
         || string.Equals(key, request.GetRequiredService<Configuration.Services.WebLogicConfigHolder>().Current.Security.Csrf.FieldName, StringComparison.OrdinalIgnoreCase);
 
-    private async Task BindFilesAsync(IEnumerable<WebFieldDefinition> fields, string prefix, IFormFileCollection files, object model,
+    private async Task BindFilesAsync(WebRequestContext request, string formId, IEnumerable<WebFieldDefinition> fields, string prefix, IFormFileCollection files, object model,
         Func<string, bool> visible, WebFormErrors errors, CancellationToken cancellationToken)
     {
         foreach (var field in fields)
         {
             var key = prefix + field.Name;
             if (field.Type == WebFieldType.File && visible(key) && !field.ReadOnly)
-                await _uploads.BindAsync(field, key, files, model, errors, cancellationToken).ConfigureAwait(false);
+            {
+                var rules = field.File ?? new WebFileRules();
+                if (request.GetService<IWebUploadRules>() is { } adjust)
+                    rules = await adjust.ResolveAsync(request, formId, field, rules, cancellationToken).ConfigureAwait(false);
+                await _uploads.BindAsync(field, key, files, model, errors, rules, cancellationToken).ConfigureAwait(false);
+            }
             else if (field.Repeater is not null && field.Property.GetValue(model) is System.Collections.IList items)
             {
                 for (var i = 0; i < items.Count; i++)
                 {
                     if (items[i] is { } item)
-                        await BindFilesAsync(field.Repeater.Fields, $"{key}[{i}].", files, item, visible, errors, cancellationToken).ConfigureAwait(false);
+                        await BindFilesAsync(request, formId, field.Repeater.Fields, $"{key}[{i}].", files, item, visible, errors, cancellationToken).ConfigureAwait(false);
                 }
             }
         }

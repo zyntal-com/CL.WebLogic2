@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sameLayout } from '../../src/CL.WebLogic/Client/src/navigation.js';
+import { adoptNonce, policyNonce, sameLayout, scriptUrls, stylesheetUrls } from '../../src/CL.WebLogic/Client/src/navigation.js';
 
 // The smallest element stand-in sameLayout needs.
 const shell = (layout) => ({ getAttribute: (name) => (name === 'data-wl-layout' ? layout ?? null : null) });
@@ -19,4 +19,33 @@ test('sameLayout falls back to the layout the server wrote into wl-config', () =
 test('sameLayout treats two pages without any layout information as the same (as before)', () => {
   assert.equal(sameLayout(shell(), shell(), {}, {}), true);
   assert.equal(sameLayout(shell(), shell(), { layout: null }, {}), true);
+});
+
+// Stand-ins: just enough of querySelectorAll and attributes for the asset and nonce helpers.
+const node = (attributes) => ({
+  getAttribute: (name) => attributes[name] ?? null,
+  hasAttribute: (name) => name in attributes,
+  setAttribute: (name, value) => (attributes[name] = value)
+});
+const tree = (matches) => ({ querySelectorAll: (selector) => matches[selector] || [] });
+
+test('scriptUrls lists executable scripts only, resolved against the page they came from', () => {
+  const root = tree({ 'script[src]': [node({ src: 'a.js' }), node({ src: '/data.json', type: 'application/json' }), node({ src: '/m.js', type: 'module' })] });
+  assert.deepEqual(scriptUrls(root, 'https://site.test/x/page'), ['https://site.test/x/a.js', 'https://site.test/m.js']);
+});
+
+test('stylesheetUrls leaves out the links the swap manages itself', () => {
+  const head = tree({ 'link[rel~="stylesheet"][href]': [node({ href: '/a.css' }), node({ href: '/b.css', 'data-wl-head': '' })] });
+  assert.deepEqual(stylesheetUrls(head, 'https://site.test/'), ['https://site.test/a.css']);
+});
+
+test('only style blocks with the fetched response nonce get the document nonce', () => {
+  const from = policyNonce("default-src 'self'; style-src 'self' 'nonce-bmV4dA=='");
+  assert.equal(from, 'bmV4dA==');
+  assert.equal(policyNonce("default-src 'self'"), null);
+  const good = node({ nonce: from });
+  const other = node({ nonce: 'injected' });
+  adoptNonce(tree({ 'style[nonce]': [good, other] }), from, 'current');
+  assert.equal(good.getAttribute('nonce'), 'current');
+  assert.equal(other.getAttribute('nonce'), 'injected');
 });
