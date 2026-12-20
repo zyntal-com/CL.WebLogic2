@@ -71,6 +71,9 @@ var result = await WebStaticExporter.ExportAsync(client, ["/", "/about", "/blog"
 
 - Pages are fetched anonymously; a page that sets a cookie, carries a CSRF token, or is `private`/`no-store` is
   skipped, so nothing personal ends up in a static file.
+- Paths are checked as sent and percent-decoded (the form written to disk). One that is not a plain site path or
+  would leave the output folder (`/a/%2e%2e/x.png`, `%5c`, `%3A`) is listed in `result.Skipped`; it never stops
+  the export.
 - Nonces are removed and the Content-Security-Policy is rewritten: the page's inline scripts and styles are allowed
   by their SHA-256 hashes and same-site files by `'self'` (`'strict-dynamic'` is dropped). No per-request value is
   baked into the files.

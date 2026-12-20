@@ -7,8 +7,7 @@ namespace CL.WebLogic.Theming.Services;
 /// </summary>
 internal static class ThemeLinks
 {
-    private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    private static readonly StringComparison PathComparison = ThemePaths.Comparison;
 
     /// <summary>
     /// The folder of theme <paramref name="name"/> next to the configured theme, or null when it is not a

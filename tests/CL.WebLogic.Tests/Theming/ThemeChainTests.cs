@@ -186,6 +186,33 @@ public sealed class ThemeChainTests : IDisposable
         Assert.Contains(WebThemeChecker.Check(Folder("broken")), i => i.File == "theme.json");
     }
 
+    [Fact]
+    public async Task Sibling_themes_differing_only_in_case_never_share_cache_entries() // L26
+    {
+        Write("Shop/templates/home.html", "upper");
+        Write("Shop/locales/en.json", """{ "hello": "upper" }""");
+        Write("shop/templates/home.html", "lower");
+        Write("shop/locales/en.json", """{ "hello": "lower" }""");
+        if (File.ReadAllText(Path.Combine(Folder("Shop"), "templates", "home.html")) != "upper")
+            return; // a case-insensitive file system (Windows, macOS): one folder, nothing to tell apart
+
+        using var context = new FakeWebLogicContext(new WebLogicConfig { Theme = new ThemeConfig { TemplateChangeCheckSeconds = 0 } });
+        var root = new MovableRoot { RootPath = Folder("Shop") };
+        var loader = new ThemeTemplateLoader(root, context.Config, new TemplateInterpreter(), new ClosureTemplateCompiler());
+        var texts = new CL.WebLogic.Localization.Services.ThemeJsonTextResources(root, context.Config, context);
+        Assert.Equal("upper", await RenderAsync(loader, "templates/home.html"));
+        Assert.Equal("upper", texts.GetText("en", "hello"));
+
+        root.RootPath = Folder("shop");
+        Assert.Equal("lower", await RenderAsync(loader, "templates/home.html"));
+        Assert.Equal("lower", texts.GetText("en", "hello"));
+    }
+
+    private sealed class MovableRoot : IWebThemeRoot
+    {
+        public string RootPath { get; set; } = "";
+    }
+
     private sealed class FixedSelector(string name) : IWebThemeSelector
     {
         public string? SelectTheme(HttpContext context) => name;

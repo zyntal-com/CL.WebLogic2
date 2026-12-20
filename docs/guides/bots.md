@@ -69,10 +69,13 @@ b.MapPage("/recipes/{slug}", RecipeAsync).AllowAnonymous().WithMarkdown();
 - `/llms.txt` ([llmstxt.org](https://llmstxt.org)) has the title (`siteName`), the summary, the details, the
   sitemap's pages (at most `MaxPages`, 1000, whatever the sitemap's file size) and your sections. Pages list their
   `Title` and `Description` when the sitemap provider sets them.
-  Absolute links come from `publicBaseUrl`.
+  Absolute links come from `publicBaseUrl`. Titles and descriptions are Markdown-escaped, so page content cannot
+  add links, images or HTML.
 - `WithMarkdown()` serves the page at `{path}.md` (`/` at `/index.md`): the request runs the page with all of its
   security, and the HTML of its `<main>` (or body) is converted. Navigation, header, footer, forms, scripts, hidden
-  elements and anything marked `data-llm-skip` are left out. The page links to it
+  elements and anything marked `data-llm-skip` are left out. Page text is Markdown-escaped (`\[`, `\<`, `\*`… and
+  list markers at a line start), and code keeps its text in a fence it cannot close, so text such as
+  `[x](javascript:…)` or `<img onerror>` stays text. The page links to it
   (`Link: </recipes/soup.md>; rel="alternate"; type="text/markdown"`), and the Markdown links back with
   `rel="canonical"`. Pages listed in llms.txt link to their `.md` version.
 - `bots.markdownForAcceptHeader` also answers `Accept: text/markdown` (preferred over `text/html`) on the page URL
