@@ -50,7 +50,9 @@ public static class WebLogicFeaturesBuilderExtensions
 
     /// <summary>
     /// Adds a named output-cache policy for <c>.WithOutputCache(name)</c>. WebLogic's safety policy
-    /// (anonymous GET/HEAD only, nothing stored with cookies, CSRF tokens or session writes) runs first.
+    /// (anonymous GET/HEAD only, nothing stored with cookies, CSRF tokens or session writes) runs first, and its rules
+    /// are applied again after <paramref name="configure"/>'s policies, so they cannot be undone (storage turned back
+    /// on, <c>SetVaryByHost(false)</c>, a replaced header list).
     /// </summary>
     public static WebLogicBuilder AddOutputCachePolicy(this WebLogicBuilder builder, string name, Action<OutputCachePolicyBuilder> configure)
     {
@@ -61,6 +63,7 @@ public static class WebLogicFeaturesBuilderExtensions
         {
             policy.AddPolicy<WebLogicOutputCachePolicy>();
             configure(policy);
+            policy.AddPolicy<WebLogicOutputCacheGuardPolicy>();
         }));
         return builder;
     }

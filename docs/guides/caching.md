@@ -20,10 +20,17 @@ WebLogic's policy refuses to look up or store a response when:
 - the handler set a cookie, used the CSRF token or wrote the session,
 - the status is not 200, or the method is not GET/HEAD.
 
-Cache keys vary by tenant automatically, by the theme when an `IWebThemeSelector` picks another one
-([Templates](templates.md#choosing-the-theme-per-request)), and by the request culture when
-[localization](localization.md) is enabled. Concurrent misses for the same page render it once. So a cached page never contains another user's data or a
-CSRF token. A page that renders `{form:...}` includes a token and is therefore not cached; buttons and
+Cache keys vary by host, scheme, path base and path (case-sensitive: `/u/Ada` and `/u/ada` are different entries),
+by tenant automatically, by the theme when an `IWebThemeSelector` picks another one
+([Templates](templates.md#choosing-the-theme-per-request)), by the request culture when
+[localization](localization.md) is enabled, and by the `X-Requested-With`, `Accept` and `Origin` headers. So a cached
+page never contains another user's data or a CSRF token.
+
+Your part of a policy (`configure` in `AddOutputCachePolicy`) runs between WebLogic's policy and a guard that applies
+these rules again, so it can add rules (tags, expiry, `SetVaryByQuery`, more headers) but not take any away: a custom
+policy that turns storage back on, `SetVaryByHost(false)` or a replaced header list does not make a personal response
+shareable. Policies you register with ASP.NET directly (`AddOutputCache(o => o.AddPolicy(...))`) do not get either
+WebLogic policy; use `web.AddOutputCachePolicy` for WebLogic routes. A page that renders `{form:...}` includes a token and is therefore not cached; buttons and
 scripts on cached pages can still post through the client (`WebLogic.http.post`, `data-wl-action`),
 which fetches a token from `/_weblogic/csrf` when it needs one.
 

@@ -45,12 +45,14 @@ internal static class WebLogicFeaturesRegistration
         services.AddHostedService<RealtimeStartupService>();
         services.AddHostedService<RealtimeSessionMonitor>();
 
-        // Caching: the shared-framework output cache with WebLogic's safety policy in front.
-        services.AddOutputCache();
+        // Caching: the shared-framework output cache with WebLogic's safety policy in front (and its guard behind).
+        // Paths are case-sensitive in the key: /u/Ada and /u/ada may be different pages.
+        services.AddOutputCache(options => options.UseCaseSensitivePaths = true);
         services.AddOptions<OutputCacheOptions>().Configure<WebLogicConfigHolder>((options, config) =>
             options.AddPolicy(DefaultOutputCachePolicy, builder => builder
                 .AddPolicy<WebLogicOutputCachePolicy>()
-                .Expire(TimeSpan.FromSeconds(config.Current.Cache.DefaultOutputSeconds))));
+                .Expire(TimeSpan.FromSeconds(config.Current.Cache.DefaultOutputSeconds))
+                .AddPolicy<WebLogicOutputCacheGuardPolicy>()));
         services.TryAddSingleton<IWebFragmentCache, MemoryFragmentCache>();
         services.TryAddSingleton<IWebCacheInvalidator, WebCacheInvalidator>();
 
