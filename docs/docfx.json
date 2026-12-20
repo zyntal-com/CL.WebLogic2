@@ -21,7 +21,7 @@
         "files": ["api/**.yml", "api/index.md"]
       },
       {
-        "files": ["guides/**.md", "guides/**/toc.yml", "scenarios/**.md", "scenarios/**/toc.yml", "toc.yml", "getting-started.md", "index.md"]
+        "files": ["guides/**.md", "guides/**/toc.yml", "scenarios/**.md", "scenarios/**/toc.yml", "toc.yml", "getting-started.md", "index.md", "release-notes.md"]
       }
     ],
     "resource": [

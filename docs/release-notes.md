@@ -1,0 +1,327 @@
+# Release notes
+
+Every package published from this repository, newest first, since WebLogic 5.0. The
+[CHANGELOG](https://github.com/zyntal-com/CL.WebLogic2/blob/main/CHANGELOG.md) has the full details. Each release
+has its own entry here: adding one is part of every push to `prerelease` or `release`.
+
+<div class="rn-legend">
+<span class="badge rounded-pill text-bg-success">Stable</span>
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-danger">Security</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="badge rounded-pill text-bg-info">Dependencies</span>
+</div>
+
+Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed** · 🔒 **Security** · ⚠️ **Breaking** ·
+🗑️ **Removed** · 📦 **Dependencies**. A release only lists the sections it has.
+
+---
+
+## 5.1.29-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-danger">Security</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="rn-date">20 December 2026 · <code>weblogic-preview-v29</code></span>
+</div>
+
+The December 2026 security audit: every finding checked, fixed and covered by a regression test.
+
+#### 🔒 Security
+
+- **Templates:** `{{legacy}}` tokens and bare loop items are escaped for the context they are in. `|json` inside a
+  quoted script string is refused. `</scripture>` no longer ends a script. Blocks nested more than 64 deep are refused.
+- **Accounts and sign-in:**
+  - A CSRF token from before sign-in no longer works after it.
+  - Suspended or disabled users can no longer finish a password change or refresh a session.
+  - E-mail verification links are tied to the address they were sent to.
+  - A provider identity linked to one account can no longer be linked to another.
+- **Identity provider:**
+  - Approving a pending request needs the fresh sign-in it asked for.
+  - Opaque tokens and API keys only work on their own tenant.
+  - The JWT `typ` header is checked by default.
+  - A refresh-token retry gives nothing once the account is disabled.
+  - Signing key files are created readable by the owner only.
+- **Network:**
+  - `X-Forwarded-Host` must be a host name.
+  - Steam sign-in assertions work once.
+  - Outbound HTTP has redirect and size limits and checks addresses.
+  - Realtime refuses `Origin: null` and endless fragmented WebSocket messages.
+- **Browser:**
+  - Swapped HTML is defused more thoroughly.
+  - Widget, dashboard and passkey responses from another origin are ignored.
+  - `navigate()` stays on the site unless told otherwise.
+  - Form fields named `__proto__` stay plain fields.
+- **Caching:**
+  - Each output-cache hit gets a fresh CSP nonce, so visitors no longer share one.
+  - `{asset:…}` URLs are cached per theme.
+  - Static export hashes only blocks the server authorised.
+- **Content:**
+  - CMS redirects never reveal hidden entries, and preview links can be revoked.
+  - Markdown links follow the URL policy.
+  - Uploads that look like HTML are no longer stored as `text/html`.
+- **Realtime:** API keys and OAuth grants revoked on another node close this node's connections too.
+- **CSRF:** `AllowCrossSitePost()` now only skips the origin checks. A post that carries the session cookie still
+  needs the token.
+
+#### ✨ What's new
+
+- `WithoutCsrf()` for endpoints that never take a CSRF token, such as OAuth token endpoints.
+- `localization.switchRequiresPost`: change the culture only through a form post with the CSRF token.
+- `IWebRealtimeGrantCheck`, which the identity provider registers.
+- `RevokePreviewsAsync` and `POST …/entries/{id}/preview/revoke` in the CMS.
+
+#### ⚠️ Breaking
+
+- `WebExternalLoginFlow.LinkAsync` returns `Task<Result>`. Check it: a link can now be refused (409).
+- `AllowCrossSitePost()` keeps the CSRF token for cookie sessions. Use `WithoutCsrf()` where no token is possible.
+- E-mail verification links sent before this version stop working. Send new ones.
+
+---
+
+## 5.1.28
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-success">Stable</span>
+<span class="badge rounded-pill text-bg-info">Dependencies</span>
+<span class="rn-date">19 December 2026 · <code>weblogic-v28</code></span>
+</div>
+
+#### 🐛 Fixed
+
+- Concurrent writes of different new keys no longer deadlock on MySQL. CodeLogic.Data inserts first instead of
+  locking a range, so a burst of sign-ins no longer risks a 503.
+
+#### 📦 Dependencies
+
+- CodeLogic.Data 5.0.146.
+
+---
+
+## 5.1.27
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-success">Stable</span>
+<span class="rn-date">19 December 2026 · <code>weblogic-v27</code></span>
+</div>
+
+#### 🐛 Fixed
+
+- Sitemaps and feeds show properly in the browser's XML viewer. XML responses get their own CSP, which allows no
+  script and only inline styles.
+- IndexNow always posts one `Submit` call whole, with no split and no duplicate post.
+
+---
+
+## 5.1.26
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-success">Stable</span>
+<span class="rn-date">19 December 2026 · <code>weblogic-v26</code></span>
+</div>
+
+#### ✨ What's new
+
+- `RequireAnyPermission(...)`: the user needs one of the listed permissions.
+- `EvictsCacheTags(...)`: write routes evict cache tags after a successful request.
+- `IWebHttpStatus`: an exception chooses its own HTTP status.
+- `WebDataException`: data-store failures answer 503, 409 or 400 instead of 500.
+- `AllowedClasses`: the sanitizer keeps exact class names.
+
+#### 🐛 Fixed
+
+- Cancelled data-store calls are treated as cancellations, not unhandled errors.
+- The output cache no longer locks, so one aborted request cannot fail every waiting one.
+- Configured rate-limit policies no longer remove the built-in `login`, `api` and `forms` policies.
+
+---
+
+## 5.1.25
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-success">Stable</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="rn-date">19 December 2026 · <code>weblogic-v25</code></span>
+</div>
+
+**WebLogic 5.1 is stable.** Read [Upgrading to 5.1](guides/upgrading-to-5.1.md) first. Pin `5.0.*` until you have.
+
+#### ✨ What's new
+
+- Upload limits chosen per request (`IWebUploadRules`) and a total limit per file field.
+- CMS entries readable only by signed-in readers or staff (`IWebCmsEntryAccess`).
+- A multi-tenant identity provider: client stores, per-tenant clients and per-tenant issuers.
+- One person can have an account in two tenants (`IWebUserTenantStore`).
+- Account e-mail links per tenant host (`IWebAccountLinkBase`).
+- User listing for admin screens (`IWebUserListStore`).
+
+#### 🐛 Fixed
+
+- Partial navigation works under Trusted Types.
+- Plain form inputs follow dark themes through CSS custom properties.
+
+---
+
+## 5.1.24-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="rn-date">19 December 2026 · <code>weblogic-preview-v24</code></span>
+</div>
+
+The first 5.1 build.
+
+#### ✨ What's new
+
+- **Identity provider:** the `CodeLogic.WebLogic.Identity` add-on, an OpenID Connect provider for your other apps.
+- **CMS:** the `CodeLogic.WebLogic.Cms` and `CodeLogic.WebLogic.Cms.Data` add-ons, for content with revisions, publishing,
+  preview links and a delivery API.
+- **API docs:** OpenAPI 3.1 documents, and API versions with `MapApiVersion("v1")` and deprecation headers.
+- **Templates and themes:**
+  - Template inheritance with `{extends}`, `{block}` and `{parent}`.
+  - Derived themes and typed theme settings.
+  - Per-request theme selection and preview.
+  - Conditions with `and`, `or` and `not`.
+- **Search and crawlers:** sitemap indexes and streamed sitemaps, robots.txt presets for AI crawlers, crawler
+  verification, `llms.txt` and Markdown copies of pages.
+- **Speed:** Speculation Rules and faster rendering with far less garbage.
+- **Server-to-server:** `IWebOutboundSender` for back-channel logout and webhooks.
+
+#### ⚠️ Breaking
+
+- `siteOrigins` replaces `security.csrf.trustedOrigins`. Other applications get CORS policies.
+- Trusted Types are enforced.
+- Realtime tickets are single-use.
+- The sanitizer drops `class` except allowed prefixes.
+- `auth.requireConfirmedEmail` defaults to `true`.
+- JOSE types moved to `CL.WebLogic.Security.Jose`.
+
+---
+
+## 5.0.23-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="rn-date">13 November 2026 · <code>weblogic-preview-v23</code></span>
+</div>
+
+#### 🔧 Changed
+
+- Pages render through pooled builders and go to the response without an extra string copy.
+- Path globs and form field patterns are compiled once.
+
+---
+
+## 5.0.22
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-success">Stable</span>
+<span class="rn-date">10 November 2026 · <code>weblogic-v22</code></span>
+</div>
+
+#### 🐛 Fixed
+
+- Pages from the output cache had every script and style blocked. A hit now answers with the nonce its HTML was
+  rendered with. 5.1.29-preview goes further and gives every hit a fresh nonce.
+
+---
+
+## 5.0.21
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-success">Stable</span>
+<span class="badge rounded-pill text-bg-info">Dependencies</span>
+<span class="rn-date">10 November 2026 · <code>weblogic-v21</code></span>
+</div>
+
+**WebLogic 5.0 is stable**, published the day .NET 11 was released.
+
+#### 📦 Dependencies
+
+- The released .NET 11 SDK (`11.0.100`), stable CodeLogic `5.0.37` and stable CodeLogic.Libs.
+- CodeLogic.Data entity-cache fix, and compiled queries are no longer planned again for every transaction.
+
+---
+
+## 5.0.20-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-info">Dependencies</span>
+<span class="rn-date">9 November 2026 · <code>weblogic-preview-v20</code></span>
+</div>
+
+#### 📦 Dependencies
+
+- CodeLogic `5.0.35-preview`, CodeLogic.Libs `5.0.118-preview` and CodeLogic.Data `5.0.119-preview`.
+- MySQL and PostgreSQL connections are reset only when they carry session state.
+- Key lookups and the entity cache are faster.
+
+---
+
+## 5.0.19-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-danger">Security</span>
+<span class="rn-date">7 November 2026 · <code>weblogic-preview-v19</code></span>
+</div>
+
+#### 🔒 Security
+
+- Adopts the audited CodeLogic.Libs.
+- TOTP, country rules and DNSBL checks use the new `Result` APIs. A failed DNSBL check is cached only briefly.
+- Git theme results are handled.
+
+---
+
+## 5.0.18-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-danger">Security</span>
+<span class="rn-date">1 November 2026 · <code>weblogic-preview-v18</code></span>
+</div>
+
+#### 🔒 Security
+
+- CodeLogic `5.0.34-preview` and CodeLogic.Libs `5.0.116-preview` carry the 1 November security audit fixes:
+  - Masked config secrets are never saved, and config files are owner-only on Unix.
+  - Git credentials are scoped to the configured host.
+  - Backup restores are validated.
+  - Mail headers and attachments are checked more strictly.
+
+---
+
+## 5.0.17-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="rn-date">1 November 2026 · <code>weblogic-preview-v17</code></span>
+</div>
+
+The first 5.0 build. Read [Upgrading to 5.0](guides/upgrading-to-5.md).
+
+#### ⚠️ Breaking
+
+- .NET 11, C# 15 and CodeLogic 5.0. Every assembly is strong-named.
+- `CodeLogic.WebLogic.Data` replaces `CodeLogic.WebLogic.MySql`. It works with MySQL, PostgreSQL, SQL Server and
+  SQLite through CL.Data.
+
+#### ✨ What's new
+
+- `WebResult.Problem(error)`: a failed result answers with the status that fits its error kind.
+- `WebAuthErrorCodes`, the account error codes as constants.
+- `WebDataTables.For(...)` lists the tables an app uses, for migration tools.
+
+#### 🗑️ Removed
+
+- `CodeLogic.WebLogic.MySql` and `config.mysql.json`. Use `UseDataStores()` and `config.data.json`.
+
+---
+
+Older releases (4.9 previews) are in the
+[CHANGELOG](https://github.com/zyntal-com/CL.WebLogic2/blob/main/CHANGELOG.md).

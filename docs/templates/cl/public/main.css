@@ -112,3 +112,8 @@
 
 /* Tables a little softer */
 article table { font-size: .92rem; }
+
+/* Release notes: badges under each release heading, and the legend. */
+.rn-meta, .rn-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: -.25rem 0 1rem; }
+.rn-meta .badge, .rn-legend .badge { font-size: .72rem; letter-spacing: .02em; }
+.rn-date { color: var(--bs-secondary-color); font-size: .875rem; margin-left: .25rem; }
