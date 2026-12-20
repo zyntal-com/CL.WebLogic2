@@ -24,6 +24,7 @@ start until the security-relevant ones are replaced by your own.
 - [Guides](guides/index.md): one page per area (security, auth, forms, templates, ...).
 - [Scenarios](scenarios/index.md): how to put the pieces together for a marketing site, a CMS, a
   SaaS app, an API for a mobile client, an intranet, a cluster and more.
+- [Release notes](release-notes.md): what each release brought, newest first.
 - The samples in the repository: `samples/StarterWebsite` (JSON-file persistence) and
   `samples/MiniBlog` (MySQL, admin plugin), runnable as a Docker demo (`samples/docker`).
 
