@@ -16,8 +16,6 @@ namespace CL.WebLogic.Templates.Parsing;
 /// </summary>
 public sealed partial class TemplateParser
 {
-    private static readonly string[] RawTextTags = ["script", "style"];
-
     private readonly string _src;
     private readonly string? _path;
     private readonly HtmlContextTracker _html = new();
@@ -152,16 +150,16 @@ public sealed partial class TemplateParser
         if (Eq(body, "renderhead")) return Keyword(new KeywordNode(TemplateKeyword.RenderHead), "renderhead");
         if (Eq(body, "theme_css")) return Keyword(new KeywordNode(TemplateKeyword.ThemeCss), "theme_css");
         if (Eq(body, "weblogic_scripts")) return Keyword(new KeywordNode(TemplateKeyword.WebLogicScripts), "weblogic_scripts");
-        if (Eq(body, "nonce")) { flush(); _pos = end; return Checked(new KeywordNode(TemplateKeyword.Nonce), TemplateContextRules.ValidateTextDirective(_html.Current, "nonce")); }
+        if (Eq(body, "nonce")) { flush(); _pos = end; return Checked(new KeywordNode(TemplateKeyword.Nonce), TemplateContextRules.ValidateTextDirective(ContextAt(start), "nonce")); }
         if (Eq(body, "csrf")) return Keyword(new CsrfNode(CsrfKind.Field), "csrf");
         if (Eq(body, "csrf_meta")) return Keyword(new CsrfNode(CsrfKind.Meta), "csrf_meta");
-        if (Eq(body, "csrf_token")) { flush(); _pos = end; return Checked(new CsrfNode(CsrfKind.Token), TemplateContextRules.ValidateTextDirective(_html.Current, "csrf_token")); }
+        if (Eq(body, "csrf_token")) { flush(); _pos = end; return Checked(new CsrfNode(CsrfKind.Token), TemplateContextRules.ValidateTextDirective(ContextAt(start), "csrf_token")); }
         if (Eq(body, "verbatim")) { flush(); _pos = end; return ReadVerbatim(start); }
 
         if (Eq(body, "parent")) return Keyword(ParentInBlock(start), "parent");
         if (TryRest(body, "block:", out var block)) { Keyword(SectionPlaceholder.Instance, "block"); return ParseBlock(block.Trim(), start); }
-        if (TryRest(body, "section:", out var section)) { flush(); _pos = end; ParseSection(section.Trim()); return SectionPlaceholder.Instance; }
-        if (TryRest(body, "rendersection:", out var rendersection)) { flush(); _pos = end; return new RenderSectionNode(rendersection.Trim()); }
+        if (TryRest(body, "section:", out var section)) { Keyword(SectionPlaceholder.Instance, "section"); ParseSection(section.Trim(), start); return SectionPlaceholder.Instance; }
+        if (TryRest(body, "rendersection:", out var rendersection)) return Keyword(new RenderSectionNode(rendersection.Trim()), "rendersection");
         if (TryRest(body, "foreach:", out var foreachRest)) { flush(); _pos = end; return ParseForeach(foreachRest, start); }
         if (TryRest(body, "ifnot:", out var ifnot)) { flush(); _pos = end; return ParseIf(ifnot, negate: true, start); }
         if (TryRest(body, "if:", out var ifRest)) { flush(); _pos = end; return ParseIf(ifRest, negate: false, start); }
@@ -169,9 +167,9 @@ public sealed partial class TemplateParser
         if (TryRest(body, "widgetarea:", out var area)) return Keyword(new WidgetAreaNode(area.Trim()), "widgetarea");
         if (TryRest(body, "form:", out var form)) return Keyword(ParseForm(form, start), "form");
         if (TryRest(body, "widget:", out var widget)) return Keyword(ParseWidget(widget, start), "widget");
-        if (TryRest(body, "partial:", out var partial)) { flush(); _pos = end; return ParsePartial(partial, start); }
-        if (TryRest(body, "asset:", out var asset)) { flush(); _pos = end; return Checked(new AssetNode(asset.Trim(), _html.Current), TemplateContextRules.ValidateTextDirective(_html.Current, "asset")); }
-        if (TryRest(body, "t:", out var text)) { flush(); _pos = end; return Checked(new TextNode(text.Trim(), _html.Current), TemplateContextRules.ValidateTextDirective(_html.Current, "t")); }
+        if (TryRest(body, "partial:", out var partial)) return Keyword(ParsePartial(partial, start), "partial");
+        if (TryRest(body, "asset:", out var asset)) { flush(); _pos = end; var at = ContextAt(start); return Checked(new AssetNode(asset.Trim(), at), TemplateContextRules.ValidateTextDirective(at, "asset")); }
+        if (TryRest(body, "t:", out var text)) { flush(); _pos = end; var at = ContextAt(start); return Checked(new TextNode(text.Trim(), at), TemplateContextRules.ValidateTextDirective(at, "t")); }
         if (TryRest(body, "raw:", out var raw)) { flush(); _pos = end; return MakeToken(raw, raw: true, start) ?? throw Error($"Unknown scope in {{raw:{raw}}}.", start); }
 
         if (TryMakeBareItemToken(body, start, flush) is { } bare)
@@ -194,7 +192,7 @@ public sealed partial class TemplateParser
         {
             flush();
             _pos = end;
-            return Checked(node, TemplateContextRules.ValidateMarkupDirective(_html.Current, name));
+            return Checked(node, TemplateContextRules.ValidateMarkupDirective(_html.InText, name));
         }
 
         TemplateNode Checked(TemplateNode node, string? error) => error is null ? node : throw Error(error, start);
@@ -223,7 +221,7 @@ public sealed partial class TemplateParser
             : new TemplateSelector(TemplateScope.None, dotted);
 
         flush(); // the preceding literal decides the context
-        var context = _html.Current;
+        var context = ContextAt(_pos);
         var error = TemplateContextRules.ValidateToken(context, [], raw: false, _html.InScriptString, _html.InScriptTemplateLiteral);
         if (error is not null)
             throw Error(error, _pos);
@@ -247,7 +245,7 @@ public sealed partial class TemplateParser
             return null;
 
         flush(); // feed the preceding literal first: the context must be the one the value lands in
-        var context = _html.Current;
+        var context = ContextAt(start);
         var error = TemplateContextRules.ValidateToken(context, filters, raw: false, _html.InScriptString, _html.InScriptTemplateLiteral);
         return error is null ? new TokenNode(selector, filters, raw: false, context) : throw Error(error, start);
     }
@@ -259,98 +257,13 @@ public sealed partial class TemplateParser
         if (selector is null)
             return null;
 
-        var context = _html.Current;
+        // {raw:…} is written as-is wherever it lands, so earlier branches may disagree about the position.
+        var context = raw ? _html.Current : ContextAt(start);
         var error = TemplateContextRules.ValidateToken(context, filters, raw, _html.InScriptString, _html.InScriptTemplateLiteral);
         if (error is not null)
             throw Error(error, start);
 
         return new TokenNode(selector, filters, raw, context);
-    }
-
-    /// <summary>
-    /// Adds literal text, inserting a nonce attribute into static <c>&lt;script&gt;</c> and
-    /// <c>&lt;style&gt;</c> tags (in element text) that do not already carry one.
-    /// </summary>
-    private void EmitLiteral(string text, int absoluteStart, List<TemplateNode> nodes)
-    {
-        var fed = 0;
-        var emitted = 0;
-        for (var i = text.IndexOf('<'); i >= 0; i = text.IndexOf('<', i + 1))
-        {
-            var nameEnd = MatchRawTextTag(text, i);
-            if (nameEnd < 0)
-                continue;
-
-            _html.Feed(text.Substring(fed, i - fed));
-            fed = i;
-            if (!_html.InText || SourceTagHasNonce(absoluteStart + nameEnd))
-                continue;
-
-            nodes.Add(new LiteralNode(text.Substring(emitted, nameEnd - emitted)));
-            nodes.Add(new KeywordNode(TemplateKeyword.NonceAttribute));
-            emitted = nameEnd;
-        }
-
-        _html.Feed(text.Substring(fed));
-        if (emitted < text.Length)
-            nodes.Add(new LiteralNode(text.Substring(emitted)));
-    }
-
-    /// <summary>Index just after <c>&lt;script</c> / <c>&lt;style</c> at <paramref name="index"/>, or -1.</summary>
-    private static int MatchRawTextTag(string text, int index)
-    {
-        foreach (var name in RawTextTags)
-        {
-            var end = index + 1 + name.Length;
-            if (end < text.Length
-                && string.Compare(text, index + 1, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) == 0
-                && (char.IsWhiteSpace(text[end]) || text[end] is '>' or '/'))
-                return end;
-        }
-        return -1;
-    }
-
-    /// <summary>True when the tag starting before <paramref name="position"/> already has a nonce (or never closes).</summary>
-    private bool SourceTagHasNonce(int position)
-    {
-        var close = _src.IndexOf('>', position);
-        return close < 0 || _src.IndexOf("nonce", position, close - position, StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-
-    private VerbatimNode ReadVerbatim(int start)
-    {
-        const string closeTag = "{/verbatim}";
-        var index = _src.IndexOf(closeTag, _pos, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-            throw Error("Missing {/verbatim}.", start);
-
-        var text = _src.Substring(_pos, index - _pos);
-        _html.Feed(text);
-        _pos = index + closeTag.Length;
-        return new VerbatimNode(text);
-    }
-
-    /// <summary>Index of the <c>}</c> matching the <c>{</c> at <paramref name="open"/> (nested braces allowed), or -1.</summary>
-    private int FindDirectiveEnd(int open)
-    {
-        var depth = 0;
-        for (var i = open + 1; i < _src.Length; i++)
-        {
-            switch (_src[i])
-            {
-                case '{':
-                    depth++;
-                    break;
-                case '}' when depth == 0:
-                    return i;
-                case '}':
-                    depth--;
-                    break;
-                case '\n' when depth == 0:
-                    return -1; // directives never span lines; this keeps multi-line JS/CSS blocks literal
-            }
-        }
-        return -1;
     }
 
     private bool IsAlias(string word) => _aliases.Contains(word, StringComparer.OrdinalIgnoreCase);

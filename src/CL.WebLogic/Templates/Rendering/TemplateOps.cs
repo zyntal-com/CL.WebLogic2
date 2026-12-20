@@ -46,7 +46,10 @@ public static class TemplateOps
                 output.Append(encoded.Text);
                 return;
             default:
-                output.Append(TemplateEncoder.Encode(TemplateValues.ToText(value), encoding));
+                var text = TemplateValues.ToText(value);
+                if (encoding is TemplateEncodingContext.UrlAttribute or TemplateEncodingContext.ImageUrlAttribute)
+                    text = TemplateEncoder.GuardUrlContinuation(text, output);
+                output.Append(TemplateEncoder.Encode(text, encoding));
                 return;
         }
     }

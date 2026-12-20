@@ -13,7 +13,7 @@ public sealed class TemplateParserTests
 
     [Theory]
     [InlineData("<p>{model:name}</p>", TemplateEncodingContext.Html)]
-    [InlineData("<!-- {model:name} -->", TemplateEncodingContext.Html)]
+    [InlineData("<!-- {model:name} -->", TemplateEncodingContext.Comment)] // security fix L18: comment values also encode "-"
     [InlineData("<div title=\"{model:name}\"></div>", TemplateEncodingContext.Attribute)]
     [InlineData("<div title='{model:name}'></div>", TemplateEncodingContext.Attribute)]
     [InlineData("<a href=\"{model:url}\">x</a>", TemplateEncodingContext.UrlAttribute)]
