@@ -332,3 +332,15 @@ stages.
 - `main` never publishes. Nothing may merge or push into `release` or `prerelease` automatically.
 - A release is a deliberate `git push origin main:prerelease` (preview) or
   `git push origin main:release` (stable); `release.yml` runs only on those branches.
+- **Release notes are required.** Every push to `prerelease` or `release` adds an entry at the top of
+  `docs/release-notes.md` in the same push (commit it on `main` first). The version is
+  `{version.txt}.{next Build And Release run number}` (`-preview` for `prerelease`); the tag is
+  `weblogic-preview-v{n}` or `weblogic-v{n}`. Use the existing format:
+  - a `## {version}` heading, then a `rn-meta` block with badges: `Stable` (`text-bg-success`) or
+    `Preview` (`text-bg-warning`), plus `Security` (`text-bg-danger`), `Breaking` (`text-bg-dark`) and
+    `Dependencies` (`text-bg-info`) when they apply, then the date and tag in `rn-date`;
+  - only the sections that apply, in this order: ✨ What's new, 🔧 Changed, 🐛 Fixed, 🔒 Security,
+    ⚠️ Breaking, 🗑️ Removed, 📦 Dependencies;
+  - short, user-facing bullets (what changed for the app, not how), linking guides where useful; the
+    `CHANGELOG.md` entry under the same version keeps the full detail;
+  - a `---` rule between releases.
