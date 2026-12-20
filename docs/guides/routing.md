@@ -123,7 +123,7 @@ b.MapApi("/api/orders", async (request, ct) =>
 | Request | `WebJsonBinding<T>` | `ToProblem()` |
 |---|---|---|
 | Content-Type is not JSON (`application/json` or `*+json`) | `StatusCode` 415, `weblogic.json.unsupported_media_type` | `415` problem |
-| Body over the route's limit (`WithBodyLimit`, default 1 MiB) | 413, `weblogic.json.too_large` | `413` problem |
+| Body over the route's limit (`WithBodyLimit`, else `security.limits.maxBodyBytes`, default 1 MiB) | 413, `weblogic.json.too_large` | `413` problem |
 | Empty body, `null`, or not valid JSON | 400, `weblogic.json.empty` / `weblogic.json.malformed` | `400` problem (no parser details) |
 | A value of the wrong type (`"quantity": "many"`) | 400, `Errors["items[0].quantity"]` | `400` validation problem |
 | DataAnnotations or `IValidatableObject` fail | 400, `weblogic.json.invalid`, `Errors`, `Model` set | `400` validation problem |

@@ -94,8 +94,8 @@ b.MapApi("/hooks/stripe", async (request, ct) =>
 }, "POST").AllowAnonymous().AllowCrossSitePost();
 ```
 
-- The raw body is read up to `MaxBodyBytes` (default 1 MiB) or the route's `WithBodyLimit`, whichever
-  is smaller; `VerifyAsync` returns the bytes and rewinds the body for later reads.
+- The raw body is read up to the options' `MaxBodyBytes` (default 1 MiB) or the request's body limit (the route's
+  `WithBodyLimit`, else `security.limits.maxBodyBytes`), whichever is smaller; `VerifyAsync` returns the bytes and rewinds the body for later reads.
 - Signatures are compared in constant time against every active secret, so rotation is: add the new
   secret, let the sender switch, remove the old one. Secrets come from your app (config marked
   `Secret = true`, a vault); `WebWebhookOptions` is a class so it never prints them.
