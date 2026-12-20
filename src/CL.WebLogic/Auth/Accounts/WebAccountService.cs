@@ -1,3 +1,4 @@
+using CL.WebLogic.Auth.ApiKeys;
 using CL.WebLogic.Auth.Events;
 using CL.WebLogic.Auth.Notifications;
 using CL.WebLogic.Auth.Passkeys;
@@ -30,13 +31,17 @@ public sealed partial class WebAccountService
     private readonly IWebPasskeyStore _passkeys;
     private readonly IWebRecoveryCodeStore _recoveryCodes;
     private readonly IWebAccountLinkBase? _linkBase;
+    private readonly IWebApiKeyStore? _apiKeys;
+    private readonly TimeProvider _time;
 
-    /// <summary>Creates the service.</summary>
+    /// <summary>Creates the service. <c>apiKeys</c> are revoked when an unconfirmed account is claimed by the owner of its address.</summary>
     public WebAccountService(IWebUserStore users, IWebPasswordHasher hasher, IWebPasswordPolicy policy, IWebSecurityTokenService tokens,
         WebNotificationDispatcher notifications, IWebSessionStore sessions, WebLogicConfigHolder config, IWebLogicContext context,
-        IWebPasskeyStore passkeys, IWebRecoveryCodeStore recoveryCodes, IWebAccountLinkBase? linkBase = null)
+        IWebPasskeyStore passkeys, IWebRecoveryCodeStore recoveryCodes, IWebAccountLinkBase? linkBase = null, IWebApiKeyStore? apiKeys = null, TimeProvider? time = null)
     {
         _linkBase = linkBase;
+        _apiKeys = apiKeys;
+        _time = time ?? TimeProvider.System;
         _users = users ?? throw new ArgumentNullException(nameof(users));
         _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));

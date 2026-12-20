@@ -24,6 +24,19 @@ public sealed class InMemoryWebSessionStore : IWebSessionStore, IWebSessionListS
     }
 
     /// <inheritdoc/>
+    public Task<bool> UpdateAsync(WebSessionRecord record, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        // Replace only an entry that is still there: a revoked session must not come back.
+        while (_sessions.TryGetValue(record.IdHash, out var current))
+        {
+            if (_sessions.TryUpdate(record.IdHash, record, current))
+                return Task.FromResult(true);
+        }
+        return Task.FromResult(false);
+    }
+
+    /// <inheritdoc/>
     public Task DeleteAsync(string idHash, CancellationToken cancellationToken)
     {
         _sessions.TryRemove(idHash, out _);
