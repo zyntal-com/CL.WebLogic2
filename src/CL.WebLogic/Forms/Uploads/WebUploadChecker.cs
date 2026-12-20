@@ -97,7 +97,7 @@ public sealed class WebUploadChecker
                     rules.MaxHeight?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "∞"));
                 continue;
             }
-            accepted.Add(new WebUploadedFile(file, name, detected, width, height));
+            accepted.Add(new WebUploadedFile(file, name, FileSignatureSniffer.StoredType(detected), width, height));
         }
 
         if (field.ElementType is not null)

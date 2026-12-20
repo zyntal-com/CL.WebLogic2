@@ -119,10 +119,7 @@ public sealed partial class WebIdentityProviderContributor
         var now = Now;
         var identity = request.Identity;
         var signedIn = identity.IsAuthenticated && identity.Scheme == WebAuthenticationSchemes.Session && identity.UserId is not null;
-        var authTime = identity.AuthenticatedAt ?? request.Session.CreatedAt ?? now;
-        var stale = (authorization.Prompt.Contains("login") && authorization.AuthenticatedAfter is null)
-            || (authorization.MaxAge is { } maxAge && authTime.AddSeconds(maxAge) < now)
-            || (authorization.AuthenticatedAfter is { } after && authTime < after);
+        var stale = IsStale(request, authorization, now);
         if (!signedIn || stale)
         {
             if (authorization.Prompt.Contains("none"))
@@ -169,8 +166,14 @@ public sealed partial class WebIdentityProviderContributor
             return ErrorPage("This sign-in request has expired. Start again from the app.");
         var authorization = pending.Request;
         var identity = request.Identity;
-        if (!identity.IsAuthenticated || identity.Scheme != WebAuthenticationSchemes.Session)
+        if (!identity.IsAuthenticated || identity.Scheme != WebAuthenticationSchemes.Session || identity.UserId is null)
             return SignInRedirect(handle, reauthenticate: false);
+        // Only a request that was shown the approval page may be approved, and a request still waiting
+        // for the user to sign in again (prompt=login, max_age) needs that sign-in first.
+        if (!client.RequireConsent || authorization.Prompt.Contains("none"))
+            return ErrorPage("This app does not ask for approval. Start again from the app.");
+        if (IsStale(request, authorization, Now))
+            return SignInRedirect(handle, reauthenticate: true);
 
         if (form.GetValueOrDefault("decision") != "allow")
         {
@@ -194,6 +197,9 @@ public sealed partial class WebIdentityProviderContributor
     private async Task<WebResult> IssueCodeAsync(WebRequestContext request, WebOidcClient client, WebOidcAuthorizationRequest authorization, WebUser user, string? handle, CancellationToken cancellationToken)
     {
         var now = Now;
+        // Spend the pending request first: of two concurrent requests with one handle only one gets a code.
+        if (handle is not null && await _store.TakePendingAsync(WebOidcCrypto.Hash(handle), now, cancellationToken).ConfigureAwait(false) is null)
+            return ErrorPage("This sign-in request has expired. Start again from the app.");
         var identity = request.Identity;
         var offline = authorization.Scopes.Contains("offline_access", StringComparer.Ordinal) && client.GrantTypes.Contains("refresh_token", StringComparer.Ordinal);
         var sessionCreated = request.Session.CreatedAt;
@@ -222,9 +228,16 @@ public sealed partial class WebIdentityProviderContributor
             Nonce = authorization.Nonce,
             ExpiresAt = now + _options.AuthorizationCodeLifetime
         }, cancellationToken).ConfigureAwait(false);
-        if (handle is not null)
-            await _store.TakePendingAsync(WebOidcCrypto.Hash(handle), now, cancellationToken).ConfigureAwait(false);
         return RedirectTo(authorization.RedirectUri, [("code", code), ("state", authorization.State), ("iss", _endpoints.Issuer)]);
+    }
+
+    // True when the request needs a fresher sign-in than the current one (prompt=login, max_age).
+    private static bool IsStale(WebRequestContext request, WebOidcAuthorizationRequest authorization, DateTimeOffset now)
+    {
+        var authTime = request.Identity.AuthenticatedAt ?? request.Session.CreatedAt ?? now;
+        return (authorization.Prompt.Contains("login") && authorization.AuthenticatedAfter is null)
+            || (authorization.MaxAge is { } maxAge && authTime.AddSeconds(maxAge) < now)
+            || (authorization.AuthenticatedAfter is { } after && authTime < after);
     }
 
     private async Task<string> SavePendingAsync(WebOidcAuthorizationRequest authorization, string? replaces, CancellationToken cancellationToken)

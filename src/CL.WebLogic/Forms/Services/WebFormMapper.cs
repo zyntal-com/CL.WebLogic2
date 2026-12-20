@@ -12,7 +12,7 @@ namespace CL.WebLogic.Forms.Services;
 /// </summary>
 /// <remarks>
 /// Form → entity only writes the form's <b>fields</b> (what <see cref="WebFormDefinitionBuilder"/>
-/// binds; <see cref="WebIgnoreAttribute"/> properties never), so anything the form does not define
+/// binds; <see cref="WebIgnoreAttribute"/> properties and read-only fields never), so anything the form does not define
 /// stays untouched on the entity. Properties marked <see cref="WebFormMapIgnoreAttribute"/> are
 /// skipped in both directions — use it on sensitive entity properties. Read-only and init-only
 /// targets and uploaded files are never written. Property maps are cached per type pair in a
@@ -91,9 +91,10 @@ public sealed class WebFormMapper
 
     private static PropertyPair[] Build(Type formType, Type entityType, bool toEntity)
     {
-        // Form → entity: only the form's fields (what binding writes). Entity → form: any writable form property.
+        // Form → entity: only the fields binding writes (read-only fields are never bound, so they
+        // would copy defaults over the entity). Entity → form: any writable form property.
         var formProperties = toEntity
-            ? WebFormDefinitionBuilder.Build(formType).Fields.Select(f => f.Property).Where(p => p.GetMethod is { IsPublic: true })
+            ? WebFormDefinitionBuilder.Build(formType).Fields.Where(f => !f.ReadOnly).Select(f => f.Property).Where(p => p.GetMethod is { IsPublic: true })
             : Properties(formType).Where(IsWritable);
         var entityProperties = Properties(entityType).Where(p => toEntity ? IsWritable(p) : p.GetMethod is { IsPublic: true }).ToList();
 

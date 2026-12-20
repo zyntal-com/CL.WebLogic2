@@ -24,12 +24,13 @@ public sealed partial class WebOidcTokenService
     private readonly IWebOidcClaimsProvider[] _claims;
     private readonly IDataProtector _retryProtector;
     private readonly WebOidcEndpoints _endpoints;
+    private readonly WebOidcClients _clients;
     private readonly IWebLogicContext _context;
     private readonly TimeProvider _time;
 
     /// <summary>Creates the service.</summary>
     public WebOidcTokenService(WebIdentityProviderOptions options, IWebOidcGrantStore store, WebSigningKeyRing keys, IWebUserStore users,
-        IEnumerable<IWebOidcClaimsProvider> claims, IDataProtectionProvider protection, WebOidcEndpoints endpoints, IWebLogicContext context, TimeProvider? time = null)
+        IEnumerable<IWebOidcClaimsProvider> claims, IDataProtectionProvider protection, WebOidcEndpoints endpoints, WebOidcClients clients, IWebLogicContext context, TimeProvider? time = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -39,6 +40,7 @@ public sealed partial class WebOidcTokenService
         ArgumentNullException.ThrowIfNull(protection);
         _retryProtector = protection.CreateProtector("CL.WebLogic.Identity.RefreshRetry");
         _endpoints = endpoints ?? throw new ArgumentNullException(nameof(endpoints));
+        _clients = clients ?? throw new ArgumentNullException(nameof(clients));
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _time = time ?? TimeProvider.System;
     }
@@ -246,6 +248,11 @@ public sealed partial class WebOidcTokenService
         var stored = await _store.FindGrantAsync(grantId, cancellationToken).ConfigureAwait(false);
         if (stored is null || !stored.IsActive(now))
             return null;
+        // One grant store serves every tenant: a token only counts on the issuer it was issued by
+        // (JWTs carry iss; opaque tokens are found by hash alone, so check their client's tenant).
+        var client = await _clients.FindAnyAsync(stored.ClientId, cancellationToken).ConfigureAwait(false);
+        if (client is null || !string.Equals(_endpoints.IssuerFor(client.TenantId), _endpoints.Issuer, StringComparison.Ordinal))
+            return null;
         WebUser? user = null;
         if (stored.UserId is not null)
         {
@@ -253,7 +260,7 @@ public sealed partial class WebOidcTokenService
             if (!UserMayUse(user, stored))
                 return null;
         }
-        return new WebOidcAccessToken { Id = id, Grant = stored, User = user, Scopes = scopes, IssuedAt = issuedAt, ExpiresAt = expiresAt };
+        return new WebOidcAccessToken { Id = id, Grant = stored, User = user, Scopes = scopes, IssuedAt = issuedAt, ExpiresAt = expiresAt, ClientTenantId = client.TenantId };
     }
 
     /// <summary>True when <paramref name="token"/> is a JWT whose issuer is this provider (signature not checked).</summary>

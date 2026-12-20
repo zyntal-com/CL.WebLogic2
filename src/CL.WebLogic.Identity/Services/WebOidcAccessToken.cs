@@ -24,6 +24,9 @@ public sealed record WebOidcAccessToken
     /// <summary>When it expires.</summary>
     public required DateTimeOffset ExpiresAt { get; init; }
 
+    /// <summary>The tenant of the client the token was issued to; null for a client of every tenant.</summary>
+    public string? ClientTenantId { get; init; }
+
     /// <summary>The subject: the user id, or the client id for client credentials.</summary>
     public string Subject => User?.Id ?? Grant.ClientId;
 }

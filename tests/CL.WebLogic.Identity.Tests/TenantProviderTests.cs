@@ -115,6 +115,43 @@ public sealed class TenantProviderTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await On(site, "b.test").SendAsync(userinfoB)).StatusCode);
     }
 
+    private sealed class WorkerClients : IWebOidcClientStore
+    {
+        public ValueTask<WebOidcClient?> FindAsync(string clientId, CancellationToken cancellationToken) => ValueTask.FromResult(clientId == "ta-worker"
+            ? new WebOidcClient { ClientId = "ta-worker", TenantId = "ta", AllowedScopes = ["payments"], GrantTypes = ["client_credentials"] }.AddSecret(TenantSecret)
+            : null);
+    }
+
+    [Fact]
+    public async Task An_opaque_token_of_one_tenant_is_not_valid_at_another() // security audit HIGH-11
+    {
+        await using var site = await IdentityTestSite.StartAsync(configureWeb: web =>
+        {
+            web.UseTenantResolver<HostResolver>();
+            web.UseOidcIssuerResolver<Issuers>();
+            web.UseOidcClientStore<WorkerClients>();
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/connect/token")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["scope"] = "payments" })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("ta-worker:" + TenantSecret)));
+        var response = await On(site, "a.test").SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var token = body.RootElement.GetProperty("access_token").GetString()!;
+        Assert.StartsWith("wlat_", token, StringComparison.Ordinal); // sensitive scope: opaque, found by hash alone
+
+        async Task<HttpStatusCode> MeAsync(string host)
+        {
+            using var me = new HttpRequestMessage(HttpMethod.Get, "/test/me");
+            me.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return (await On(site, host).SendAsync(me)).StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.OK, await MeAsync("a.test"));
+        Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync("b.test"));
+    }
+
     [Fact]
     public async Task The_site_starts_without_PublicBaseUrl_when_each_tenant_has_an_issuer()
     {

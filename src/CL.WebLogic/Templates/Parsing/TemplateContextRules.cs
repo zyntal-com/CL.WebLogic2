@@ -29,6 +29,9 @@ internal static class TemplateContextRules
                 "Template values cannot be written inside a JavaScript template literal (`…`); use a '…' string with |js or a |json value.",
             TemplateEncodingContext.Script when !IsOneOf(last, "json", "js") =>
                 "Template values inside <script> must end with |json or |js.",
+            // |json writes its own quotes around strings, which would close the surrounding literal.
+            TemplateEncodingContext.Script when IsOneOf(last, "json") && inScriptString =>
+                "|json produces a JavaScript value with its own quotes; remove the surrounding quotes or use |js.",
             // |js escapes for a string literal; outside quotes the value would be code.
             TemplateEncodingContext.Script when IsOneOf(last, "js") && !inScriptString =>
                 "|js is only safe inside a quoted JavaScript string; outside quotes use |json.",

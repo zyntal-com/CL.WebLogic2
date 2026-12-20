@@ -31,6 +31,40 @@ pin `5.0.*` until you have. Startup names the replacement of every removed setti
 
 - **User listing for admin screens.** `IWebUserListStore.ListAsync(tenantId, search, skip, take)` lists the users of one tenant scope (in-memory and data stores).
 
+### Security
+
+Fixes from the December 2026 security audit. Every one comes with a regression test.
+
+- **Templates: `{{legacy}}` tokens and bare loop items `{item}` / `{alias}` were checked against a stale context.**
+  The literal text before them was fed to the context tracker only afterwards, so `<script>var a={{v}};</script>`,
+  `<a {{x}}>` and `href="{item}"` were accepted and HTML-encoded instead of refused or URL-checked. They now see the
+  context they land in, like every other token. Templates that put such a token in a script, a tag body or an
+  unquoted attribute now fail to parse, with a message naming the problem.
+- **Templates: `|json` inside a quoted script string is refused.** `|json` writes its own quotes, which closed the
+  surrounding string literal (`"{model:v|json}"`). Remove the quotes, or use `|js` inside them.
+- **Templates: `</scripture>` no longer ends a script.** Only `</script` or `</style` followed by whitespace, `/` or `>`
+  leaves the raw-text element, as in browsers.
+- **Uploads: text files starting with `<` were stored as `text/html`.** `.txt`/`.csv`/`.md`/`.json` files that look
+  like markup are accepted as text, but `WebUploadedFile.DetectedType` (and so the stored content type) said
+  `text/html`, which storage or a CDN serving inline would run. It is `text/plain` now
+  (`FileSignatureSniffer.StoredType`).
+- **Uploads: a BMP header with the smallest height crashed the request** (`Math.Abs(int.MinValue)`); it is now not an
+  image.
+- **Forms: `ToEntity` cleared the entity's values of read-only fields.** Read-only fields are never bound, so the
+  mapper copied their defaults over the entity. They are skipped now.
+- **Data: an API key revoked during a "last used" update could come back.** The update read the key and wrote it back
+  unconditionally; it now only writes over the row it read, and re-reads after a concurrent change.
+- **Identity provider: approving a pending request skipped the fresh sign-in.** A request sent to sign in again
+  (`prompt=login`, `prompt=select_account`, `max_age`) could be posted to `/connect/authorize/consent` straight away;
+  the approval now checks the sign-in time again, and only clients that ask for approval accept one. A pending request
+  is spent before its code is issued, so two concurrent approvals no longer both get a code.
+- **Identity provider: opaque access tokens worked on every tenant.** `wlat_` tokens are found by their hash, and
+  nothing compared their client's tenant with the host's issuer; they now only count where they were issued, like
+  JWTs (bearer authentication, userinfo, introspection). Bearer identities of client-credentials tokens carry the
+  client's tenant. `WebOidcTokenService` takes `WebOidcClients` (DI supplies it).
+- **API keys without a tenant worked on every tenant.** A key with no `TenantId` of its own now belongs to its owner's
+  tenant: it fails on other tenants' hosts and its identity carries the owner's tenant.
+
 ### Fixed
 
 - **Partial navigation never swapped under Trusted Types.** The client assigned the text of the `wl-config` script,

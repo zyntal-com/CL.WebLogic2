@@ -114,6 +114,25 @@ public sealed class UploadPrimitivesTests
     }
 
     [Theory]
+    [InlineData("text/html", "text/plain")] // security audit HIGH-03: never stored as HTML
+    [InlineData("text/plain", "text/plain")]
+    [InlineData("image/png", "image/png")]
+    public void Stored_type_is_never_markup(string detected, string expected) =>
+        Assert.Equal(expected, FileSignatureSniffer.StoredType(detected));
+
+    [Fact]
+    public void Bmp_with_minimum_height_is_not_an_image() // security audit MED-17: Math.Abs(int.MinValue) threw
+    {
+        var bmp = new byte[26];
+        bmp[0] = (byte)'B';
+        bmp[1] = (byte)'M';
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(18), 10);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(22), int.MinValue);
+        Assert.False(ImageHeaderReader.TryRead(bmp, out _));
+        Assert.Equal("application/octet-stream", FileSignatureSniffer.Detect(bmp));
+    }
+
+    [Theory]
     [InlineData("C:\\fakepath\\photo.png", "photo.png")]
     [InlineData("../../etc/passwd", "passwd")]
     [InlineData("..hidden", "hidden")]

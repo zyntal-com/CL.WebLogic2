@@ -68,6 +68,19 @@ public sealed class ApiAuthenticationTests
     }
 
     [Fact]
+    public async Task A_key_without_a_tenant_only_works_on_its_owners_tenant() // security audit MED-08
+    {
+        await using var host = await AuthTestSite.StartAsync(web: w => w.UseHostTenants(new Dictionary<string, string> { ["127.0.0.1"] = "acme" }));
+        var outsider = await AuthTestSite.CreateUserAsync(host, "alice", u => u with { TenantId = "globex" });
+        var member = await AuthTestSite.CreateUserAsync(host, "bob", u => u with { TenantId = "acme" });
+        var foreign = await CreateKeyAsync(host, new WebApiKeyRequest { Name = "a", UserId = outsider.Id, Scopes = ["orders:read"] });
+        var own = await CreateKeyAsync(host, new WebApiKeyRequest { Name = "b", UserId = member.Id, Scopes = ["orders:read"] });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(host.CreateClient(), HttpMethod.Get, "/me", ("X-Api-Key", foreign))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(host.CreateClient(), HttpMethod.Get, "/me", ("X-Api-Key", own))).StatusCode);
+    }
+
+    [Fact]
     public async Task Regression_An_api_key_and_the_password_cannot_change_the_password_or_mint_a_session()
     {
         // Security review: change-password trusted any identity and signed the user in, skipping 2FA.

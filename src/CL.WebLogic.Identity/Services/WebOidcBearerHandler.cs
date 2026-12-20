@@ -61,7 +61,7 @@ public sealed class WebOidcBearerHandler : IWebAuthenticationHandler
             Groups = user?.Groups ?? [],
             Permissions = user?.Permissions ?? [],
             Scopes = access.Scopes,
-            TenantId = user?.TenantId,
+            TenantId = user?.TenantId ?? access.ClientTenantId,
             AuthenticationMethods = access.Grant.AuthenticationMethods.Count > 0 ? access.Grant.AuthenticationMethods : ["bearer"],
             AuthenticatedAt = access.Grant.AuthTime,
             Claims = claims
