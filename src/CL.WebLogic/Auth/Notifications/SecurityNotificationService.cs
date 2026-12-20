@@ -29,7 +29,8 @@ public sealed class SecurityNotificationService : BackgroundService
                 {
                     await _notifier.SendAsync(notification, stoppingToken).ConfigureAwait(false);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                // A notifier timeout (TaskCanceledException) is an ordinary failure, not shutdown: escaping here would stop the host.
+                catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
                     _context.Logger.Error($"Sending the {notification.Kind} e-mail for user {notification.UserId} failed: {ex.Message}", ex);
                 }
