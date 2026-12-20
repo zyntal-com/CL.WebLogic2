@@ -216,7 +216,8 @@ without one.
 A magic link or a password reset on an account whose address was never confirmed confirms it and hands
 the account to the address's owner (against account pre-hijacking): whoever registered it may have been
 someone else, so the password (magic link), two-factor and its recovery codes, passkeys, external-login
-links and API keys are removed, the security stamp changes and every session ends. Changing password,
+links and API keys are removed, the security stamp changes and every session ends. `AccountClaimedEvent`
+is published after `SecurityStampChangedEvent`, so the app can notify the owner or clean up its own data. Changing password,
 e-mail or 2FA changes the security stamp, which ends the user's other sessions at their next check
 (`auth.securityStampCheckMinutes`).
 

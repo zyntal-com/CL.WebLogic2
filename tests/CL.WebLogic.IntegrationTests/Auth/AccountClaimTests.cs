@@ -1,5 +1,6 @@
 using CL.WebLogic.Auth.Accounts;
 using CL.WebLogic.Auth.ApiKeys;
+using CL.WebLogic.Auth.Events;
 using CL.WebLogic.Auth.Notifications;
 using CL.WebLogic.Auth.Passkeys;
 using CL.WebLogic.Auth.TwoFactor;
@@ -33,6 +34,24 @@ public sealed class AccountClaimTests
         var claimed = await AssertSquatterGoneAsync(host, squatter, user, apiKey);
         Assert.Null(claimed.PasswordHash);
         Assert.NotNull(await AuthTestSite.MeAsync(host.Client));
+    }
+
+    [Fact]
+    public async Task Claiming_an_unconfirmed_account_publishes_AccountClaimedEvent_once_after_the_stamp_change()
+    {
+        await using var host = await AuthTestSite.StartAsync(c => c.Auth.RequireConfirmedEmail = false);
+        var (user, _) = await SquatAsync(host, host.CreateClient());
+        var events = new List<object>();
+        host.Context.Events.Subscribe<SecurityStampChangedEvent>(e => { lock (events) events.Add(e); });
+        host.Context.Events.Subscribe<AccountClaimedEvent>(e => { lock (events) events.Add(e); });
+        var accounts = host.Services.GetRequiredService<WebAccountService>();
+
+        await accounts.RequestMagicLinkAsync(Victim, default);
+        var token = AuthTestSite.TokenFrom(await AuthTestSite.WaitForMailAsync(host, WebSecurityNotificationKind.MagicLink));
+        Assert.Equal("Succeeded", await AuthTestSite.PostAsync(host.Client, "/auth/magic", new { token }));
+
+        Assert.Equal(new AccountClaimedEvent(user.Id), Assert.Single(events.OfType<AccountClaimedEvent>()));
+        Assert.IsType<SecurityStampChangedEvent>(events[events.FindIndex(e => e is AccountClaimedEvent) - 1]);
     }
 
     [Fact]

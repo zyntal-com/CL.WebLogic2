@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.1.32 (2026-12-21)
+
+### Added
+
+- `AccountClaimedEvent(string UserId)`: published when an account whose e-mail address was never confirmed is
+  claimed through a magic link or password reset, right after its `SecurityStampChangedEvent`. Use it to tell the
+  owner, audit the take-over or clean up app data the earlier registrant left.
+
 ## 5.1.31 (2026-12-21)
 
 Stable release of 5.1.29-preview and 5.1.30-preview (both December 2026 security audits; see their

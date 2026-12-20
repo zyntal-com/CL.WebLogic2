@@ -33,6 +33,7 @@ public sealed partial class WebAccountService
         // Again after everything else: a request that ran meanwhile cannot leave a session behind.
         await _sessions.DeleteForUserAsync(user.Id, cancellationToken).ConfigureAwait(false);
         _context.Events.Publish(new SecurityStampChangedEvent(user.Id));
+        _context.Events.Publish(new AccountClaimedEvent(user.Id));
         _context.Logger.Info($"Account {user.Id} was claimed through its unconfirmed e-mail address; its earlier credentials were removed.");
         return claimed;
     }
