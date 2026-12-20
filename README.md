@@ -3,14 +3,18 @@
 `CodeLogic.WebLogic` — the web application toolkit for [CodeLogic](https://github.com/zyntal-com/CodeLogic) 5.0,
 rebuilt from the ground up.
 
+📖 **Documentation: <https://zyntal-com.github.io/CL.WebLogic2/>** · 📝 [Release notes](https://zyntal-com.github.io/CL.WebLogic2/release-notes.html)
+
 WebLogic gives a CodeLogic application the runtime pieces of a web stack — routing on real
 ASP.NET Core endpoints, an ordered security pipeline, auth flow helpers (passwords, passkeys,
 TOTP, magic links, API keys, external providers), templates, forms, widgets and realtime — while
 the application keeps ownership of persistence and policy.
 
-> **Status:** stable (5.0.x, on CodeLogic 5.0 and .NET 11). See `CHANGELOG.md` for what is in it
-> and [Upgrading to 5.0](docs/guides/upgrading-to-5.md) when coming from 4.9. The previous
-> `CL.WebLogic` 0.x line is not compatible.
+> **Status:** stable (5.1.x, on CodeLogic 5.0 and .NET 11). See the
+> [release notes](https://zyntal-com.github.io/CL.WebLogic2/release-notes.html) and `CHANGELOG.md` for what is in
+> each release, [Upgrading to 5.1](docs/guides/upgrading-to-5.1.md) when coming from 5.0 and
+> [Upgrading to 5.0](docs/guides/upgrading-to-5.md) when coming from 4.9. The previous `CL.WebLogic` 0.x line is
+> not compatible.
 
 ## Principles
 
@@ -26,7 +30,8 @@ the application keeps ownership of persistence and policy.
 
 ## Documentation
 
-The `docs/` folder is a DocFX site (published to GitHub Pages by `docs.yml`):
+The `docs/` folder is a DocFX site, published to GitHub Pages by `docs.yml` at
+<https://zyntal-com.github.io/CL.WebLogic2/>:
 
 - [Getting started](docs/getting-started.md)
 - [Guides](docs/guides/index.md): configuration, routing, the security pipeline, authentication,
@@ -34,6 +39,7 @@ The `docs/` folder is a DocFX site (published to GitHub Pages by `docs.yml`):
   deployment, the database add-on, the security model, performance and upgrading to 5.0.
 - [Scenarios](docs/scenarios/index.md): marketing site, CMS, admin back office, multi-tenant SaaS,
   SPA/mobile API, intranet behind a proxy, gaming community, plugin platform, cluster.
+- [Release notes](docs/release-notes.md): every release since 5.0, with what is new, fixed and changed.
 
 Build it locally with `dotnet tool install -g docfx` and `docfx docs/docfx.json --serve`.
 
