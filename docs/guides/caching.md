@@ -113,7 +113,19 @@ var report = await request.Cache.GetOrAddAsync("sales:daily", async ct =>
 - Stale-while-revalidate: with `new WebFragmentCacheOptions { Duration = …, StaleFor = TimeSpan.FromMinutes(10) }`
   (`request.Cache.GetOrAddAsync(key, factory, options, ct)`), a value older than `Duration` is still returned at once
   while one background call refreshes it; a failed refresh keeps the old value until `Duration + StaleFor`. Evicting
-  a tag removes the value outright, so nobody sees content that was evicted.
+  a tag removes the value outright, so nobody sees content that was evicted. A failed background refresh is logged.
+- A factory can outlive the request that started it: other callers wait for it, and a stale refresh runs after the
+  response was sent. So a factory must not capture the request's token or its scoped services (a database context
+  from the request would be disposed). Use the token the factory receives, and when it needs scoped services use the
+  overload that gives it a DI scope of its own:
+
+  ```csharp
+  var menu = await request.Cache.GetOrAddAsync("menu", (services, ct) =>
+      services.GetRequiredService<MenuRepository>().LoadAsync(ct), options, ct);
+  ```
+
+  If another caller's factory is cancelled or hits a disposed service anyway, the callers waiting for it run their own
+  factory instead of failing.
 - Entries expire by time and are evicted by tag through the same `IWebCacheInvalidator`.
 - The default `MemoryFragmentCache` is bounded (`cache.fragmentMaxEntries`). Supply a shared one with
   `web.UseFragmentCache<T>()` (`IWebFragmentCache`) when nodes must agree.
