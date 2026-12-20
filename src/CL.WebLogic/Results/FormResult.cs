@@ -130,7 +130,8 @@ public sealed class FormResult : WebResult
         if (Ok)
         {
             flash?.Set(request.HttpContext, Message, "success");
-            await new RedirectResult(RedirectUrl ?? (request.Path + request.QueryString), permanent: false, preserveMethod: false) { StatusCode = StatusCodes.Status303SeeOther }
+            // The escaped path (not the decoded request.Path): "/%5Chost" must not become "/\\host".
+            await new RedirectResult(RedirectUrl ?? (request.HttpContext.Request.Path.ToUriComponent() + request.HttpContext.Request.QueryString.ToUriComponent()), permanent: false, preserveMethod: false) { StatusCode = StatusCodes.Status303SeeOther }
                 .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
             return;
         }

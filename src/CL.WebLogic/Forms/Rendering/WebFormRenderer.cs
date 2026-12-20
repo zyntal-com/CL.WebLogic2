@@ -43,12 +43,15 @@ public abstract partial class WebFormRenderer : IWebFormRenderer
         var fields = definition.FieldsOf(steps.Count == 0 ? null : steps[stepIndex].Name).ToList();
         var errors = request.Errors ?? new WebFormErrors();
         var visible = WebFormVisibility.For(definition, request.Values);
-        var action = request.Action ?? ((request.HttpContext?.Request.PathBase.Value ?? "") + (request.HttpContext?.Request.Path.Value ?? ""));
+        var action = request.Action ?? DefaultAction(request);
         var hasFiles = fields.Any(f => f.Type == WebFieldType.File || (f.Repeater?.Fields.Any(c => c.Type == WebFieldType.File) ?? false));
 
         var html = _services.Builders.Get();
         html.Append("<form id=\"").Append(A(formId)).Append("\" class=\"").Append(A(Join(Classes.Form, request.CssClass)))
-            .Append("\" method=\"post\" action=\"").Append(A(action)).Append("\" data-wl-form=\"").Append(A(definition.Id)).Append('"');
+            .Append("\" method=\"post\"");
+        if (action is not null)
+            html.Append(" action=\"").Append(A(action)).Append('"');
+        html.Append(" data-wl-form=\"").Append(A(definition.Id)).Append('"');
         if (hasFiles)
             html.Append(" enctype=\"multipart/form-data\"");
         html.Append(">\n");
@@ -82,6 +85,19 @@ public abstract partial class WebFormRenderer : IWebFormRenderer
         var result = html.ToString();
         _services.Builders.Return(html);
         return result;
+    }
+
+    /// <summary>
+    /// The current path, escaped (a decoded <c>/%5Chost</c> would read as <c>/\host</c>, which browsers
+    /// treat as <c>//host</c>). Null (no <c>action</c>: the browser posts to the page itself) when there is
+    /// no request or the path is not a plain local one, such as <c>//host</c>.
+    /// </summary>
+    private static string? DefaultAction(WebFormRenderRequest request)
+    {
+        if (request.HttpContext?.Request is not { } http)
+            return null;
+        var action = http.PathBase.ToUriComponent() + http.Path.ToUriComponent();
+        return action.Length > 0 && WebUrl.IsLocal(action) ? action : null;
     }
 
     /// <summary>The id of the form element.</summary>

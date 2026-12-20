@@ -5,8 +5,9 @@ namespace CL.WebLogic.Forms.Providers;
 /// <summary>
 /// Supplies options for select/radio/checkbox fields and suggestions for autocomplete fields,
 /// by name. The options endpoint (<c>/_weblogic/forms/options/{name}</c>) requires a signed-in
-/// caller unless <see cref="AllowAnonymous"/>, and the <see cref="Policy"/> when set. Bound values
-/// of select-like fields are checked with <see cref="IsValidAsync"/>.
+/// caller unless <see cref="AllowAnonymous"/>, and the <see cref="Policy"/> when set; the same rule
+/// decides whether a rendered form includes the options. Bound values of select-like and autocomplete
+/// fields are checked with <see cref="IsValidAsync"/> (each distinct value once).
 /// </summary>
 public interface IWebFormOptionsProvider
 {

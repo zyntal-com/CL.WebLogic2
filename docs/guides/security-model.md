@@ -82,6 +82,11 @@ These are documented trade-offs, not open bugs:
   passkey, two-factor), and connections opened with a token of the identity provider add-on close when its grant is
   revoked (`WebGrantRevokedEvent`). Identities from another custom bearer validator are not re-checked until
   `realtime.maxConnectionMinutes`, unless it sets the `grant_id` claim and publishes that event.
+- **Upload markup detection** reads the first 64 KB. For extensions WebLogic has no signature for (`.svg`, `.html`, ...)
+  it refuses tags that run code (`<script`, `<svg`, `<iframe`, ...), `on…=` handlers and `javascript:` URLs found there,
+  in UTF-8, single-byte encodings and UTF-16 with a byte order mark. Markup further into a file, or in UTF-16 without a
+  byte order mark, is not seen: serve uploads with their stored type and `X-Content-Type-Options: nosniff`, never by
+  their name, and from another origin when you accept such extensions.
 - **Sanitizer class prefixes.** `|sanitize` drops `class` except names with an allowed prefix (`language-` by
   default). Do not allow a prefix your CSS framework uses (`btn`, `position-`, `stretched-`).
 - **Country allow-lists fail open** when GeoIP is missing or a lookup fails, unless
