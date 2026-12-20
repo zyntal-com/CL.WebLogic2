@@ -16,4 +16,13 @@ public interface IWebCmsEntryAccess
     /// request, or <c>null</c> when the entry is listed for the public (the sitemap, llms.txt): answer for an anonymous visitor.
     /// </summary>
     ValueTask<bool> CanReadAsync(WebCmsEntry entry, HttpContext? httpContext, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True when the answer for an anonymous visitor depends only on the entry, never on the request (client address,
+    /// headers, cookies of your own, the time of day), so a page one anonymous visitor may see can be served from the
+    /// output cache to every other. Signed-in readers are never served from the output cache. The default is false:
+    /// <see cref="WebCmsType.OutputCachePolicy"/> is then ignored, so an access rule cannot be bypassed through a page
+    /// cached for someone else.
+    /// </summary>
+    bool SameForEveryAnonymousReader => false;
 }
