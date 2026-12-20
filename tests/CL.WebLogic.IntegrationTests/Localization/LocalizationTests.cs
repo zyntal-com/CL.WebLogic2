@@ -5,6 +5,7 @@ using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Results;
 using CL.WebLogic.Routing.Services;
 using CL.WebLogic.Testing.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CL.WebLogic.IntegrationTests.Localization;
 
@@ -92,6 +93,38 @@ public sealed class LocalizationTests
         Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
         Assert.Empty(asset.Content.Headers.ContentLanguage);
         Assert.DoesNotContain("Accept-Language", asset.Headers.Vary);
+    }
+
+    [Fact]
+    public async Task The_switch_can_require_a_form_post_with_the_csrf_token() // security audit INFO-03
+    {
+        await using var host = await StartAsync(new Counter());
+        var client = host.CreateClient();
+        var token = System.Text.Json.JsonElement.Parse(await client.GetStringAsync("/_weblogic/csrf")).GetProperty("token").GetString()!;
+        FormUrlEncodedContent Form(string culture, string? csrf) => new(new Dictionary<string, string>
+        {
+            ["culture"] = culture,
+            ["returnUrl"] = "/hello",
+            ["__wl_csrf"] = csrf ?? ""
+        });
+
+        // Off (the default): links and posts both switch.
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/_weblogic/culture?culture=da&returnUrl=%2F")).StatusCode);
+        var posted = await client.PostAsync("/_weblogic/culture", Form("sv-SE", token));
+        Assert.Equal(HttpStatusCode.Redirect, posted.StatusCode);
+        Assert.Equal("/hello", posted.Headers.Location!.OriginalString);
+        Assert.Contains("Hej", await client.GetStringAsync("/hello"));
+
+        // On (applies without a restart): a link answers 405, a post needs the token.
+        host.Services.GetRequiredService<CL.WebLogic.Configuration.Services.WebLogicConfigHolder>().Current.Localization.SwitchRequiresPost = true;
+        var link = await client.GetAsync("/_weblogic/culture?culture=da&returnUrl=%2F");
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, link.StatusCode);
+        Assert.False(link.Headers.Contains("Set-Cookie"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync("/_weblogic/culture", Form("da", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/_weblogic/culture", Form("fr", token))).StatusCode);
+        var switched = await client.PostAsync("/_weblogic/culture", Form("da", token));
+        Assert.Equal(HttpStatusCode.Redirect, switched.StatusCode);
+        Assert.Contains("Hej med dig", await client.GetStringAsync("/hello"));
     }
 
     [Fact]
