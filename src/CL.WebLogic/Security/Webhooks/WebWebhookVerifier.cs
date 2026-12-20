@@ -36,7 +36,7 @@ public sealed class WebWebhookVerifier
         ArgumentNullException.ThrowIfNull(options);
         options.EnsureValid();
 
-        var limit = Math.Min(options.MaxBodyBytes, request.Route.MaxBodyBytes ?? WebRequestBodyReader.DefaultMaxBodyBytes);
+        var limit = Math.Min(options.MaxBodyBytes, request.BodyLimit);
         var body = await ReadBodyAsync(request.HttpContext.Request, limit, cancellationToken).ConfigureAwait(false);
         if (body is null)
             return Result<byte[]>.Failure(Error.Validation("weblogic.webhook.too_large", "The webhook body is too large."));
