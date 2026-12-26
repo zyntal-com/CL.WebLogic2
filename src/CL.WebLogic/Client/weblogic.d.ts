@@ -10,6 +10,9 @@ export interface WebLogicConfig {
   navigation: boolean;
   debug: boolean;
   realtime: RealtimeSettings | null;
+  /** The UI kit (null: plain), and its name with the kits it extends. */
+  uiKit: object | null;
+  uiKitChain: string[];
   /** One-shot message carried from a plain form post; shown as a toast at start, then cleared. */
   flash: { message: string; variant: 'success' | 'info' | 'warning' | 'danger' } | null;
 }
@@ -54,6 +57,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Retry once with a fresh CSRF token after a 403. Default true. */
   retryCsrf?: boolean;
+  /** Let the request finish when the page is left (small bodies only). */
+  keepalive?: boolean;
 }
 
 export interface HttpResult<T = unknown> {
@@ -75,11 +80,25 @@ export interface Http {
 
 export type Variant = 'success' | 'info' | 'warning' | 'danger' | 'error' | 'primary' | 'secondary';
 
-/** A UI adapter; any method left out falls back to the plain adapter. */
-export interface UiAdapter {
-  name?: string;
+export interface ConfirmOptions {
+  title?: string;
+  /** Text of the buttons (default OK and Cancel). */
+  confirm?: string;
+  cancel?: string;
+  /** Style of the confirm button (default primary). */
+  variant?: Variant;
+  /** Set for handlers: aborted when the page is replaced. Close the dialog then; the answer is already "no". */
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Code for what a UI kit file cannot express. Methods left out stay standard; in the others `this` is the UI with
+ * everything the handler does not replace. Show text with textContent, never as HTML.
+ */
+export interface UiHandler {
   toast?(message: string, variant: Variant, options: { duration?: number }): Element;
   overlay?(title: string, message: string, variant: Variant, duration: number): Element;
+  confirm?(message: string, options: ConfirmOptions): Promise<boolean>;
   showErrors?(form: HTMLFormElement, errors: Record<string, string[]>, summary: string): void;
   fieldError?(form: HTMLFormElement, name: string, message: string | null): boolean;
   clearErrors?(form: HTMLFormElement): void;
@@ -89,10 +108,18 @@ export interface UiAdapter {
 }
 
 export interface Ui {
-  setAdapter(adapter: UiAdapter): void;
-  readonly adapter: UiAdapter;
+  /** Adds a handler for a kit (and the kits that extend it), or for every kit. */
+  use(handler: UiHandler, kit?: string): void;
+  /** The standard implementation, for handlers that add to it. */
+  readonly standard: Required<UiHandler>;
+  /** Name of the page's UI kit. */
+  readonly kit: string;
   toast(message: string, variant?: Variant, options?: { duration?: number }): Element;
   overlay(title: string, message: string, variant?: Variant, duration?: number): Element;
+  /** Asks in a modal dialog; false for cancel and Escape. */
+  confirm(message: string, options?: ConfirmOptions): Promise<boolean>;
+  /** Answers "no" to every open question. */
+  dismiss(): void;
   showErrors(form: HTMLFormElement, errors: Record<string, string[]>, summary?: string): void;
   fieldError(form: HTMLFormElement, name: string, message: string | null): boolean;
   clearErrors(form: HTMLFormElement): void;
@@ -226,6 +253,8 @@ export interface WebLogicApi {
     validateField(field: FormField, value: unknown, values?: Record<string, unknown>): string | null;
     validateAll(schema: { fields?: FormField[] }, values: Record<string, unknown>): Record<string, string[]>;
   };
+  /** Saves the value of a [data-wl-save] control now; false when it was not saved. */
+  save(element: HTMLElement): Promise<boolean>;
   readonly widgets: { action(element: HTMLElement): Promise<unknown>; refresh(element: HTMLElement): Promise<boolean> };
   readonly dashboard: {
     setEditing(dashboard: Element, on: boolean): void;

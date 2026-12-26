@@ -1,0 +1,127 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "bootstrap5",
+  "description": "Bootstrap 5.3. Only its CSS is required.",
+  "form": {
+    "invalid": "is-invalid",
+    "parts": {
+      "form": "wl-form",
+      "summary": "alert alert-danger",
+      "field": "mb-3",
+      "label": "form-label",
+      "input": "form-control",
+      "inputGroup": "input-group",
+      "inputGroupText": "input-group-text",
+      "check": "form-check",
+      "checkInput": "form-check-input",
+      "checkLabel": "form-check-label",
+      "group": "mb-3",
+      "legend": "form-label",
+      "help": "form-text",
+      "error": "invalid-feedback d-block",
+      "repeaterItem": "border rounded p-3 mb-2",
+      "steps": "nav nav-pills mb-3",
+      "step": "nav-link disabled",
+      "stepCurrent": "nav-link active",
+      "actions": "d-flex gap-2",
+      "submit": "btn btn-primary",
+      "secondary": "btn btn-outline-secondary"
+    },
+    "types": {
+      "select": { "parts": { "input": "form-select" } },
+      "range": { "parts": { "input": "form-range" } },
+      "color": { "parts": { "input": "form-control form-control-color" } },
+      "switch": { "parts": { "check": "form-check form-switch" } }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "toast-container position-fixed bottom-0 end-0 p-3",
+      "variants": {
+        "success": "text-bg-success",
+        "info": "text-bg-info",
+        "warning": "text-bg-warning",
+        "danger": "text-bg-danger",
+        "primary": "text-bg-primary",
+        "secondary": "text-bg-secondary"
+      },
+      "root": {
+        "class": "toast show align-items-center border-0",
+        "attributes": { "role": "alert" },
+        "variant": true,
+        "children": [
+          {
+            "class": "d-flex",
+            "children": [
+              { "class": "toast-body", "slot": "message" },
+              { "tag": "button", "class": "btn-close btn-close-white me-2 m-auto", "slot": "close" }
+            ]
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "alert-success",
+        "info": "alert-info",
+        "warning": "alert-warning",
+        "danger": "alert-danger",
+        "primary": "alert-primary",
+        "secondary": "alert-secondary"
+      },
+      "root": {
+        "class": "position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center z-3",
+        "children": [
+          {
+            "class": "alert shadow mb-0",
+            "variant": true,
+            "children": [
+              { "tag": "h5", "class": "alert-heading", "slot": "title" },
+              { "tag": "p", "class": "mb-0", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "btn-primary", "danger": "btn-danger" },
+      "root": {
+        "tag": "dialog",
+        "class": "border rounded-3 shadow p-0 bg-body text-body",
+        "children": [
+          {
+            "class": "p-3 border-bottom",
+            "children": [{ "tag": "h2", "class": "fs-5 mb-0", "slot": "title" }]
+          },
+          { "class": "p-3", "slot": "message" },
+          {
+            "class": "d-flex justify-content-end gap-2 p-3 pt-0",
+            "children": [
+              { "tag": "button", "class": "btn btn-outline-secondary", "slot": "cancel" },
+              { "tag": "button", "class": "btn", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "wl-autocomplete"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/bootstrap/bootstrap.min.css"]
+  }
+}

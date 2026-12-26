@@ -6,86 +6,139 @@ using CL.WebLogic.Forms.Models;
 using CL.WebLogic.Forms.Services;
 using CL.WebLogic.Forms.Wizards;
 using CL.WebLogic.Runtime.Services;
-using CL.WebLogic.Templates.Escaping;
+using CL.WebLogic.UiKits.Models;
+using CL.WebLogic.UiKits.Services;
 
 namespace CL.WebLogic.Forms.Rendering;
 
 /// <summary>
-/// Shared form markup: schema block, CSRF and anti-bot fields, wizard steps, error summary,
-/// fields with native validation attributes and ARIA, and the buttons. Subclasses supply the
-/// CSS classes. Every value is HTML-encoded; field ids and error ids match the client's scheme.
+/// Renders forms: schema block, CSRF and anti-bot fields, wizard steps, error summary, fields with native validation
+/// attributes and ARIA, and the buttons. The UI kit supplies elements, classes and order; a kit's
+/// <see cref="IWebUiKitHandler"/> may write a part itself. Every value is HTML-encoded; field ids and error ids match
+/// the client's scheme.
 /// </summary>
-public abstract partial class WebFormRenderer : IWebFormRenderer
+public sealed partial class WebFormRenderer
 {
     private readonly WebFormRendererServices _services;
 
     /// <summary>Creates the renderer.</summary>
-    protected WebFormRenderer(WebFormRendererServices services, FormCssClasses classes)
-    {
+    public WebFormRenderer(WebFormRendererServices services) =>
         _services = services ?? throw new ArgumentNullException(nameof(services));
-        Classes = classes ?? throw new ArgumentNullException(nameof(classes));
-    }
 
-    /// <inheritdoc/>
-    public abstract string Name { get; }
-
-    /// <summary>CSS classes.</summary>
-    protected FormCssClasses Classes { get; }
-
-    /// <inheritdoc/>
+    /// <summary>Renders the form.</summary>
     public async ValueTask<string> RenderAsync(WebFormRenderRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var definition = request.Definition;
-        var formId = FormElementId(definition);
+        var kit = request.Kit ?? _services.Kits.Current;
+        var pass = new Pass
+        {
+            Html = _services.Builders.Get(),
+            Request = request,
+            Kit = kit,
+            Handlers = _services.Kits.HandlersOf(kit),
+            FormId = FormElementId(definition),
+            Errors = request.Errors ?? new WebFormErrors(),
+            Visible = WebFormVisibility.For(definition, request.Values),
+            CancellationToken = cancellationToken
+        };
+        var html = pass.Html;
+        try
+        {
+            await RenderFormAsync(pass).ConfigureAwait(false);
+            await OverrideAsync(pass, WebFormPart.Form, 0).ConfigureAwait(false);
+            return html.ToString();
+        }
+        finally
+        {
+            _services.Builders.Return(html);
+        }
+    }
+
+    private async ValueTask RenderFormAsync(Pass pass)
+    {
+        var (html, request, kit) = (pass.Html, pass.Request, pass.Kit);
+        var definition = request.Definition;
         var steps = definition.Steps;
         var stepIndex = steps.Count == 0 ? 0 : Math.Clamp(request.StepIndex, 0, steps.Count - 1);
         var fields = definition.FieldsOf(steps.Count == 0 ? null : steps[stepIndex].Name).ToList();
-        var errors = request.Errors ?? new WebFormErrors();
-        var visible = WebFormVisibility.For(definition, request.Values);
         var action = request.Action ?? DefaultAction(request);
-        var hasFiles = fields.Any(f => f.Type == WebFieldType.File || (f.Repeater?.Fields.Any(c => c.Type == WebFieldType.File) ?? false));
 
-        var html = _services.Builders.Get();
-        html.Append("<form id=\"").Append(A(formId)).Append("\" class=\"").Append(A(Join(Classes.Form, request.CssClass)))
-            .Append("\" method=\"post\"");
+        var form = kit.Part(WebUiKitPart.Form)!;
+        html.Append("<form id=\"").Append(A(pass.FormId)).Append('"');
+        WebUiKitMarkup.Class(html, form.Class, request.CssClass);
+        WebUiKitMarkup.Attributes(html, form);
+        html.Append(" method=\"post\"");
         if (action is not null)
             html.Append(" action=\"").Append(A(action)).Append('"');
         html.Append(" data-wl-form=\"").Append(A(definition.Id)).Append('"');
-        if (hasFiles)
+        if (fields.Any(f => f.Type == WebFieldType.File || (f.Repeater?.Fields.Any(c => c.Type == WebFieldType.File) ?? false)))
             html.Append(" enctype=\"multipart/form-data\"");
         html.Append(">\n");
 
-        // The default encoder escapes <, > and &, so the JSON cannot close the script element.
+        // The default encoder escapes <, > and &, so the JSON cannot close the script element. A form with another kit
+        // than the site carries what the client needs of it.
+        var clientKit = kit == _services.Kits.Current ? null : kit.ClientForm;
         html.Append("<script type=\"application/json\" data-wl-form-schema>")
-            .Append(JsonSerializer.Serialize(WebFormSchema.Build(definition, fields, _services.Messages), WebJson.Default))
+            .Append(JsonSerializer.Serialize(WebFormSchema.Build(definition, fields, _services.Messages, clientKit), WebJson.Default))
             .Append("</script>\n");
         AppendHiddenFields(html, request, definition, steps.Count > 0);
         if (steps.Count > 0)
-            AppendSteps(html, steps, stepIndex);
+        {
+            var start = html.Length;
+            AppendSteps(html, kit, steps, stepIndex);
+            await OverrideAsync(pass, WebFormPart.Steps, start).ConfigureAwait(false);
+        }
 
         html.Append("<div data-wl-form-summary>");
-        if (errors.Any)
+        if (pass.Errors.Any)
         {
-            var summary = errors.Form.Count > 0 ? string.Join(' ', errors.Form) : _services.Messages.Template("summary");
-            html.Append("<div class=\"").Append(A(Classes.Summary)).Append("\" role=\"alert\" data-wl-error=\"\">").Append(A(summary)).Append("</div>");
+            var start = html.Length;
+            var tag = WebUiKitMarkup.Open(html, WebUiKitPart.Summary, kit.Part(WebUiKitPart.Summary)!, ownRole: true);
+            html.Append(" role=\"alert\" data-wl-error=\"\">")
+                .Append(A(pass.Errors.Form.Count > 0 ? string.Join(' ', pass.Errors.Form) : _services.Messages.Template("summary"))).Append("</").Append(tag).Append('>');
+            await OverrideAsync(pass, WebFormPart.Summary, start).ConfigureAwait(false);
         }
         html.Append("</div>\n");
 
         foreach (var field in fields)
-            await AppendFieldAsync(html, request, field, "", formId, errors, visible, cancellationToken).ConfigureAwait(false);
+            await AppendFieldAsync(pass, field, "").ConfigureAwait(false);
 
-        var last = steps.Count == 0 || stepIndex == steps.Count - 1;
-        html.Append("<div class=\"").Append(A(Classes.Actions)).Append("\">");
-        if (stepIndex > 0)
-            html.Append("<button type=\"submit\" class=\"").Append(A(Classes.Secondary)).Append("\" name=\"").Append(WebWizardState.BackField).Append("\" value=\"1\" formnovalidate>Back</button>");
-        html.Append("<button type=\"submit\" class=\"").Append(A(Classes.Submit)).Append("\">")
-            .Append(A(request.SubmitLabel ?? (last ? definition.SubmitLabel : "Next"))).Append("</button></div>\n");
+        var actionsStart = html.Length;
+        AppendActions(html, kit, request, stepIndex, last: steps.Count == 0 || stepIndex == steps.Count - 1);
+        await OverrideAsync(pass, WebFormPart.Actions, actionsStart).ConfigureAwait(false);
         html.Append("</form>");
-        var result = html.ToString();
-        _services.Builders.Return(html);
-        return result;
     }
+
+    /// <summary>Lets the kit's handlers replace what was written since <paramref name="start"/>.</summary>
+    private static async ValueTask OverrideAsync(Pass pass, WebFormPart part, int start, FieldState? field = null)
+    {
+        if (pass.Handlers.Count == 0)
+            return;
+        var html = pass.Html;
+        var context = Context(pass, html.ToString(start, html.Length - start), field);
+        foreach (var handler in pass.Handlers)
+        {
+            if (await handler.RenderAsync(part, context, pass.CancellationToken).ConfigureAwait(false) is not { } replacement)
+                continue;
+            html.Length = start;
+            html.Append(replacement);
+            return;
+        }
+    }
+
+    private static WebFormPartContext Context(Pass pass, string standard, FieldState? field) => new()
+    {
+        Kit = pass.Kit,
+        Request = pass.Request,
+        Standard = standard,
+        Field = field?.Field,
+        Key = field?.Key ?? "",
+        Id = field?.Id ?? "",
+        ErrorId = field?.ErrorId ?? "",
+        Values = field?.Values ?? default,
+        Errors = field?.Errors ?? []
+    };
 
     /// <summary>
     /// The current path, escaped (a decoded <c>/%5Chost</c> would read as <c>/\host</c>, which browsers
@@ -117,12 +170,10 @@ public abstract partial class WebFormRenderer : IWebFormRenderer
         WebFieldType.Tel => "tel",
         WebFieldType.Url => "url",
         WebFieldType.Hidden => "hidden",
-        WebFieldType.Checkbox => "checkbox",
+        WebFieldType.Checkbox or WebFieldType.CheckboxList or WebFieldType.Switch => "checkbox",
         WebFieldType.Radio => "radio",
         WebFieldType.File => "file",
-        WebFieldType.Select => "select",
-        WebFieldType.MultiSelect => "select",
-        WebFieldType.CheckboxList => "checkbox",
+        WebFieldType.Select or WebFieldType.MultiSelect => "select",
         WebFieldType.TextArea or WebFieldType.RichText => "textarea",
         _ => "text"
     };
@@ -143,32 +194,85 @@ public abstract partial class WebFormRenderer : IWebFormRenderer
         }
         if (wizard && request.WizardToken is not null)
             Hidden(html, WebWizardState.TokenField, request.WizardToken);
+        if (wizard && request.OptionsToken is not null)
+            Hidden(html, WebWizardState.OptionsField, request.OptionsToken);
     }
 
-    private void AppendSteps(StringBuilder html, IReadOnlyList<WebFormStep> steps, int current)
+    private static void AppendSteps(StringBuilder html, WebUiKit kit, IReadOnlyList<WebFormStep> steps, int current)
     {
-        html.Append("<ol class=\"").Append(A(Classes.Steps)).Append("\" data-wl-form-steps>");
+        var list = WebUiKitMarkup.Open(html, WebUiKitPart.Steps, kit.Part(WebUiKitPart.Steps)!);
+        html.Append(" data-wl-form-steps>");
         for (var i = 0; i < steps.Count; i++)
         {
-            html.Append("<li class=\"").Append(A(i == current ? Classes.StepCurrent : Classes.Step)).Append('"');
+            var (part, textPart) = i == current ? (WebUiKitPart.StepCurrent, WebUiKitPart.StepTextCurrent)
+                : i < current ? (WebUiKitPart.StepDone, WebUiKitPart.StepTextDone)
+                : (WebUiKitPart.Step, WebUiKitPart.StepText);
+            var step = WebUiKitMarkup.Open(html, part, kit.Part(part)!);
             if (i == current)
                 html.Append(" aria-current=\"step\"");
-            html.Append('>').Append(A(steps[i].Title)).Append("</li>");
+            html.Append('>');
+            var text = kit.Part(textPart) is { } inner ? WebUiKitMarkup.Open(html, textPart, inner) : null;
+            if (text is not null)
+                html.Append('>');
+            html.Append(A(steps[i].Title));
+            if (text is not null)
+                html.Append("</").Append(text).Append('>');
+            html.Append("</").Append(step).Append('>');
         }
-        html.Append("</ol>\n");
+        html.Append("</").Append(list).Append(">\n");
+    }
+
+    private static void AppendActions(StringBuilder html, WebUiKit kit, WebFormRenderRequest request, int stepIndex, bool last)
+    {
+        var row = WebUiKitMarkup.Open(html, WebUiKitPart.Actions, kit.Part(WebUiKitPart.Actions)!);
+        html.Append('>');
+        if (!kit.SubmitFirst)
+            Back();
+        html.Append("<button type=\"submit\"");
+        Styled(html, kit.Part(WebUiKitPart.Submit)!);
+        html.Append('>').Append(A(request.SubmitLabel ?? (last ? request.Definition.SubmitLabel : "Next"))).Append("</button>");
+        if (kit.SubmitFirst)
+            Back();
+        html.Append("</").Append(row).Append(">\n");
+
+        void Back()
+        {
+            if (stepIndex == 0)
+                return;
+            html.Append("<button type=\"submit\"");
+            Styled(html, kit.Part(WebUiKitPart.Back)!);
+            html.Append(" name=\"").Append(WebWizardState.BackField).Append("\" value=\"1\" formnovalidate>Back</button>");
+        }
+    }
+
+    /// <summary>Class and attributes of a kit element whose tag and type are already written.</summary>
+    private static void Styled(StringBuilder html, WebUiKitElement element, string? extraClass = null, bool ownRole = false)
+    {
+        WebUiKitMarkup.Class(html, element.Class, extraClass);
+        WebUiKitMarkup.Attributes(html, element, ownRole);
     }
 
     private static void Hidden(StringBuilder html, string name, string value) =>
         html.Append("<input type=\"hidden\" name=\"").Append(A(name)).Append("\" value=\"").Append(A(value)).Append("\">\n");
 
-    /// <summary>HTML-encodes text for content or attributes.</summary>
-    protected static string A(string? value) => TemplateEncoder.Html.Encode(value ?? string.Empty);
+    private static string A(string? value) => WebUiKitMarkup.Encode(value);
 
     /// <summary>A field key as an id fragment (same rule as the client).</summary>
-    protected static string IdPart(string key) => NonIdChars().Replace(key, "_");
-
-    private static string Join(params string?[] classes) => string.Join(' ', classes.Where(c => !string.IsNullOrWhiteSpace(c)));
+    private static string IdPart(string key) => NonIdChars().Replace(key, "_");
 
     [GeneratedRegex(@"[^\w-]", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex NonIdChars();
+
+    /// <summary>One render.</summary>
+    private sealed record Pass
+    {
+        public required StringBuilder Html { get; init; }
+        public required WebFormRenderRequest Request { get; init; }
+        public required WebUiKit Kit { get; init; }
+        public required IReadOnlyList<IWebUiKitHandler> Handlers { get; init; }
+        public required string FormId { get; init; }
+        public required WebFormErrors Errors { get; init; }
+        public required Func<string, bool> Visible { get; init; }
+        public required CancellationToken CancellationToken { get; init; }
+    }
 }

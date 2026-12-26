@@ -16,9 +16,10 @@ public sealed class FormPages : IWebContributor
     public Task ContributeAsync(WebContributionBuilder builder, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.MapPage("/forms", (r, _) => ValueTask.FromResult<WebResult>(WebResult.Page(GalleryTemplate, new { Done = r.GetQuery("done") }, PageModels.Meta("Forms gallery"))))
+        builder.MapPage("/forms", (r, _) => ValueTask.FromResult<WebResult>(WebResult.Page(GalleryTemplate, GalleryModel(r, r.GetQuery("done")), PageModels.Meta("Forms gallery"))))
             .AllowAnonymous();
         builder.MapPage("/forms", SubmitGalleryAsync, "POST").AllowAnonymous().WithRateLimit("forms").WithBodyLimit(3 * 1024 * 1024);
+        builder.MapApi("/forms/preferences", SavePreferenceAsync, "POST").AllowAnonymous().WithRateLimit("forms").WithBodyLimit(1024);
         builder.MapPage("/forms/wizard", (r, _) => ValueTask.FromResult<WebResult>(WebResult.Page(WizardTemplate, new { Done = r.GetQuery("done") }, PageModels.Meta("Wizard"))))
             .AllowAnonymous();
         builder.MapPage("/forms/wizard", SubmitWizardAsync, "POST").AllowAnonymous().WithRateLimit("forms");
@@ -29,7 +30,7 @@ public sealed class FormPages : IWebContributor
     {
         var submission = await request.Forms.BindAsync<EventSignupForm>(cancellationToken).ConfigureAwait(false);
         if (!submission.IsValid)
-            return submission.Invalid(fallbackTemplate: GalleryTemplate, fallbackModel: new { Done = (string?)null });
+            return submission.Invalid(fallbackTemplate: GalleryTemplate, fallbackModel: GalleryModel(request, null));
 
         var model = submission.Model;
         var photo = model.Photo is { } file ? $" Photo: {file.DetectedType} {file.Width}×{file.Height}." : string.Empty;
@@ -41,6 +42,28 @@ public sealed class FormPages : IWebContributor
             Photo = model.Photo is null ? null : new { model.Photo.FileName, model.Photo.DetectedType, model.Photo.Width, model.Photo.Height, model.Photo.Length }
         });
     }
+
+    /// <summary>One changed control (<c>data-wl-save</c>): only the property that was sent is saved.</summary>
+    private static async ValueTask<WebResult> SavePreferenceAsync(WebRequestContext request, CancellationToken cancellationToken)
+    {
+        var change = await request.ReadJsonAsync<PreferenceChange>(cancellationToken).ConfigureAwait(false);
+        if (change?.TextSize is < 1 or > 5 || change is null or { Newsletter: null, TextSize: null })
+            return WebResult.Problem(400, "Unknown preference.");
+        if (change.Newsletter is { } newsletter)
+            request.Session.SetJson("starter.newsletter", newsletter);
+        if (change.TextSize is { } size)
+            request.Session.SetJson("starter.text-size", size);
+        return WebResult.NoContent();
+    }
+
+    private static object GalleryModel(WebRequestContext request, string? done) => new
+    {
+        Done = done,
+        Newsletter = request.Session.GetJson<bool>("starter.newsletter"),
+        TextSize = request.Session.GetJson<int?>("starter.text-size") ?? 3
+    };
+
+    private sealed record PreferenceChange(bool? Newsletter, int? TextSize);
 
     private static async ValueTask<WebResult> SubmitWizardAsync(WebRequestContext request, CancellationToken cancellationToken)
     {

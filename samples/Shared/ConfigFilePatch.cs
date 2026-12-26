@@ -49,6 +49,15 @@ public sealed class ConfigFilePatch
     /// <summary>Sets a boolean only when the file does not have the key yet.</summary>
     public ConfigFilePatch Default(string path, bool value) => Find(path) is null ? Put(path, JsonValue.Create(value)) : this;
 
+    /// <summary>Removes a key a newer version no longer reads (it stops startup while it is there).</summary>
+    public ConfigFilePatch Remove(string path)
+    {
+        var at = path.LastIndexOf('.');
+        if ((at < 0 ? _root : Find(path[..at])) is JsonObject parent && parent.Remove(path[(at + 1)..]))
+            _changed = true;
+        return this;
+    }
+
     /// <summary>Writes the file when anything changed.</summary>
     public void Save()
     {

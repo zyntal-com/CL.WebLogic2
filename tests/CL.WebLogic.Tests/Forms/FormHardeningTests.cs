@@ -102,7 +102,7 @@ public sealed class FormHardeningTests
     {
         var http = new DefaultHttpContext();
         http.Request.Path = new PathString(path);
-        return new PlainFormRenderer(FormTestServices.RendererServices()).RenderAsync(new WebFormRenderRequest
+        return new WebFormRenderer(FormTestServices.RendererServices()).RenderAsync(new WebFormRenderRequest
         {
             Definition = WebFormDefinitionBuilder.Build(typeof(ContactForm)),
             HttpContext = http

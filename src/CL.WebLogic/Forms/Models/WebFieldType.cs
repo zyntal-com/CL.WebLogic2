@@ -46,5 +46,7 @@ public enum WebFieldType
     /// <summary>File upload.</summary>
     File,
     /// <summary>Repeated group of sub-fields.</summary>
-    Repeater
+    Repeater,
+    /// <summary>A checkbox shown as an on/off switch (bool).</summary>
+    Switch
 }

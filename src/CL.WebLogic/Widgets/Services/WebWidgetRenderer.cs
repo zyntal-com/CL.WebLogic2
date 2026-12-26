@@ -5,6 +5,8 @@ using CL.WebLogic.Security.Authorization;
 using CL.WebLogic.Security.Pipeline;
 using CL.WebLogic.Templates.Escaping;
 using CL.WebLogic.Templates.Rendering;
+using CL.WebLogic.UiKits.Models;
+using CL.WebLogic.UiKits.Services;
 using CL.WebLogic.Widgets.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,7 +68,7 @@ public sealed class WebWidgetRenderer : ITemplateWidgetRenderer
             html.Append(await RenderAsync(context.HttpContext, placement.WidgetName, placement.InstanceId, placement.Parameters, null, context.CancellationToken).ConfigureAwait(false));
         }
         if (html.Length > 0)
-            context.Output.Append("<div class=\"wl-widget-area\" data-wl-widget-area=\"").Append(TemplateEncoder.Html.Encode(area)).Append("\">").Append(html).Append("</div>");
+            context.Output.Append("<div").Append(KitClass(k => k.WidgetAreaClass)).Append(" data-wl-widget-area=\"").Append(TemplateEncoder.Html.Encode(area)).Append("\">").Append(html).Append("</div>");
     }
 
     /// <summary>
@@ -82,7 +84,7 @@ public sealed class WebWidgetRenderer : ITemplateWidgetRenderer
 
         var inner = await RenderInnerAsync(context, cancellationToken).ConfigureAwait(false);
         var widget = context.Widget;
-        var html = new StringBuilder("<div class=\"wl-widget\" data-wl-widget=\"").Append(A(widget.Name)).Append('"');
+        var html = new StringBuilder("<div").Append(KitClass(k => k.WidgetClass)).Append(" data-wl-widget=\"").Append(A(widget.Name)).Append('"');
         if (instanceId is not null)
             html.Append(" data-wl-widget-instance=\"").Append(A(instanceId)).Append('"');
         if (widget.RefreshSeconds > 0)
@@ -130,6 +132,10 @@ public sealed class WebWidgetRenderer : ITemplateWidgetRenderer
             return "<!-- widget failed: " + A(context.Name) + " -->";
         }
     }
+
+    /// <summary>The class attribute the site's kit gives a wrapper (with a leading space), or nothing.</summary>
+    internal string KitClass(Func<WebUiKit, string> choose) =>
+        choose(_services.GetRequiredService<WebUiKitRegistry>().Current) is { Length: > 0 } css ? $" class=\"{A(css)}\"" : "";
 
     private static string A(string value) => TemplateEncoder.Html.Encode(value);
 }

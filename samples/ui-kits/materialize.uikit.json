@@ -1,0 +1,131 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "materialize",
+  "description": "Materialize (@materializecss/materialize) 2.4.0. Only its CSS is required; labels stand above the outlined fields, and toast colours, suggestions, the overlay's backdrop and the progress bar use weblogic.css.",
+  "form": {
+    "invalid": "invalid wl-invalid",
+    "checkLabelPosition": "around",
+    "parts": {
+      "form": "wl-form",
+      "summary": "wl-form-summary",
+      "field": "mb-4",
+      "label": "",
+      "required": "error-text",
+      "wrap": "input-field outlined mw-list-item__body mt-1",
+      "input": "py-3",
+      "inputGroup": "valign-wrapper g-2",
+      "inputGroupText": "on-surface-variant-text",
+      "check": "my-2",
+      "checkInput": "",
+      "checkLabel": "checkbox-container on-surface-text",
+      "checkText": "",
+      "group": "wl-fieldset mb-0",
+      "legend": "on-surface-variant-text",
+      "help": { "tag": "small", "class": "center-block on-surface-variant-text mt-1" },
+      "error": { "tag": "small", "class": "center-block error-text mt-1" },
+      "repeater": "wl-fieldset mb-4",
+      "repeaterItem": "card p-4 my-3",
+      "steps": "wl-steps mb-5",
+      "step": "px-4 py-2 surface-variant on-surface-variant-text",
+      "stepCurrent": "px-4 py-2 primary on-primary-text",
+      "stepDone": "px-4 py-2 primary-container on-primary-container-text",
+      "actions": "valign-wrapper g-2 mt-5",
+      "submit": "btn btn-filled",
+      "secondary": "btn btn-outlined",
+      "add": "btn btn-tonal"
+    },
+    "types": {
+      "textArea": { "parts": { "input": "nav-wrapper py-3" } },
+      "select": { "parts": { "input": "browser-default px-3" } },
+      "multiSelect": { "parts": { "input": "browser-default nav-wrapper p-2" } },
+      "range": { "parts": { "wrap": "range-field mw-list-item__body", "input": "" } },
+      "autocomplete": { "parts": { "wrap": "input-field outlined datepicker-calendar-container mt-1", "input": "nav-wrapper py-3" } },
+      "color": { "parts": { "wrap": "mt-1", "input": "" } },
+      "checkbox": { "parts": { "wrap": null } },
+      "switch": { "parts": { "check": "switch my-2", "checkMark": "lever mw-list-item__start mr-3", "checkLabel": "valign-wrapper on-surface-text" } },
+      "checkboxList": { "parts": { "wrap": null } },
+      "radio": { "parts": { "wrap": null, "checkInput": "with-gap", "checkLabel": "on-surface-text" } }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "wl-toasts pb-6",
+      "variants": {
+        "success": "wl-toast--success",
+        "info": "wl-toast--info",
+        "warning": "wl-toast--warning",
+        "danger": "wl-toast--danger",
+        "primary": "wl-toast--primary",
+        "secondary": ""
+      },
+      "root": {
+        "class": "toast wl-toast m-0",
+        "attributes": { "role": "alert" },
+        "variant": true,
+        "children": [
+          { "class": "wl-toast__text", "slot": "message" },
+          { "tag": "button", "class": "wl-toast__close ml-4", "slot": "close", "text": "×" }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "primary-text",
+        "info": "primary-text",
+        "warning": "tertiary-text",
+        "danger": "error-text",
+        "primary": "primary-text",
+        "secondary": "secondary-text"
+      },
+      "root": {
+        "class": "wl-overlay",
+        "children": [
+          {
+            "class": "dialog pb-5",
+            "children": [
+              { "class": "dialog-header", "slot": "title", "variant": true },
+              { "class": "dialog-content", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "btn btn-filled", "danger": "wl-button wl-button--danger px-5 py-3" },
+      "root": {
+        "tag": "dialog",
+        "class": "dialog",
+        "children": [
+          { "tag": "h2", "class": "dialog-header pb-0", "slot": "title" },
+          { "class": "dialog-content pt-4", "slot": "message" },
+          {
+            "class": "dialog-footer",
+            "children": [
+              { "tag": "button", "class": "btn btn-flat", "slot": "cancel" },
+              { "tag": "button", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "wl-autocomplete"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/materialize/materialize.min.css"]
+  }
+}

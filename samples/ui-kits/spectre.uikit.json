@@ -1,0 +1,131 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "spectre",
+  "description": "Spectre.css 0.5.9. Only spectre.min.css is required; help and error texts, suggestions, dialog frame and progress bar use weblogic.css.",
+  "form": {
+    "invalid": "is-error wl-invalid",
+    "invalidField": "has-error",
+    "checkLabelPosition": "around",
+    "parts": {
+      "form": "wl-form",
+      "summary": "wl-form-summary",
+      "field": "form-group",
+      "label": "form-label",
+      "required": "wl-field-error",
+      "input": "form-input",
+      "inputGroup": "input-group",
+      "inputGroupText": "input-group-addon",
+      "check": null,
+      "checkMark": { "tag": "i", "class": "form-icon" },
+      "checkLabel": "form-checkbox c-hand",
+      "group": "mb-0",
+      "legend": "form-label h6 text-normal mb-0",
+      "help": { "tag": "p", "class": "wl-help mb-0" },
+      "error": { "tag": "p", "class": "wl-field-error mb-0" },
+      "repeater": "form-group",
+      "repeaterItem": "wl-repeater__item",
+      "steps": "step",
+      "step": "step-item",
+      "stepText": { "tag": "a", "class": "text-dark" },
+      "stepCurrent": "step-item active",
+      "stepTextCurrent": { "tag": "a", "class": "text-bold" },
+      "stepDone": "step-item",
+      "stepTextDone": { "tag": "a" },
+      "actions": "wl-actions mt-2 pt-2",
+      "submit": "btn btn-primary",
+      "secondary": "btn",
+      "add": "btn btn-sm",
+      "remove": "btn btn-sm"
+    },
+    "types": {
+      "select": { "parts": { "input": "form-select" } },
+      "range": { "parts": { "input": "column col-12 p-0 c-hand" } },
+      "color": { "parts": { "input": "form-input col-3 c-hand" } },
+      "radio": { "parts": { "checkLabel": "form-radio c-hand" } },
+      "switch": { "parts": { "checkLabel": "form-switch c-hand" } }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "wl-toasts",
+      "variants": {
+        "success": "toast-success",
+        "info": "toast-primary bg-secondary text-primary",
+        "warning": "toast-warning text-dark",
+        "danger": "toast-error",
+        "primary": "toast-primary",
+        "secondary": ""
+      },
+      "root": {
+        "class": "toast d-flex",
+        "variant": true,
+        "children": [
+          { "class": "wl-toast__text", "slot": "message" },
+          { "tag": "button", "class": "btn btn-clear", "slot": "close" }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "bg-success text-light",
+        "info": "bg-secondary text-primary",
+        "warning": "bg-warning text-dark",
+        "danger": "bg-error text-light",
+        "primary": "bg-primary text-light",
+        "secondary": "bg-dark text-light"
+      },
+      "root": {
+        "class": "modal modal-sm active",
+        "children": [
+          { "class": "modal-overlay" },
+          {
+            "class": "modal-container p-0",
+            "children": [
+              { "class": "modal-header", "variant": true, "children": [{ "class": "h5", "slot": "title" }] },
+              { "class": "modal-body", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "btn-primary", "danger": "btn-error" },
+      "root": {
+        "tag": "dialog",
+        "class": "wl-dialog modal-container p-0",
+        "children": [
+          { "class": "modal-header pb-0", "children": [{ "tag": "h2", "class": "h5 mb-0", "slot": "title" }] },
+          { "class": "modal-body", "slot": "message" },
+          {
+            "class": "modal-footer wl-actions wl-dialog__actions",
+            "children": [
+              { "tag": "button", "class": "btn", "slot": "cancel" },
+              { "tag": "button", "class": "btn", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "wl-autocomplete",
+      "option": "m-0",
+      "activeClass": "bg-secondary text-primary"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/spectre/spectre.min.css"]
+  }
+}

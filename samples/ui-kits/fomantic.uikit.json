@@ -1,0 +1,136 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "fomantic",
+  "description": "Fomantic-UI 2.9.4. Its CSS and themes folder (fonts) are required, no script. Controls do not depend on its data: icon fonts, which the default CSP blocks (logged in the console unless font-src allows data:). Checkboxes, help texts, suggestions, overlay and dialog frames and the progress bar use weblogic.css.",
+  "form": {
+    "invalidField": "error",
+    "errorPosition": "after-control",
+    "parts": {
+      "form": "ui initial form",
+      "summary": "ui visible error message",
+      "field": "field",
+      "label": "",
+      "required": "ui red text",
+      "input": "",
+      "inputGroup": "ui labeled input",
+      "inputGroupText": { "tag": "div", "class": "ui label" },
+      "check": "wl-check",
+      "checkInput": "",
+      "checkLabel": "",
+      "group": "ui basic vertical fitted segment relaxed list",
+      "legend": "wl-legend",
+      "help": "wl-help",
+      "error": "ui basic red pointing prompt label",
+      "repeater": "wl-fieldset",
+      "repeaterItem": "wl-repeater__item",
+      "steps": "ui steps wl-fieldset",
+      "step": "step",
+      "stepCurrent": "active step",
+      "stepDone": "completed step",
+      "stepText": { "tag": "div", "class": "title" },
+      "stepTextDone": { "tag": "span", "class": "ui green text title" },
+      "actions": "",
+      "submit": "ui primary button",
+      "secondary": "ui button",
+      "add": "ui small button",
+      "remove": "ui small basic red button"
+    },
+    "types": {
+      "range": { "parts": { "wrap": "ui transparent input" } },
+      "switch": { "parts": { "field": "ui list field", "check": "ui toggle checkbox item" } },
+      "radio": { "parts": { "check": "ui radio checkbox item" } }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "ui bottom right toast-container",
+      "variants": {
+        "success": "success",
+        "info": "teal",
+        "warning": "orange",
+        "danger": "error",
+        "primary": "primary",
+        "secondary": "secondary"
+      },
+      "root": {
+        "class": "floating compact toast-box",
+        "attributes": { "role": "alert" },
+        "children": [
+          {
+            "class": "ui vertical toast wl-toast",
+            "variant": true,
+            "children": [
+              { "class": "content wl-toast__text", "slot": "message" },
+              {
+                "tag": "button",
+                "class": "wl-toast__close",
+                "slot": "close",
+                "text": "×"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "success",
+        "info": "info",
+        "warning": "warning",
+        "danger": "error",
+        "primary": "blue",
+        "secondary": ""
+      },
+      "root": {
+        "class": "wl-overlay",
+        "children": [
+          {
+            "class": "ui large floating message wl-overlay__box",
+            "variant": true,
+            "children": [
+              { "class": "header", "slot": "title" },
+              { "tag": "p", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "primary", "danger": "negative" },
+      "root": {
+        "tag": "dialog",
+        "class": "wl-dialog",
+        "children": [
+          { "tag": "h2", "class": "ui medium header", "slot": "title" },
+          { "tag": "p", "class": "wl-dialog__message", "slot": "message" },
+          {
+            "class": "wl-actions wl-dialog__actions",
+            "children": [
+              { "tag": "button", "class": "ui button", "slot": "cancel" },
+              { "tag": "button", "class": "ui button", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "wl-autocomplete"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/fomantic/semantic.min.css"]
+  }
+}

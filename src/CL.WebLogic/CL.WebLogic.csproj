@@ -37,8 +37,10 @@
                       ReferenceOutputAssembly="false" PrivateAssets="all" SkipGetTargetFrameworkProperties="true" />
     <ClientSource Include="Client\src\**\*" />
     <EmbeddedResource Include="Explorer\Assets\*" LogicalName="CL.WebLogic.Explorer.%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="UiKits\Kits\plain.uikit.json" LogicalName="CL.WebLogic.UiKits.plain.uikit.json" WithCulture="false" />
     <EmbeddedResource Include="Bots\Data\bots.json" LogicalName="CL.WebLogic.Bots.bots.json" WithCulture="false" />
     <None Remove="Client\src\**\*" />
+    <None Include="UiKits\uikit.schema.json" Pack="true" PackagePath="schemas/uikit.schema.json" />
     <None Include="Client\weblogic.d.ts" Pack="true" PackagePath="client/weblogic.d.ts" />
   </ItemGroup>
 

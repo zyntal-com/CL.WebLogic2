@@ -22,5 +22,8 @@ public enum TemplateKeyword
     NonceAttribute,
 
     /// <summary><c>{theme_css}</c>: a nonced style block with the theme settings as CSS custom properties.</summary>
-    ThemeCss
+    ThemeCss,
+
+    /// <summary><c>{ui_kit}</c>: the stylesheets and scripts of the site's UI kit.</summary>
+    UiKit
 }

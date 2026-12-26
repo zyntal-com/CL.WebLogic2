@@ -1,0 +1,139 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "daisyui",
+  "description": "daisyUI 5.8.3 on Tailwind CSS 4. No script is required. Tailwind only writes classes it finds: add @source \"path/to/daisyui.uikit.json\" to your stylesheet and compile it to the path in assets.styles.",
+  "form": {
+    "invalid": "input-error",
+    "parts": {
+      "form": "wl-form",
+      "summary": "alert alert-error mb-4",
+      "field": "mb-4",
+      "label": "fieldset-legend w-fit text-sm",
+      "required": "text-[color-mix(in_oklab,var(--color-error)_70%,var(--color-base-content))]",
+      "input": "input w-full read-only:bg-base-200",
+      "inputGroup": "input w-full has-aria-invalid:input-error [&>input]:px-0 [&>input]:shadow-none [&>ul]:top-full",
+      "inputGroupText": "label",
+      "check": "flex items-center gap-2 py-1",
+      "checkInput": "checkbox checkbox-primary aria-invalid:checkbox-error",
+      "checkLabel": "cursor-pointer text-sm",
+      "group": "fieldset py-0",
+      "legend": "fieldset-legend text-sm",
+      "help": "mt-1 text-xs text-base-content/70",
+      "error": "mt-1 text-sm font-medium text-[color-mix(in_oklab,var(--color-error)_70%,var(--color-base-content))]",
+      "repeater": "fieldset mb-4 py-0",
+      "repeaterItem": "mb-3 rounded-box border border-base-content/20 p-4",
+      "steps": "steps mb-6 w-full",
+      "step": "step text-sm text-base-content/70",
+      "stepCurrent": "step step-primary text-sm font-semibold",
+      "stepDone": "step step-primary text-sm after:content-['✓']",
+      "actions": "mt-6 flex gap-2",
+      "submit": "btn btn-primary",
+      "secondary": "btn",
+      "add": "btn btn-sm w-fit",
+      "remove": "btn btn-sm btn-ghost"
+    },
+    "types": {
+      "textArea": { "parts": { "input": "textarea w-full" } },
+      "select": {
+        "parts": {
+          "input": "select w-full",
+          "inputGroup": "select w-full has-aria-invalid:select-error [&>select]:w-[calc(100%+2.75rem)] [&>select]:shadow-none [&>.label:last-child]:me-0"
+        }
+      },
+      "multiSelect": { "parts": { "input": "select w-full flex-col items-stretch gap-0.5" } },
+      "range": { "parts": { "input": "range range-primary w-full aria-invalid:range-error" } },
+      "file": { "parts": { "input": "file-input w-full" } },
+      "color": { "parts": { "input": "input w-20 cursor-pointer px-2" } },
+      "radio": { "parts": { "checkInput": "radio radio-primary aria-invalid:radio-error" } },
+      "switch": { "parts": { "checkInput": "toggle toggle-primary aria-invalid:toggle-error" } }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "toast toast-end toast-bottom z-[1080] max-w-[min(24rem,calc(100vw-2rem))]",
+      "variants": {
+        "success": "alert-success",
+        "info": "alert-info",
+        "warning": "alert-warning",
+        "danger": "alert-error",
+        "primary": "border-primary bg-primary text-primary-content",
+        "secondary": "border-secondary bg-secondary text-secondary-content"
+      },
+      "root": {
+        "class": "alert shadow-lg",
+        "attributes": { "role": "alert" },
+        "variant": true,
+        "children": [
+          { "tag": "span", "class": "wrap-anywhere", "slot": "message" },
+          { "tag": "button", "class": "btn btn-circle btn-ghost btn-xs text-current hover:bg-current/15", "slot": "close", "text": "✕" }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "border-success",
+        "info": "border-info",
+        "warning": "border-warning",
+        "danger": "border-error",
+        "primary": "border-primary",
+        "secondary": "border-secondary"
+      },
+      "root": {
+        "class": "modal modal-open",
+        "children": [
+          {
+            "class": "modal-box w-fit min-w-64 border-t-4",
+            "variant": true,
+            "children": [
+              { "tag": "h3", "class": "text-lg font-bold", "slot": "title" },
+              { "tag": "p", "class": "mt-2", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "btn-primary", "danger": "btn-error" },
+      "root": {
+        "tag": "dialog",
+        "class": "modal",
+        "children": [
+          {
+            "class": "modal-box",
+            "children": [
+              { "tag": "h3", "class": "mb-2 text-lg font-bold", "slot": "title" },
+              { "tag": "p", "slot": "message" },
+              {
+                "class": "modal-action",
+                "children": [
+                  { "tag": "button", "class": "btn", "slot": "cancel" },
+                  { "tag": "button", "class": "btn", "slot": "confirm", "variant": true }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "absolute inset-x-0 z-10 mt-1 max-h-64 overflow-y-auto rounded-box border border-base-content/20 bg-base-100 p-2 text-sm text-base-content shadow-lg",
+      "option": "cursor-pointer rounded-field px-3 py-1.5 hover:bg-base-content/10 aria-selected:bg-base-content/10 aria-disabled:cursor-default aria-disabled:opacity-50"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/daisyui/daisyui.css"]
+  }
+}

@@ -116,12 +116,12 @@ public sealed class WebDashboardService
         var basePath = httpContext.Request.PathBase.Value ?? "";
         var security = WebSecurityContext.Get(httpContext);
 
-        var html = new StringBuilder("<div class=\"wl-dashboard\" data-wl-dashboard=\"").Append(A(dashboardKey))
+        var html = new StringBuilder("<div").Append(_renderer.KitClass(k => k.DashboardClass)).Append(" data-wl-dashboard=\"").Append(A(dashboardKey))
             .Append("\" data-wl-dashboard-url=\"").Append(A(basePath + DashboardContributor.Prefix + Uri.EscapeDataString(dashboardKey)))
             .Append("\" data-wl-dashboard-version=\"").Append(layout.Version).Append("\">");
         foreach (var zone in zoneNames)
         {
-            html.Append("<section class=\"wl-dashboard-zone\" data-wl-dashboard-zone=\"").Append(A(zone)).Append("\">");
+            html.Append("<section").Append(_renderer.KitClass(k => k.DashboardZoneClass)).Append(" data-wl-dashboard-zone=\"").Append(A(zone)).Append("\">");
             foreach (var item in layout.Items.Where(i => string.Equals(i.Zone, zone, StringComparison.OrdinalIgnoreCase)))
             {
                 // Layouts saved before a placement rule was added may still name the widget.

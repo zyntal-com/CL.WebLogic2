@@ -5,6 +5,7 @@
  */
 import { isSameOrigin } from './url.js';
 
+const KEEPALIVE_BYTES = 60000;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** Methods whose keyed requests replace (abort) each other; every other keyed request is queued. */
 const REPLACEABLE_METHODS = new Set(['GET', 'HEAD']);
@@ -76,6 +77,8 @@ export function createHttp({ config, fetchImpl, origin, baseUrl }) {
   const inflight = new Map();
   /** key → the settled-or-not tail of the queued (non-GET) requests with that key. */
   const queues = new Map();
+  /** Bytes of the keepalive bodies on their way: browsers refuse more than 64 KiB of them together. */
+  let keptAlive = 0;
   let token = null;
   let pending = null;
 
@@ -103,7 +106,7 @@ export function createHttp({ config, fetchImpl, origin, baseUrl }) {
    * Sends a request. Resolves with { response, data, status, headers } for 2xx; rejects with HttpError otherwise.
    * @param {string} url
    * @param {{ method?: string, headers?: HeadersInit, body?: BodyInit, json?: unknown, form?: FormData | URLSearchParams,
-   *           key?: string, timeout?: number, signal?: AbortSignal, retryCsrf?: boolean }} [options]
+   *           key?: string, timeout?: number, signal?: AbortSignal, retryCsrf?: boolean, keepalive?: boolean }} [options]
    */
   function request(url, options = {}) {
     const method = (options.method || 'GET').toUpperCase();
@@ -151,9 +154,12 @@ export function createHttp({ config, fetchImpl, origin, baseUrl }) {
 
     // The token is only ever sent to this site.
     const needsToken = !SAFE_METHODS.has(method) && sameOrigin;
+    const size = options.keepalive && typeof body === 'string' ? new TextEncoder().encode(body).length : 0;
+    const keepalive = Boolean(options.keepalive) && (typeof body === 'string' || !body) && keptAlive + size <= KEEPALIVE_BYTES;
+    if (keepalive) keptAlive += size;
     const attempt = async (refresh) => {
       if (needsToken) headers.set(config.csrfHeader, await csrfToken(refresh));
-      return doFetch(url, { method, headers, body, signal, credentials: 'same-origin' });
+      return doFetch(url, { method, headers, body, signal, credentials: 'same-origin', ...(keepalive ? { keepalive } : {}) });
     };
 
     try {
@@ -165,6 +171,7 @@ export function createHttp({ config, fetchImpl, origin, baseUrl }) {
       if (!response.ok) throw new HttpError(response.status, parseProblem(response.status, data), response, data);
       return { response, data, status: response.status, headers: response.headers };
     } finally {
+      if (keepalive) keptAlive -= size;
       if (key && inflight.get(key) === entry) inflight.delete(key);
     }
   }

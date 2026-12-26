@@ -82,8 +82,10 @@ public sealed partial class WebFieldValidator
         if (IsEmpty(field, value))
         {
             if (field.Required)
-                errors.Add(key, _messages.Format("required", field.Label));
-            return;
+                errors.Add(key, field.RequiredMessage?.Replace("{0}", field.Label, StringComparison.Ordinal) ?? _messages.Format("required", field.Label));
+            // An unticked box is empty for "required", but it is a value: the other rules may still refuse it.
+            if (field.Required || value is not bool)
+                return;
         }
 
         if (value is string text)
@@ -108,7 +110,12 @@ public sealed partial class WebFieldValidator
             }
         }
 
-        if (value is IComparable comparable && value is not string)
+        if (value is false && field.Required && field.Min == "true")
+        {
+            // "Must be true", asked with radio buttons or a select: "at least true" would help nobody.
+            errors.Add(key, field.RequiredMessage?.Replace("{0}", field.Label, StringComparison.Ordinal) ?? _messages.Format("required", field.Label));
+        }
+        else if (value is IComparable comparable && value is not string)
         {
             if (field.Min is not null && WebValueConverter.TryConvert(field.Min, field.ValueType, out var min) && min is not null && comparable.CompareTo(min) < 0)
                 errors.Add(key, _messages.Format("min", field.Label, field.Min));
@@ -132,7 +139,7 @@ public sealed partial class WebFieldValidator
     {
         null => true,
         string s => string.IsNullOrWhiteSpace(s),
-        bool b => field.Type == WebFieldType.Checkbox && !b,
+        bool b => field.IsCheck && !b,
         WebUploadedFile => false,
         System.Collections.ICollection c => c.Count == 0,
         _ => false

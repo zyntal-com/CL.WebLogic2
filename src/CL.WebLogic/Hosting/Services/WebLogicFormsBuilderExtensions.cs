@@ -1,6 +1,5 @@
 using CL.WebLogic.Forms.Models;
 using CL.WebLogic.Forms.Providers;
-using CL.WebLogic.Forms.Rendering;
 using CL.WebLogic.Forms.Services;
 using CL.WebLogic.Forms.Uploads;
 using CL.WebLogic.Forms.Validation;
@@ -51,14 +50,6 @@ public static class WebLogicFormsBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.AddSingleton<IWebFormOptionsProvider>(new StaticOptionsProvider(name, options, allowAnonymous));
-        return builder;
-    }
-
-    /// <summary>Adds a custom form renderer (select it with <c>Forms.Renderer</c> or <c>{form:id renderer="name"}</c>).</summary>
-    public static WebLogicBuilder AddFormRenderer<TRenderer>(this WebLogicBuilder builder) where TRenderer : class, IWebFormRenderer
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        builder.Services.AddSingleton<IWebFormRenderer, TRenderer>();
         return builder;
     }
 

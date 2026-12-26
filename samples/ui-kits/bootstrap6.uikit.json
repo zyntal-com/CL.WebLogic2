@@ -1,0 +1,142 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "bootstrap6",
+  "description": "Bootstrap 6.0.0-alpha.2. Only its CSS is required; spacing keys follow v6 (5 = 1rem).",
+  "form": {
+    "invalid": "is-invalid",
+    "parts": {
+      "form": "wl-form",
+      "summary": "alert theme-danger mb-5",
+      "field": "form-field mb-5",
+      "label": "form-label",
+      "required": "fg-danger",
+      "input": "form-control",
+      "inputGroup": "input-group",
+      "inputGroupText": "input-group-text",
+      "check": "form-field",
+      "group": "form-group",
+      "legend": "form-label",
+      "help": "form-text",
+      "error": "invalid-feedback d-block",
+      "repeater": "mb-5",
+      "repeaterItem": "border rounded p-5 mb-3",
+      "steps": "stepper stepper-horizontal w-100 mb-5",
+      "step": "stepper-item",
+      "stepCurrent": "stepper-item active",
+      "stepDone": "stepper-item active",
+      "actions": "d-flex gap-3",
+      "submit": "btn-solid theme-primary",
+      "secondary": "btn-outline theme-secondary"
+    },
+    "types": {
+      "autocomplete": { "parts": { "wrap": "position-relative" } },
+      "color": { "parts": { "input": "form-control form-control-color" } },
+      "range": {
+        "valueVariable": "--bs-range-fill",
+        "parts": { "wrap": "form-range", "input": "form-range-input" }
+      },
+      "checkbox": {
+        "parts": { "check": null, "checkInput": "check", "content": "form-field-content" }
+      },
+      "switch": {
+        "parts": {
+          "check": null,
+          "wrap": "switch",
+          "checkInput": { "class": "", "attributes": { "switch": true } },
+          "content": "form-field-content"
+        }
+      },
+      "checkboxList": { "parts": { "field": "d-grid gap-3 mb-5", "checkInput": "check" } },
+      "radio": { "parts": { "field": "d-grid gap-3 mb-5", "checkInput": "radio" } }
+    }
+  },
+  "ui": {
+    "variants": {
+      "success": "theme-success",
+      "info": "theme-info",
+      "warning": "theme-warning",
+      "danger": "theme-danger",
+      "primary": "theme-primary",
+      "secondary": "theme-secondary"
+    },
+    "toast": {
+      "container": "toast-container position-fixed bottom-0 end-0 p-5",
+      "openClass": "show",
+      "closeDelay": 150,
+      "root": {
+        "class": "toast",
+        "attributes": { "role": "alert" },
+        "variant": true,
+        "children": [
+          {
+            "class": "d-flex justify-content-between theme-subtle",
+            "children": [
+              { "class": "toast-body", "slot": "message" },
+              { "tag": "button", "class": "btn-close me-3 m-auto", "slot": "close" }
+            ]
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "root": {
+        "class": "position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center z-3",
+        "children": [
+          {
+            "class": "alert flex-column align-items-start shadow",
+            "variant": true,
+            "children": [
+              { "tag": "h5", "class": "alert-heading mb-0", "slot": "title" },
+              { "tag": "p", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "openRootClass": "dialog-open",
+      "closingClass": "hiding",
+      "closeDelay": 300,
+      "root": {
+        "tag": "dialog",
+        "class": "dialog",
+        "children": [
+          {
+            "class": "dialog-header",
+            "children": [{ "tag": "h2", "class": "dialog-title", "slot": "title" }]
+          },
+          { "class": "dialog-body", "slot": "message" },
+          {
+            "class": "dialog-footer",
+            "children": [
+              { "tag": "button", "class": "btn-outline theme-secondary", "slot": "cancel" },
+              { "tag": "button", "class": "btn-solid", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "menu position-absolute top-100 start-0 w-100",
+      "option": "menu-item",
+      "openClass": "show",
+      "activeClass": "active"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/bootstrap/6.0.0-alpha.2/bootstrap.min.css"]
+  }
+}

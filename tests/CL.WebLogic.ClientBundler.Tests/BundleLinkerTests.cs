@@ -93,7 +93,7 @@ public sealed class BundleLinkerTests
             if (!TryRun("node", "--version", out _))
                 return; // Node is optional for this test; CI has it.
             Assert.True(TryRun("node", $"-e \"require('{Path.Combine(output, "weblogic.js").Replace('\\', '/')}')\"", out var error), error);
-            foreach (var esm in new[] { "weblogic.esm.js", "weblogic.bootstrap5.esm.js", "weblogic.tests.esm.js" })
+            foreach (var esm in new[] { "weblogic.esm.js", "weblogic.tests.esm.js" })
             {
                 var copy = Path.Combine(output, esm + ".mjs");
                 File.Copy(Path.Combine(output, esm), copy);

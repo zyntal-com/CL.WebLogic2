@@ -60,6 +60,12 @@ public sealed class WebLogicLibrary : ILibrary, IConfigReloadable
 
         context.Configuration.Register<WebLogicConfig>("weblogic");
 
+        // Loading fails right after this; the error CodeLogic gives does not say which file it read.
+        var file = Path.Combine(context.ConfigDirectory, RemovedSettings.FileName);
+        if (RemovedSettings.Find(file) is { Count: > 0 } removed)
+            context.Logger.Error($"{Manifest.Name} cannot start: {file} still has {string.Join(" and ", removed)}, removed in 5.2. "
+                + "Delete them and set the top-level \"uiKit\" (see the guide 'Upgrading to UI kits').");
+
         return Task.CompletedTask;
     }
 

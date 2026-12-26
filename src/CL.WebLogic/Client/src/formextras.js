@@ -3,7 +3,8 @@
  * repeaters (data-wl-repeater + <template>), autocomplete (data-wl-autocomplete) and remote
  * field validation (schema `remote: true`). Option text is always set with textContent.
  */
-import { el } from './dom.js';
+import { classNames, component, formKit, kitElement } from './kit.js';
+import { bindRanges } from './range.js';
 
 const INDEX = '__index__';
 const INDEXED_ATTRIBUTES = ['name', 'id', 'for', 'data-wl-field', 'data-wl-error', 'aria-describedby', 'aria-controls'];
@@ -105,6 +106,7 @@ export function createFormExtras({ http, ui, config, unmount = () => {} }) {
     }
     const item = fragment.querySelector('[data-wl-repeater-item]');
     items.append(fragment);
+    bindRanges(item);
     updateButtons(repeater);
     return item;
   }
@@ -163,15 +165,20 @@ export function createFormExtras({ http, ui, config, unmount = () => {} }) {
     input.dataset.wlAutocompleteBound = '1';
     const provider = input.getAttribute('data-wl-autocomplete');
     const listId = (input.id || input.name.replace(/[^\w-]/g, '_')) + '-listbox';
-    const list = el('ul', { id: listId, role: 'listbox', class: 'wl-autocomplete', hidden: true });
+    const kit = component(formKit(form, config), 'autocomplete');
+    const list = kitElement(kit.list, 'ul', { id: listId, role: 'listbox', hidden: true });
     input.after(list);
     input.setAttribute('aria-controls', listId);
     let timer = null;
     let active = -1;
 
     const options = () => [...list.querySelectorAll('[role="option"]')];
+    const show = (visible) => {
+      list.hidden = !visible;
+      for (const token of classNames(kit.openClass)) list.classList.toggle(token, visible);
+    };
     const close = () => {
-      list.hidden = true;
+      show(false);
       active = -1;
       input.setAttribute('aria-expanded', 'false');
       input.removeAttribute('aria-activedescendant');
@@ -185,7 +192,10 @@ export function createFormExtras({ http, ui, config, unmount = () => {} }) {
       const all = options();
       if (all.length === 0) return;
       active = (index + all.length) % all.length;
-      all.forEach((option, i) => option.setAttribute('aria-selected', i === active ? 'true' : 'false'));
+      all.forEach((option, i) => {
+        option.setAttribute('aria-selected', i === active ? 'true' : 'false');
+        for (const token of classNames(kit.activeClass)) option.classList.toggle(token, i === active);
+      });
       input.setAttribute('aria-activedescendant', all[active].id);
     };
 
@@ -197,9 +207,9 @@ export function createFormExtras({ http, ui, config, unmount = () => {} }) {
         const { data } = await http.request(`${config.basePath}/_weblogic/forms/options/${encodeURIComponent(provider)}?${query}`, { key: 'ac:' + listId });
         const items = (data && Array.isArray(data.options) ? data.options : []).slice(0, MAX_OPTIONS);
         list.replaceChildren(...items.map((item, i) =>
-          el('li', { id: `${listId}-${i}`, role: 'option', 'aria-selected': 'false', 'data-value': String(item.value ?? ''), 'aria-disabled': item.disabled ? 'true' : null },
+          kitElement(kit.option, 'li', { class: item.disabled ? kit.disabledClass : null, id: `${listId}-${i}`, role: 'option', 'aria-selected': 'false', 'data-value': String(item.value ?? ''), 'aria-disabled': item.disabled ? 'true' : null },
             String(item.label ?? item.value ?? ''))));
-        list.hidden = items.length === 0;
+        show(items.length > 0);
         input.setAttribute('aria-expanded', items.length > 0 ? 'true' : 'false');
         active = -1;
       } catch {

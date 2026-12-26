@@ -26,6 +26,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The form with every field type, for the UI kit pages. -->
+    <Compile Include="..\CL.WebLogic.Tests\Forms\FormMarkupModels.cs" Link="UiKits\FormMarkupModels.cs" />
+    <Compile Include="..\CL.WebLogic.Tests\Forms\RepoFiles.cs" Link="UiKits\RepoFiles.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

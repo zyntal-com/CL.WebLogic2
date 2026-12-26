@@ -6,6 +6,7 @@ using CL.WebLogic.Routing.Services;
 using CL.WebLogic.Security.Headers;
 using CL.WebLogic.Templates.Rendering;
 using CL.WebLogic.Theming.Services;
+using CL.WebLogic.UiKits.Services;
 using CodeLogic;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -65,6 +66,7 @@ public static class WebLogicServiceCollectionExtensions
         services.AddHostedService(sp => sp.GetRequiredService<ThemeSyncService>());
         services.AddHostedService<ContributorBootstrapper>();
         services.AddHostedService<PluginContributionWatcher>();
+        services.AddHostedService<WebUiKitGuard>(); // after the plugins have added theirs
         services.AddHealthChecks().AddCheck<WebLogicHealthCheck>("weblogic", tags: ["ready"]);
         services.AddCors();
 
@@ -72,6 +74,9 @@ public static class WebLogicServiceCollectionExtensions
         services.AddMetrics();
         services.TryAddSingleton<WebLogicMetrics>();
         services.AddHostedService<WebLogicMetricsRecorder>();
+
+        // UI kits
+        services.TryAddSingleton<WebUiKitRegistry>();
 
         // Theming
         services.TryAddSingleton<WebThemeRoot>();
@@ -124,7 +129,8 @@ public static class WebLogicServiceCollectionExtensions
         services.TryAddSingleton<WebContributedTemplates>();
         services.TryAddSingleton(sp => new ThemeTemplateLoader(sp.GetRequiredService<WebActiveTheme>(), sp.GetRequiredService<WebLogicConfigHolder>(),
             sp.GetRequiredService<TemplateInterpreter>(), sp.GetRequiredService<ClosureTemplateCompiler>(), sp.GetService<TimeProvider>(),
-            sp.GetService<WebContributedTemplates>(), sp.GetServices<IWebCompiledTemplateProvider>()));
+            sp.GetService<WebContributedTemplates>(), sp.GetServices<IWebCompiledTemplateProvider>(),
+            sp.GetRequiredService<IWebLogicContext>()));
         services.TryAddSingleton<ITemplateLoader>(sp => sp.GetRequiredService<ThemeTemplateLoader>());
         services.TryAddSingleton<TemplateFilterRegistry>();
         services.TryAddSingleton<Client.Services.ClientAssetCatalog>(_ => new Client.Services.ClientAssetCatalog());

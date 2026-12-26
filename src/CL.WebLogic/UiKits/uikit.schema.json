@@ -1,0 +1,1662 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "title": "CL.WebLogic UI kit",
+  "description": "How a CSS framework wants forms, toasts, dialogs and widgets marked up. See docs/guides/ui-kits.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "name"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "description": "The name used in the configuration and in {form:id kit=\"…\"}."
+    },
+    "extends": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "description": "A kit to start from; this file overrides it field by field."
+    },
+    "description": {
+      "type": "string"
+    },
+    "form": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "invalid": {
+          "$ref": "#/$defs/classes",
+          "description": "Class of an invalid input."
+        },
+        "invalidField": {
+          "$ref": "#/$defs/classes",
+          "description": "Class added to the field of an invalid input."
+        },
+        "actionsOrder": {
+          "enum": [
+            "back-first",
+            "submit-first"
+          ]
+        },
+        "requiredMarker": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Text that marks a required field (default *)."
+        },
+        "labelPosition": {
+          "enum": [
+            "before",
+            "after"
+          ],
+          "description": "The label before or after the control."
+        },
+        "checkLabelPosition": {
+          "enum": [
+            "after",
+            "before",
+            "around"
+          ],
+          "description": "The label of a checkbox, switch or radio button: after, before or around the input."
+        },
+        "helpPosition": {
+          "enum": [
+            "after",
+            "before"
+          ],
+          "description": "The help text after or before the control."
+        },
+        "errorPosition": {
+          "enum": [
+            "last",
+            "after-control",
+            "before-control"
+          ],
+          "description": "The error last in the field, or right after or before the control."
+        },
+        "valueVariable": {
+          "type": "string",
+          "pattern": "^--[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "CSS custom property the client keeps at a slider's position, from 0 to 1."
+        },
+        "parts": {
+          "$ref": "#/$defs/parts"
+        },
+        "types": {
+          "$ref": "#/$defs/types"
+        }
+      },
+      "description": "The markup the server renders."
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "variants": {
+          "$ref": "#/$defs/variants"
+        },
+        "toast": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "$ref": "#/$defs/node"
+            },
+            "variants": {
+              "$ref": "#/$defs/variants"
+            },
+            "openClass": {
+              "$ref": "#/$defs/classes"
+            },
+            "closingClass": {
+              "$ref": "#/$defs/classes"
+            },
+            "closeDelay": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2000,
+              "description": "Milliseconds the closing transition takes."
+            },
+            "container": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/classes"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "tag": {
+                      "enum": [
+                        "div",
+                        "section"
+                      ]
+                    },
+                    "class": {
+                      "$ref": "#/$defs/classes"
+                    },
+                    "attributes": {
+                      "$ref": "#/$defs/attributes"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "Needs the slot message; may have close."
+        },
+        "overlay": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "$ref": "#/$defs/node"
+            },
+            "variants": {
+              "$ref": "#/$defs/variants"
+            },
+            "openClass": {
+              "$ref": "#/$defs/classes"
+            },
+            "closingClass": {
+              "$ref": "#/$defs/classes"
+            },
+            "closeDelay": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2000,
+              "description": "Milliseconds the closing transition takes."
+            }
+          },
+          "description": "Needs the slots title and message; may have close."
+        },
+        "confirm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "$ref": "#/$defs/node"
+            },
+            "variants": {
+              "$ref": "#/$defs/variants"
+            },
+            "openClass": {
+              "$ref": "#/$defs/classes"
+            },
+            "closingClass": {
+              "$ref": "#/$defs/classes"
+            },
+            "closeDelay": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2000,
+              "description": "Milliseconds the closing transition takes."
+            },
+            "openRootClass": {
+              "$ref": "#/$defs/classes",
+              "description": "Class of the html element while the dialog is open."
+            }
+          },
+          "description": "Its root is a dialog. Needs the slots message, confirm and cancel; may have title."
+        },
+        "autocomplete": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "list": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/classes"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "tag": {
+                      "enum": [
+                        "ul"
+                      ]
+                    },
+                    "class": {
+                      "$ref": "#/$defs/classes"
+                    },
+                    "attributes": {
+                      "$ref": "#/$defs/attributes"
+                    }
+                  }
+                }
+              ]
+            },
+            "option": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/classes"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "tag": {
+                      "enum": [
+                        "li"
+                      ]
+                    },
+                    "class": {
+                      "$ref": "#/$defs/classes"
+                    },
+                    "attributes": {
+                      "$ref": "#/$defs/attributes"
+                    }
+                  }
+                }
+              ]
+            },
+            "openClass": {
+              "$ref": "#/$defs/classes"
+            },
+            "activeClass": {
+              "$ref": "#/$defs/classes"
+            },
+            "disabledClass": {
+              "$ref": "#/$defs/classes"
+            }
+          }
+        },
+        "progress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bar": {
+              "$ref": "#/$defs/classes"
+            },
+            "active": {
+              "$ref": "#/$defs/classes"
+            },
+            "done": {
+              "$ref": "#/$defs/classes"
+            },
+            "failed": {
+              "$ref": "#/$defs/classes"
+            }
+          }
+        },
+        "save": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "saving": {
+              "$ref": "#/$defs/classes"
+            },
+            "saved": {
+              "$ref": "#/$defs/classes"
+            },
+            "failed": {
+              "$ref": "#/$defs/classes"
+            }
+          },
+          "description": "Classes of a control that saves at once."
+        }
+      },
+      "description": "The markup the browser builds."
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "widget": {
+          "$ref": "#/$defs/classes"
+        },
+        "widgetArea": {
+          "$ref": "#/$defs/classes"
+        },
+        "dashboard": {
+          "$ref": "#/$defs/classes"
+        },
+        "dashboardZone": {
+          "$ref": "#/$defs/classes"
+        }
+      },
+      "description": "Classes of the elements around widgets and dashboards."
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "styles": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "description": "Theme asset path, or name:path for a plugin's file."
+          }
+        },
+        "scripts": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "module",
+                  "classic"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "type"
+            ]
+          }
+        }
+      },
+      "description": "Files {ui_kit} adds to a page."
+    }
+  },
+  "$defs": {
+    "classes": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "Class names separated by single spaces."
+    },
+    "attributes": {
+      "type": "object",
+      "maxProperties": 12,
+      "description": "role, switch or data-* (not data-wl-*). true: no value; null: remove an inherited one.",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 200
+          },
+          {
+            "const": true
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "propertyNames": {
+        "pattern": "^(role|switch|data-(?!wl-)[a-z0-9]+(-[a-z0-9]+)*)$"
+      }
+    },
+    "parts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "form": {
+          "description": "The form element.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "form"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "summary": {
+          "description": "The error summary above the fields.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "section",
+                    "span"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "field": {
+          "description": "A field: label, control, help and error.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "section",
+                    "span"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "label": {
+          "description": "A field's label.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "label"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "required": {
+          "description": "The marker after the label of a required field.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "span",
+                    "abbr",
+                    "small"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input": {
+          "description": "The input, select or textarea.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "input"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "wrap": {
+          "description": "An element around the input alone (left out unless the kit sets it).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "section",
+                    "span"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inputGroup": {
+          "description": "The element around a field with a prefix or suffix.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "section",
+                    "span"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "inputGroupText": {
+          "description": "A prefix or suffix.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "span",
+                    "div"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "prefix": {
+          "description": "A prefix (default: as 'inputGroupText').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "span",
+                    "div"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "suffix": {
+          "description": "A suffix (default: as 'inputGroupText').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "span",
+                    "div"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "check": {
+          "description": "The element around one checkbox, switch or radio button and its label.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "section",
+                    "span"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checkInput": {
+          "description": "A checkbox, switch or radio button.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "input"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "checkMark": {
+          "description": "An empty element right after that input, for frameworks that draw the box or the switch with it (left out unless the kit sets it).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "span",
+                    "i"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checkLabel": {
+          "description": "The label of a checkbox, switch or radio button.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "label"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "checkText": {
+          "description": "An element around the text in the label of a checkbox, switch or radio button (left out unless the kit sets it).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "span",
+                    "div"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "content": {
+          "description": "An element around the label, help and error of a single checkbox or switch (left out unless the kit sets it).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "section",
+                    "span"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "group": {
+          "description": "The fieldset of a list of choices.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "fieldset"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "legend": {
+          "description": "The legend of a fieldset.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "legend"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "options": {
+          "description": "An element around the choices of a list (left out unless the kit sets it).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "section",
+                    "span"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "help": {
+          "description": "Help text.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "span",
+                    "p",
+                    "small"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "error": {
+          "description": "A field's error.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "span",
+                    "p",
+                    "small"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "repeater": {
+          "description": "The fieldset of a repeater (default: as 'group').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "fieldset"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "repeaterItem": {
+          "description": "One repeater item.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "section",
+                    "span"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "steps": {
+          "description": "The list of wizard steps.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "ol",
+                    "ul"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "step": {
+          "description": "A wizard step still to come.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "li"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "stepCurrent": {
+          "description": "The current wizard step (default: as 'step').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "li"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "stepDone": {
+          "description": "A completed wizard step (default: as 'step').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "li"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "stepText": {
+          "description": "An element around a step's title (left out unless the kit sets it).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "span",
+                    "div",
+                    "a"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stepTextCurrent": {
+          "description": "The same for the current step (default: as 'stepText').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "span",
+                    "div",
+                    "a"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stepTextDone": {
+          "description": "The same for a completed step (default: as 'stepText').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "span",
+                    "div",
+                    "a"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actions": {
+          "description": "The row of buttons.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "div",
+                    "section",
+                    "span"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "submit": {
+          "description": "The submit button.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "button"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "secondary": {
+          "description": "Other buttons.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "button"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "back": {
+          "description": "The wizard's back button (default: as 'secondary').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "button"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "add": {
+          "description": "A repeater's add button (default: as 'secondary').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "button"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        },
+        "remove": {
+          "description": "A repeater item's remove button (default: as 'secondary').",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/classes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": {
+                  "enum": [
+                    "button"
+                  ]
+                },
+                "class": {
+                  "$ref": "#/$defs/classes"
+                },
+                "attributes": {
+                  "$ref": "#/$defs/attributes"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "typeParts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/parts/properties/field"
+        },
+        "label": {
+          "$ref": "#/$defs/parts/properties/label"
+        },
+        "required": {
+          "$ref": "#/$defs/parts/properties/required"
+        },
+        "input": {
+          "$ref": "#/$defs/parts/properties/input"
+        },
+        "wrap": {
+          "$ref": "#/$defs/parts/properties/wrap"
+        },
+        "inputGroup": {
+          "$ref": "#/$defs/parts/properties/inputGroup"
+        },
+        "inputGroupText": {
+          "$ref": "#/$defs/parts/properties/inputGroupText"
+        },
+        "check": {
+          "$ref": "#/$defs/parts/properties/check"
+        },
+        "checkInput": {
+          "$ref": "#/$defs/parts/properties/checkInput"
+        },
+        "checkLabel": {
+          "$ref": "#/$defs/parts/properties/checkLabel"
+        },
+        "content": {
+          "$ref": "#/$defs/parts/properties/content"
+        },
+        "group": {
+          "$ref": "#/$defs/parts/properties/group"
+        },
+        "legend": {
+          "$ref": "#/$defs/parts/properties/legend"
+        },
+        "options": {
+          "$ref": "#/$defs/parts/properties/options"
+        },
+        "help": {
+          "$ref": "#/$defs/parts/properties/help"
+        },
+        "checkText": {
+          "$ref": "#/$defs/parts/properties/checkText"
+        },
+        "prefix": {
+          "$ref": "#/$defs/parts/properties/prefix"
+        },
+        "suffix": {
+          "$ref": "#/$defs/parts/properties/suffix"
+        },
+        "checkMark": {
+          "$ref": "#/$defs/parts/properties/checkMark"
+        }
+      }
+    },
+    "types": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "$ref": "#/$defs/type"
+        },
+        "textArea": {
+          "$ref": "#/$defs/type"
+        },
+        "email": {
+          "$ref": "#/$defs/type"
+        },
+        "password": {
+          "$ref": "#/$defs/type"
+        },
+        "number": {
+          "$ref": "#/$defs/type"
+        },
+        "range": {
+          "$ref": "#/$defs/type"
+        },
+        "date": {
+          "$ref": "#/$defs/type"
+        },
+        "time": {
+          "$ref": "#/$defs/type"
+        },
+        "dateTimeLocal": {
+          "$ref": "#/$defs/type"
+        },
+        "color": {
+          "$ref": "#/$defs/type"
+        },
+        "tel": {
+          "$ref": "#/$defs/type"
+        },
+        "url": {
+          "$ref": "#/$defs/type"
+        },
+        "checkbox": {
+          "$ref": "#/$defs/type"
+        },
+        "checkboxList": {
+          "$ref": "#/$defs/type"
+        },
+        "radio": {
+          "$ref": "#/$defs/type"
+        },
+        "select": {
+          "$ref": "#/$defs/type"
+        },
+        "multiSelect": {
+          "$ref": "#/$defs/type"
+        },
+        "autocomplete": {
+          "$ref": "#/$defs/type"
+        },
+        "richText": {
+          "$ref": "#/$defs/type"
+        },
+        "file": {
+          "$ref": "#/$defs/type"
+        },
+        "switch": {
+          "$ref": "#/$defs/type"
+        }
+      },
+      "description": "Differences per field type. switch follows checkbox, multiSelect follows select, richText follows textArea."
+    },
+    "type": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parts": {
+          "$ref": "#/$defs/typeParts"
+        },
+        "requiredMarker": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Text that marks a required field (default *)."
+        },
+        "labelPosition": {
+          "enum": [
+            "before",
+            "after"
+          ],
+          "description": "The label before or after the control."
+        },
+        "checkLabelPosition": {
+          "enum": [
+            "after",
+            "before",
+            "around"
+          ],
+          "description": "The label of a checkbox, switch or radio button: after, before or around the input."
+        },
+        "helpPosition": {
+          "enum": [
+            "after",
+            "before"
+          ],
+          "description": "The help text after or before the control."
+        },
+        "errorPosition": {
+          "enum": [
+            "last",
+            "after-control",
+            "before-control"
+          ],
+          "description": "The error last in the field, or right after or before the control."
+        },
+        "valueVariable": {
+          "type": "string",
+          "pattern": "^--[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "CSS custom property the client keeps at a slider's position, from 0 to 1."
+        }
+      }
+    },
+    "variants": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "$ref": "#/$defs/classes"
+        },
+        "info": {
+          "$ref": "#/$defs/classes"
+        },
+        "warning": {
+          "$ref": "#/$defs/classes"
+        },
+        "danger": {
+          "$ref": "#/$defs/classes"
+        },
+        "primary": {
+          "$ref": "#/$defs/classes"
+        },
+        "secondary": {
+          "$ref": "#/$defs/classes"
+        }
+      },
+      "description": "Class of each variant."
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tag": {
+          "enum": [
+            "div",
+            "span",
+            "p",
+            "section",
+            "article",
+            "header",
+            "footer",
+            "strong",
+            "em",
+            "b",
+            "i",
+            "small",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "button",
+            "dialog"
+          ]
+        },
+        "class": {
+          "$ref": "#/$defs/classes"
+        },
+        "attributes": {
+          "$ref": "#/$defs/attributes"
+        },
+        "slot": {
+          "enum": [
+            "title",
+            "message",
+            "close",
+            "confirm",
+            "cancel"
+          ]
+        },
+        "variant": {
+          "type": "boolean",
+          "description": "This element gets the variant's class."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "A decorative text such as ×, hidden from screen readers."
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      }
+    }
+  }
+}

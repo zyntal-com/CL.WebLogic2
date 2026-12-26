@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CodeLogic.Core.Configuration;
 
 namespace CL.WebLogic.Configuration.Models;
@@ -5,10 +6,6 @@ namespace CL.WebLogic.Configuration.Models;
 /// <summary>Forms: rendering, anti-bot checks, uploads and lookups.</summary>
 public sealed class FormsConfig
 {
-    /// <summary>Default renderer: <c>bootstrap5</c> or <c>plain</c>.</summary>
-    [ConfigField(Label = "Renderer", Description = "bootstrap5 or plain", Group = "Forms", Order = 1)]
-    public string Renderer { get; set; } = "bootstrap5";
-
     /// <summary>Add a hidden honeypot field; submissions that fill it are rejected.</summary>
     [ConfigField(Label = "Honeypot", Group = "Forms", Order = 2)]
     public bool Honeypot { get; set; } = true;
@@ -44,4 +41,10 @@ public sealed class FormsConfig
     /// <summary>Hosts HTTP lookup providers may call (exact host names).</summary>
     [ConfigField(Label = "Lookup Hosts", Description = "Hosts that HTTP option lookups may call.", Group = "Forms", Order = 10, Collapsed = true)]
     public List<string> AllowedLookupHosts { get; set; } = [];
+
+    /// <summary>Removed in 5.2: startup fails while it is set. Use <see cref="WebLogicConfig.UiKit"/>.</summary>
+    [Obsolete("Removed in 5.2: use WebLogicConfig.UiKit.")]
+    [ConfigField(Label = "Renderer (removed)", Description = "Removed in 5.2: use UI Kit.", Group = "Forms", Order = 99, Collapsed = true)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Renderer { get; set; }
 }

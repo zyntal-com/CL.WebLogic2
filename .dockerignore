@@ -11,3 +11,4 @@ tests/
 docs/
 artifacts/
 *.user
+samples/ui-kits/vendor/

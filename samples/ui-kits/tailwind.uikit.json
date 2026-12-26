@@ -1,0 +1,161 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "tailwind",
+  "description": "Tailwind CSS 4.3.5. Compile the stylesheet yourself, with this file as an @source.",
+  "form": {
+    "invalid": "wl-invalid",
+    "parts": {
+      "form": "wl-form rounded-xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-xs dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100",
+      "summary": "mb-5 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
+      "field": "mb-5",
+      "label": "mb-1.5 block text-sm font-medium",
+      "required": "text-red-700 dark:text-red-400",
+      "input": "relative block w-full min-w-0 rounded-md border border-zinc-400 bg-white px-3 py-2 text-base text-zinc-900 shadow-xs placeholder:text-zinc-500 read-only:bg-zinc-100 focus:z-10 focus:border-blue-600 focus:outline-2 focus:-outline-offset-1 focus:outline-blue-600 sm:text-sm dark:border-zinc-500 dark:bg-zinc-900 dark:text-zinc-100 dark:scheme-dark dark:placeholder:text-zinc-400 dark:read-only:bg-zinc-800 dark:focus:border-blue-400 dark:focus:outline-blue-400",
+      "inputGroup": "relative flex items-stretch [&>ul]:top-full [&>:nth-last-child(2):has(+ul)]:rounded-e-md *:rounded-none *:first:rounded-s-md *:last:rounded-e-md *:not-first:-ms-px",
+      "inputGroupText": "flex shrink-0 items-center border border-zinc-400 bg-zinc-100 px-3 text-sm whitespace-nowrap text-zinc-700 dark:border-zinc-500 dark:bg-zinc-800 dark:text-zinc-300",
+      "check": "flex items-start gap-2.5",
+      "checkInput": "mt-0.5 size-4 shrink-0 cursor-pointer rounded-sm accent-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:ring-2 aria-invalid:ring-red-600 dark:accent-blue-400 dark:scheme-dark dark:focus-visible:outline-blue-400 dark:aria-invalid:ring-red-400",
+      "checkLabel": "min-w-0 cursor-pointer text-sm",
+      "group": "min-w-0",
+      "legend": "mb-2 text-sm font-medium",
+      "options": "space-y-2",
+      "help": "mt-1.5 text-sm text-zinc-600 dark:text-zinc-400",
+      "error": "mt-1.5 text-sm font-medium text-red-700 dark:text-red-400",
+      "repeater": "mb-5 min-w-0",
+      "repeaterItem": "mb-3 rounded-lg border border-zinc-300 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-900",
+      "steps": "mb-8 flex flex-wrap gap-3",
+      "step": "min-w-24 flex-1 border-t-4 border-zinc-300 pt-2 text-sm font-medium text-zinc-600 dark:border-zinc-700 dark:text-zinc-400",
+      "stepCurrent": "min-w-24 flex-1 border-t-4 border-blue-600 pt-2 text-sm font-semibold text-blue-700 dark:border-blue-400 dark:text-blue-300",
+      "stepDone": "min-w-24 flex-1 border-t-4 border-blue-300 pt-2 text-sm font-medium before:me-1.5 before:font-bold before:text-blue-700 before:content-['✓'] dark:border-blue-800 dark:before:text-blue-300",
+      "actions": "mt-6 flex flex-wrap gap-3",
+      "submit": "cursor-pointer rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:outline-blue-400",
+      "secondary": "cursor-pointer rounded-md border border-zinc-400 bg-white px-4 py-2 text-sm font-semibold text-zinc-900 shadow-xs hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-500 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 dark:focus-visible:outline-blue-400",
+      "remove": "cursor-pointer rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-800 dark:bg-zinc-900 dark:text-red-400 dark:hover:bg-red-950 dark:focus-visible:outline-red-400"
+    },
+    "types": {
+      "select": {
+        "parts": {
+          "wrap": "relative w-full min-w-0 after:pointer-events-none after:absolute after:end-3.5 after:top-1/2 after:z-20 after:size-2 after:-translate-y-3/4 after:rotate-45 after:border-e-2 after:border-b-2 after:border-zinc-600 dark:after:border-zinc-300",
+          "input": "relative block w-full min-w-0 appearance-none rounded-md border border-zinc-400 bg-white py-2 ps-3 pe-9 text-base text-zinc-900 shadow-xs focus:z-10 focus:border-blue-600 focus:outline-2 focus:-outline-offset-1 focus:outline-blue-600 disabled:opacity-60 sm:text-sm dark:border-zinc-500 dark:bg-zinc-900 dark:text-zinc-100 dark:scheme-dark dark:focus:border-blue-400 dark:focus:outline-blue-400",
+          "inputGroup": "flex items-stretch *:not-first:-ms-px [&>span]:first:rounded-s-md [&>span]:last:rounded-e-md [&>span+div>select]:rounded-s-none [&>div:has(+span)>select]:rounded-e-none"
+        }
+      },
+      "multiSelect": {
+        "parts": {
+          "wrap": null,
+          "input": "relative block w-full min-w-0 rounded-md border border-zinc-400 bg-white p-1 text-base text-zinc-900 shadow-xs focus:z-10 focus:border-blue-600 focus:outline-2 focus:-outline-offset-1 focus:outline-blue-600 disabled:opacity-60 sm:text-sm dark:border-zinc-500 dark:bg-zinc-900 dark:text-zinc-100 dark:scheme-dark dark:focus:border-blue-400 dark:focus:outline-blue-400",
+          "inputGroup": "flex items-stretch *:rounded-none *:first:rounded-s-md *:last:rounded-e-md *:not-first:-ms-px"
+        }
+      },
+      "file": {
+        "parts": {
+          "input": "relative block w-full min-w-0 cursor-pointer rounded-md border border-zinc-400 bg-white text-sm text-zinc-700 shadow-xs file:me-3 file:cursor-pointer file:border-0 file:border-e file:border-zinc-400 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium file:text-zinc-900 focus:outline-2 focus:-outline-offset-1 focus:outline-blue-600 disabled:opacity-60 dark:border-zinc-500 dark:bg-zinc-900 dark:text-zinc-300 dark:file:border-zinc-500 dark:file:bg-zinc-800 dark:file:text-zinc-100 dark:focus:outline-blue-400"
+        }
+      },
+      "range": {
+        "parts": {
+          "input": "block h-6 w-full min-w-0 cursor-pointer rounded-sm accent-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 aria-invalid:ring-2 aria-invalid:ring-red-600 dark:accent-blue-400 dark:scheme-dark dark:focus-visible:outline-blue-400"
+        }
+      },
+      "color": {
+        "parts": {
+          "input": "block h-10 w-16 cursor-pointer rounded-md border border-zinc-400 bg-white p-1 shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-zinc-500 dark:bg-zinc-900 dark:focus-visible:outline-blue-400"
+        }
+      },
+      "switch": {
+        "parts": {
+          "checkInput": "relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-zinc-500 before:absolute before:start-0.5 before:top-0.5 before:size-4 before:rounded-full before:bg-white before:transition-transform checked:bg-blue-600 checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60 aria-invalid:ring-2 aria-invalid:ring-red-600 dark:focus-visible:outline-blue-400 forced-colors:appearance-auto forced-colors:before:hidden"
+        }
+      }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "fixed end-4 bottom-4 z-1080 flex w-88 max-w-[calc(100vw-2rem)] flex-col gap-3",
+      "variants": {
+        "success": "bg-green-700",
+        "info": "bg-cyan-700",
+        "warning": "bg-amber-700",
+        "danger": "bg-red-700",
+        "primary": "bg-blue-700",
+        "secondary": "bg-zinc-700"
+      },
+      "closingClass": "opacity-0",
+      "closeDelay": 150,
+      "root": {
+        "class": "flex items-start gap-3 rounded-lg px-4 py-3 text-sm font-medium text-white shadow-lg ring-1 ring-white/15 transition duration-150 starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none",
+        "variant": true,
+        "children": [
+          { "class": "min-w-0 flex-1 py-0.5 wrap-anywhere", "slot": "message" },
+          { "tag": "button", "class": "-me-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-xl leading-none hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white", "slot": "close", "text": "×" }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "border-green-600",
+        "info": "border-cyan-600",
+        "warning": "border-amber-500",
+        "danger": "border-red-600",
+        "primary": "border-blue-600",
+        "secondary": "border-zinc-500"
+      },
+      "closingClass": "opacity-0",
+      "closeDelay": 150,
+      "root": {
+        "class": "fixed inset-0 z-1090 flex items-center justify-center bg-zinc-950/50 p-4 transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none",
+        "children": [
+          {
+            "class": "w-full max-w-sm rounded-xl border-t-4 bg-white p-6 text-center text-zinc-900 shadow-xl dark:bg-zinc-800 dark:text-zinc-100",
+            "variant": true,
+            "children": [
+              { "tag": "h2", "class": "text-lg font-semibold", "slot": "title" },
+              { "tag": "p", "class": "mt-1 text-sm wrap-anywhere text-zinc-600 dark:text-zinc-300", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": {
+        "primary": "bg-blue-600 hover:bg-blue-700 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400",
+        "danger": "bg-red-600 hover:bg-red-700 focus-visible:outline-red-600 dark:focus-visible:outline-red-400"
+      },
+      "root": {
+        "tag": "dialog",
+        "class": "m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-zinc-950/50 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-1 dark:ring-zinc-600",
+        "children": [
+          { "tag": "h2", "class": "mb-2 text-lg font-semibold", "slot": "title" },
+          { "tag": "p", "class": "text-sm wrap-anywhere text-zinc-600 dark:text-zinc-300", "slot": "message" },
+          {
+            "class": "mt-6 flex flex-wrap justify-end gap-3",
+            "children": [
+              { "tag": "button", "class": "cursor-pointer rounded-md border border-zinc-400 bg-white px-4 py-2 text-sm font-semibold text-zinc-900 shadow-xs hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-zinc-500 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 dark:focus-visible:outline-blue-400", "slot": "cancel" },
+              { "tag": "button", "class": "cursor-pointer rounded-md border border-transparent px-4 py-2 text-sm font-semibold text-white shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "absolute inset-x-0 z-50 mt-1 max-h-64 overflow-y-auto rounded-md border border-zinc-300 bg-white py-1 text-sm text-zinc-900 shadow-lg dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100",
+      "option": "cursor-pointer px-3 py-2 hover:bg-zinc-100 aria-disabled:cursor-default aria-disabled:opacity-60 aria-selected:bg-blue-600 aria-selected:text-white dark:hover:bg-zinc-700 dark:aria-selected:bg-blue-600"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/tailwind/tailwind.css"]
+  }
+}

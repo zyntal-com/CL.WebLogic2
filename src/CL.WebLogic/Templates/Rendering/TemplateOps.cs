@@ -270,6 +270,9 @@ public static class TemplateOps
                     output.Append('>').Append(text).Append("</style>");
                 }
                 break;
+            case TemplateKeyword.UiKit:
+                output.Append(context.Services.Scripts.GetKitTags(context.HttpContext, context.Nonce));
+                break;
             case TemplateKeyword.WebLogicScripts:
                 output.Append(context.Services.Scripts.GetScriptTags(context.HttpContext, context.Nonce, context.DocumentTemplatePath));
                 break;

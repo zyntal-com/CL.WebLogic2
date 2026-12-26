@@ -95,6 +95,16 @@ public sealed class NavigationBrowserTests
         await WaitForAsync("document.title === 'one'");
         Assert.Equal("same document", await EvaluateAsync("window.marker"));
 
+        // Audit: a question stayed open over the next page, and its OK ran the old page's action there.
+        await EvaluateAsync("(window.answer = 'open', WebLogic.ui.confirm('Leave?').then((yes) => { window.answer = yes; }))");
+        await WaitForAsync("!!document.querySelector('dialog:modal')");
+        await EvaluateAsync("history.forward()");
+        await WaitForAsync("document.title === 'two' && window.answer === false");
+        Assert.Equal("null", await EvaluateAsync("document.querySelector('dialog')"));
+        Assert.Equal("same document", await EvaluateAsync("window.marker"));
+        await EvaluateAsync("history.back()");
+        await WaitForAsync("document.title === 'one'");
+
         // Page three needs a script this document has not loaded: a normal load runs it.
         await EvaluateAsync("document.getElementById('extra').click()");
         await WaitForAsync("window.extraRan === true");

@@ -149,6 +149,7 @@ public sealed partial class TemplateParser
         if (Eq(body, "renderbody")) return Keyword(new KeywordNode(TemplateKeyword.RenderBody), "renderbody");
         if (Eq(body, "renderhead")) return Keyword(new KeywordNode(TemplateKeyword.RenderHead), "renderhead");
         if (Eq(body, "theme_css")) return Keyword(new KeywordNode(TemplateKeyword.ThemeCss), "theme_css");
+        if (Eq(body, "ui_kit")) return Keyword(new KeywordNode(TemplateKeyword.UiKit), "ui_kit");
         if (Eq(body, "weblogic_scripts")) return Keyword(new KeywordNode(TemplateKeyword.WebLogicScripts), "weblogic_scripts");
         if (Eq(body, "nonce")) { flush(); _pos = end; return Checked(new KeywordNode(TemplateKeyword.Nonce), TemplateContextRules.ValidateTextDirective(ContextAt(start), "nonce")); }
         if (Eq(body, "csrf")) return Keyword(new CsrfNode(CsrfKind.Field), "csrf");

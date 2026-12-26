@@ -19,7 +19,7 @@ CodeLogic creates the file with every default on first run; you only keep the va
     "passwords": { "pepper": "<long random secret>" },
     "twoFactor": { "issuer": "My Site" }
   },
-  "client": { "uiAdapter": "bootstrap5" },
+  "uiKit": "plain",
   "realtime": { "clientAutoConnect": true }
 }
 ```
@@ -52,8 +52,9 @@ CodeLogic creates the file with every default on first run; you only keep the va
 | `auth.apiKeys` | On/off, header name, last-used touch interval |
 | `auth.trustedHeader` | Sign-in from a fronting proxy (oauth2-proxy and similar), headers and shared secret |
 | `auth.notifications` | From address/name, outbox folder (development), mail template prefix, new-device e-mails (compared by browser and system family) |
-| `forms` | Renderer, honeypot, submit timing, upload limits and extensions, lookup host allowlist |
-| `client` | Client on/off, UI adapter (`plain`, `bootstrap5`), module or classic script, partial navigation |
+| `uiKit` | How forms, toasts, dialogs and widgets are marked up: `plain` or a kit the application or a plugin registered ([UI kits](ui-kits.md)) |
+| `forms` | Honeypot, submit timing, upload limits and extensions, lookup host allowlist |
+| `client` | Client on/off, module or classic script, partial navigation |
 | `realtime` | On/off, anonymous access, WebSockets, replay, connection limits, allowed origins, tickets |
 | `cache` | Output cache on/off, default lifetimes, fragment cache size, page/API ETags (`eTags`, off) and their buffer limit |
 | `outbound` | Server-to-server notifications (back-channel logout, webhooks): `maxQueue`, `maxAttempts`, `timeoutSeconds`, `breakerFailures`, `breakerSeconds` |

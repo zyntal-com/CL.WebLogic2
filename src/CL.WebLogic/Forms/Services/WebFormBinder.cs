@@ -44,7 +44,7 @@ public sealed partial class WebFormBinder
             }
 
             values.TryGetValue(key, out var posted);
-            if (field.Type == WebFieldType.Checkbox && field.ValueType == typeof(bool))
+            if (field.IsCheck && field.ValueType == typeof(bool))
             {
                 field.Property.SetValue(model, posted.Count > 0 && WebValueConverter.TryConvert(posted[^1] ?? "", typeof(bool), out var flag) && flag is true);
                 continue;

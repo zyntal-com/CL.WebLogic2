@@ -22,6 +22,13 @@ public sealed class WebFieldBuilder
     /// <summary>Sets the help text.</summary>
     public WebFieldBuilder Help(string help) => Do(() => Field.Help = help);
 
+    /// <summary>Text joined to the input: before it, after it or both.</summary>
+    public WebFieldBuilder Affix(string? prefix, string? suffix = null) => Do(() =>
+    {
+        Field.Prefix = prefix;
+        Field.Suffix = suffix;
+    });
+
     /// <summary>Makes the field required (or not).</summary>
     public WebFieldBuilder Required(bool required = true) => Do(() => Field.Required = required);
 

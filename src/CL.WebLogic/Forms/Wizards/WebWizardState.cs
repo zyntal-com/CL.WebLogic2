@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using CL.WebLogic.Forms.Rendering;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Primitives;
 
@@ -17,13 +18,18 @@ public sealed class WebWizardState
     /// <summary>Name of the "back" submit button.</summary>
     public const string BackField = "__wl_wizard_back";
 
+    /// <summary>Hidden field name of the render options (<see cref="ProtectOptions"/>).</summary>
+    public const string OptionsField = "__wl_wizard_options";
+
     private readonly IDataProtector _protector;
+    private readonly IDataProtector _optionsProtector;
     private readonly TimeProvider _time;
 
     /// <summary>Creates the service.</summary>
     public WebWizardState(IDataProtectionProvider protection, TimeProvider? time = null)
     {
         _protector = (protection ?? throw new ArgumentNullException(nameof(protection))).CreateProtector("CL.WebLogic.Forms.Wizard.v1");
+        _optionsProtector = protection.CreateProtector("CL.WebLogic.Forms.WizardOptions.v1");
         _time = time ?? TimeProvider.System;
     }
 
@@ -61,6 +67,32 @@ public sealed class WebWizardState
             return null;
         }
     }
+
+    /// <summary>
+    /// Protects how the page rendered the wizard (<c>{form:id kit="…" class="…" …}</c>), so the steps the client swaps in
+    /// look the same: the posted step no longer passes through the page's template. Null when there is nothing to keep.
+    /// </summary>
+    public string? ProtectOptions(string formId, WebFormRenderOptions? options) =>
+        options is null || options == new WebFormRenderOptions() ? null
+            : _optionsProtector.Protect(JsonSerializer.Serialize(new OptionsPayload(formId, options)));
+
+    /// <summary>Reads the options; null when missing, tampered or of another form.</summary>
+    public WebFormRenderOptions? ReadOptions(string formId, string? token)
+    {
+        if (string.IsNullOrEmpty(token))
+            return null;
+        try
+        {
+            var payload = JsonSerializer.Deserialize<OptionsPayload>(_optionsProtector.Unprotect(token));
+            return payload?.FormId == formId ? payload.Options : null;
+        }
+        catch (Exception ex) when (ex is CryptographicException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record OptionsPayload(string FormId, WebFormRenderOptions Options);
 
     private sealed class Payload
     {

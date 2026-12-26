@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Configuration.Services;
+using CL.WebLogic.Hosting.Services;
 using CL.WebLogic.Templates.Parsing;
 using CL.WebLogic.Templates.Rendering;
 
@@ -44,9 +45,14 @@ public sealed class ThemeTemplateLoader : ITemplateLoader, IWebThemeCache
 
     /// <summary>Creates the loader for the request's theme.</summary>
     public ThemeTemplateLoader(WebActiveTheme theme, WebLogicConfigHolder config, TemplateInterpreter interpreter, ClosureTemplateCompiler closure,
-        TimeProvider? time, WebContributedTemplates? contributed, IEnumerable<IWebCompiledTemplateProvider> compiled)
+        TimeProvider? time, WebContributedTemplates? contributed, IEnumerable<IWebCompiledTemplateProvider> compiled, IWebLogicContext? context = null)
     {
-        _compiled = (compiled ?? throw new ArgumentNullException(nameof(compiled))).ToArray();
+        _compiled = [.. compiled ?? throw new ArgumentNullException(nameof(compiled))];
+        foreach (var provider in _compiled.Where(p => p.FormatVersion != WebCompiledTemplateFormat.CurrentVersion))
+        {
+            context?.Logger.Warning($"The templates compiled into {provider.GetType().Assembly.GetName().Name} (theme '{provider.ThemeId}') are ignored: they have format {provider.FormatVersion}, "
+                + $"this version reads {WebCompiledTemplateFormat.CurrentVersion}. They are compiled at run time instead. Update the CodeLogic.WebLogic.TemplateCompiler tool to the version of CodeLogic.WebLogic and build again.");
+        }
         _contributed = contributed;
         if (contributed is not null)
             contributed.Changed += _ => _cache.Clear(); // a contributed template may be part of any {extends} chain

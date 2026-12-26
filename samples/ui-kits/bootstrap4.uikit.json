@@ -1,0 +1,135 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "bootstrap4",
+  "description": "Bootstrap 4.6.2. Only its CSS is required.",
+  "form": {
+    "invalid": "is-invalid",
+    "parts": {
+      "form": "wl-form",
+      "summary": "alert alert-danger",
+      "field": "form-group",
+      "required": "text-danger",
+      "input": "form-control",
+      "inputGroup": "input-group wl-input-group",
+      "inputGroupText": "input-group-text",
+      "check": "custom-control custom-checkbox",
+      "checkInput": "custom-control-input",
+      "checkLabel": "custom-control-label",
+      "group": "mb-0",
+      "repeater": "form-group",
+      "legend": "col-form-label py-0 mb-2",
+      "help": "form-text text-muted small",
+      "error": "invalid-feedback d-block",
+      "repeaterItem": "border rounded p-3 mb-2",
+      "steps": "nav nav-pills mb-3",
+      "step": "nav-link disabled",
+      "stepCurrent": "nav-link active",
+      "stepDone": "nav-link text-success",
+      "actions": "wl-actions",
+      "submit": "btn btn-primary",
+      "secondary": "btn btn-outline-secondary"
+    },
+    "types": {
+      "select": { "parts": { "input": "custom-select" } },
+      "range": { "parts": { "input": "custom-range" } },
+      "color": { "parts": { "input": "form-control p-1 w-25" } },
+      "file": { "parts": { "input": "form-control h-auto p-1" } },
+      "radio": { "parts": { "check": "custom-control custom-radio" } },
+      "switch": { "parts": { "check": "custom-control custom-switch" } }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "wl-toasts",
+      "variants": {
+        "success": "bg-success text-white",
+        "info": "bg-info text-white",
+        "warning": "bg-warning text-dark",
+        "danger": "bg-danger text-white",
+        "primary": "bg-primary text-white",
+        "secondary": "bg-secondary text-white"
+      },
+      "root": {
+        "attributes": { "role": "alert" },
+        "children": [
+          {
+            "class": "toast show border-0",
+            "variant": true,
+            "children": [
+              {
+                "class": "d-flex align-items-start",
+                "children": [
+                  { "class": "toast-body text-break flex-grow-1", "slot": "message" },
+                  { "tag": "button", "class": "wl-toast__close p-2 mt-1 mr-1", "slot": "close", "text": "×" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "alert-success",
+        "info": "alert-info",
+        "warning": "alert-warning",
+        "danger": "alert-danger",
+        "primary": "alert-primary",
+        "secondary": "alert-secondary"
+      },
+      "root": {
+        "class": "wl-overlay",
+        "children": [
+          {
+            "class": "modal-dialog",
+            "children": [
+              {
+                "class": "alert shadow-lg p-4 mb-0",
+                "variant": true,
+                "children": [
+                  { "tag": "h5", "class": "alert-heading", "slot": "title" },
+                  { "tag": "p", "class": "mb-0 text-break", "slot": "message" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "btn-primary", "danger": "btn-danger" },
+      "root": {
+        "tag": "dialog",
+        "class": "wl-dialog w-100 p-0",
+        "children": [
+          { "class": "modal-header", "children": [{ "tag": "h2", "class": "modal-title h5", "slot": "title" }] },
+          { "class": "modal-body", "slot": "message" },
+          {
+            "class": "modal-footer",
+            "children": [
+              { "tag": "button", "class": "btn btn-outline-secondary", "slot": "cancel" },
+              { "tag": "button", "class": "btn", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": { "list": "wl-autocomplete" },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/bootstrap4/bootstrap.min.css"]
+  }
+}

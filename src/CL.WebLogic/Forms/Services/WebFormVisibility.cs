@@ -31,10 +31,10 @@ public static class WebFormVisibility
 
         values.TryGetValue(controllerKey, out var posted);
         var controller = form.Field(condition.Field);
-        var current = controller?.Type == WebFieldType.Checkbox
+        var current = controller?.IsCheck == true
             ? (posted.Count > 0 && posted[^1] is "true" or "on" or "1" ? "true" : "false")
             : posted.Count > 0 ? posted[0] ?? "" : "";
-        return posted.Count > 1 && controller?.Type != WebFieldType.Checkbox
+        return posted.Count > 1 && controller?.IsCheck != true
             ? posted.Any(p => condition.Values.Contains(p ?? "", StringComparer.OrdinalIgnoreCase))
             : condition.Values.Contains(current, StringComparer.OrdinalIgnoreCase);
     }

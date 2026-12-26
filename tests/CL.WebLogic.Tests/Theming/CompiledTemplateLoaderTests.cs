@@ -1,4 +1,4 @@
-﻿using CL.WebLogic.Configuration.Models;
+using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Templates.Parsing;
 using CL.WebLogic.Templates.Rendering;
 using CL.WebLogic.Testing.Services;
@@ -99,6 +99,12 @@ public sealed class CompiledTemplateLoaderTests
         await File.WriteAllTextAsync(path, "hello");
         var loader = new ThemeTemplateLoader(root, context.Config, new TemplateInterpreter(), new ClosureTemplateCompiler(), null, null, [new TestProvider("templates/test.html", "hello", -1)]);
         Assert.Equal("closure", (await loader.LoadAsync("templates/test.html", CancellationToken.None)).Engine);
+
+        // The templates of a 5.1 tool: nobody should have to notice by the slower first request.
+        _ = new ThemeTemplateLoader(new WebActiveTheme(root, new WebThemeChain(context.Config), []), context.Config, new TemplateInterpreter(), new ClosureTemplateCompiler(), null, null,
+            [new TestProvider("templates/test.html", "hello", 1), new TestProvider("templates/test.html", "hello")], context);
+        var entry = Assert.Single(context.Log.Entries, e => e.Message.Contains("TemplateCompiler"));
+        Assert.Contains("format 1, this version reads 2", entry.Message);
     }
 
     [Fact]

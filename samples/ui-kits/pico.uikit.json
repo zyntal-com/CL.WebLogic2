@@ -1,0 +1,125 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "pico",
+  "description": "Pico CSS 2.1.1 (the standard build with classes, not the classless one). Only its CSS is required. Set --wl-error: var(--pico-del-color) in your own CSS for dark pages.",
+  "form": {
+    "helpPosition": "before",
+    "errorPosition": "after-control",
+    "checkLabelPosition": "around",
+    "parts": {
+      "form": "wl-form",
+      "summary": "wl-form-summary",
+      "inputGroup": { "class": "wl-input-group", "attributes": { "role": "group" } },
+      "inputGroupText": "wl-input-group__text",
+      "check": null,
+      "help": { "tag": "small" },
+      "error": { "tag": "small", "class": "wl-field-error wl-steps" },
+      "repeaterItem": "wl-repeater__item",
+      "steps": "wl-steps",
+      "step": "wl-check",
+      "stepCurrent": "wl-step wl-step--current",
+      "stepDone": "wl-step",
+      "actions": "grid",
+      "submit": "",
+      "secondary": "secondary outline"
+    },
+    "types": {
+      "checkbox": { "helpPosition": "after", "errorPosition": "last", "parts": { "field": "wl-field" } },
+      "radio": { "helpPosition": "after", "errorPosition": "last" },
+      "checkboxList": { "helpPosition": "after", "errorPosition": "last" },
+      "autocomplete": {
+        "parts": { "field": "wl-field", "wrap": { "class": "wl-label", "attributes": { "role": "group" } } }
+      }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "wl-toasts",
+      "variants": {
+        "success": "wl-toast--success",
+        "info": "wl-toast--info",
+        "warning": "wl-toast--warning",
+        "danger": "wl-toast--danger",
+        "primary": "wl-toast--primary",
+        "secondary": ""
+      },
+      "root": {
+        "class": "wl-toast",
+        "variant": true,
+        "children": [
+          { "tag": "span", "class": "wl-toast__text", "slot": "message" },
+          { "tag": "button", "class": "wl-toast__close wl-fieldset wl-legend", "slot": "close", "text": "×" }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "wl-overlay--success",
+        "info": "",
+        "warning": "",
+        "danger": "wl-overlay--danger",
+        "primary": "",
+        "secondary": ""
+      },
+      "root": {
+        "class": "wl-overlay",
+        "variant": true,
+        "children": [
+          {
+            "tag": "article",
+            "class": "wl-overlay__box",
+            "attributes": { "data-theme": "light" },
+            "children": [
+              { "tag": "strong", "class": "wl-overlay__title", "slot": "title" },
+              { "tag": "p", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "openRootClass": "modal-is-open modal-is-opening",
+      "variants": { "primary": "", "danger": "wl-button--danger" },
+      "root": {
+        "tag": "dialog",
+        "children": [
+          {
+            "tag": "article",
+            "children": [
+              { "tag": "header", "children": [{ "tag": "strong", "slot": "title" }] },
+              { "tag": "p", "slot": "message" },
+              {
+                "tag": "footer",
+                "class": "wl-actions wl-dialog__actions",
+                "children": [
+                  { "tag": "button", "class": "wl-check secondary", "slot": "cancel" },
+                  { "tag": "button", "class": "wl-check", "slot": "confirm", "variant": true }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "wl-autocomplete",
+      "option": "wl-check"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/pico/pico.min.css"]
+  }
+}

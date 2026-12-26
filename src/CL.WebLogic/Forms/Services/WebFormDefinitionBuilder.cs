@@ -100,6 +100,8 @@ public static class WebFormDefinitionBuilder
         return field;
     }
 
+    private static bool IsTrue(object? value) => value is true || (value is string text && bool.TryParse(text, out var flag) && flag);
+
     private static void ApplyAnnotations(WebFieldDefinition field, PropertyInfo property)
     {
         var others = new List<ValidationAttribute>();
@@ -114,6 +116,12 @@ public static class WebFormDefinitionBuilder
                     break;
                 case MinLengthAttribute min when field.ElementType is null: field.MinLength = min.Length; break;
                 case MaxLengthAttribute max when field.ElementType is null: field.MaxLength = max.Length; break;
+                // The usual way to say "must be ticked".
+                case RangeAttribute range when field.ValueType == typeof(bool) && IsTrue(range.Minimum) && IsTrue(range.Maximum):
+                    field.Required = true;
+                    field.RequiredMessage = range.ErrorMessage;
+                    field.Min = field.Max = "true"; // also when it is shown as a select or radio buttons
+                    break;
                 case RangeAttribute range:
                     field.Min = Invariant(range.Minimum);
                     field.Max = Invariant(range.Maximum);
@@ -155,6 +163,8 @@ public static class WebFormDefinitionBuilder
             if (web.Label is not null) field.Label = web.Label;
             if (web.Placeholder is not null) field.Placeholder = web.Placeholder;
             if (web.Help is not null) field.Help = web.Help;
+            if (web.Prefix is not null) field.Prefix = web.Prefix;
+            if (web.Suffix is not null) field.Suffix = web.Suffix;
             if (web.Autocomplete is not null) field.Autocomplete = web.Autocomplete;
             if (web.Order != int.MinValue) field.Order = web.Order;
             if (web.Step is not null) field.StepValue = web.Step;

@@ -163,7 +163,8 @@ export function readJson(root, selector) {
  * @param {boolean} busy
  */
 export function setBusy(element, busy) {
-  element.toggleAttribute('aria-busy', busy);
+  if (busy) element.setAttribute('aria-busy', 'true');
+  else element.removeAttribute('aria-busy');
   const targets = element instanceof HTMLFormElement
     ? element.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]')
     : [element];

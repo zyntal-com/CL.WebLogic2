@@ -67,17 +67,12 @@ public sealed partial class ClientRuntimeTests
     }
 
     [Fact]
-    public async Task Bootstrap5AndClassicFormats_AreSelectable()
+    public async Task ClassicFormat_IsSelectable()
     {
-        await using var host = await StartAsync(configure: c =>
-        {
-            c.Client.UiAdapter = "bootstrap5";
-            c.Client.Format = "classic";
-        });
+        await using var host = await StartAsync(configure: c => c.Client.Format = "classic");
         var html = await host.Client.GetStringAsync("/");
 
         Assert.Matches("<script defer src=\"/_weblogic/client/weblogic\\.[0-9a-f]{12}\\.js\"", html);
-        Assert.Matches("<script defer src=\"/_weblogic/client/weblogic\\.bootstrap5\\.[0-9a-f]{12}\\.js\"", html);
         Assert.DoesNotContain("type=\"module\"", html);
     }
 

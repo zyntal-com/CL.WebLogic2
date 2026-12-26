@@ -1,5 +1,73 @@
 # Changelog
 
+## 5.2.33-preview (2026-12-26)
+
+CSS framework support moves out of the library into UI kit files. See `docs/guides/upgrading-ui-kits.md`.
+
+### Added
+
+- **UI kits** (`UiKits/`): a declarative JSON format (`schemaVersion` 1, schema in the package as
+  `schemas/uikit.schema.json`) for form parts per field type, element order, wizard step states, input groups, toasts,
+  overlays, the confirm dialog, suggestions, progress, save states, widget and dashboard wrappers, variants and assets.
+  Optional elements cover what frameworks draw their own way: around an input (`wrap`), after a checkbox (`checkMark`),
+  around its text (`checkText`) or its label and help (`content`), separate `prefix` and `suffix`, and labels, help and
+  errors before or after the control (in a list of choices: between legend and choices).
+  `extends` with cycle and depth checks. Validation is by hand (no dependency), reports every problem with its path, and
+  refuses markup, event handlers, styles, URLs and `data-wl-*`. `web.AddUiKit(file | assembly, resource | source)`,
+  `b.MapUiKit(...)` for plugins (removed on unload; names are never taken over), `WebUiKitRegistry`.
+- `IWebUiKitHandler` with `web.AddUiKitHandler<T>()` / `b.MapUiKitHandler(...)`: writes single form parts (`WebFormPart`);
+  handlers of extended kits are asked next. In the browser `WebLogic.ui.use(handler, kit?)` and `ui.standard`.
+- `WebLogicConfig.UiKit`, checked by `WebUiKitGuard` when the host starts (after the plugins). When the kit disappears
+  later, `plain` is used and `WebLogicHealthCheck` is degraded.
+- `{form:id kit="..."}` and `{ui_kit}` (the kit's stylesheets and scripts; also when the client is off).
+- `data-wl-save`: instant-save controls with one request at a time, newest value wins, revert, CSRF, `keepalive`,
+  `data-wl-save-state`, status text, announcements and events. `WebLogic.save(element)`.
+- `WebLogic.ui.confirm(message, options)`: a modal `<dialog>` from the kit, answered "no" when partial navigation replaces
+  the page (`ui.dismiss()`) or when it cannot be shown; `data-wl-confirm-title/-ok/-cancel/-variant`.
+- `WebFieldType.Switch`, `Prefix` / `Suffix` on `[WebField]` and `WebFieldBuilder.Affix(...)`, a `class` in
+  `WebFieldBuilder.Attribute` is merged with the kit's, and `http` requests take `keepalive`.
+- 17 sample kits in `samples/ui-kits` (Bootstrap 4.6, 5.3 and 6.0.0-alpha.2, Tabler, Halfmoon, Bulma, Foundation, UIkit,
+  Fomantic-UI, Materialize, Beer CSS, Spectre, Pico, Primer, GOV.UK, Tailwind CSS, daisyUI) with the stylesheets they were
+  tested with; none of it is in the packages. Tests check that each class exists in the framework's stylesheet, that `src/`
+  names no framework, and every kit in headless Chrome without console or CSP errors (three frameworks ask for web fonts
+  that are not included; those messages are left out).
+
+### Changed
+
+- One form renderer (`WebFormRenderer`, sealed) and one client UI (`standard.js`), both driven by the kit. The markup of
+  the `plain` and `bootstrap5` kits is byte-identical to 5.1.32 (`FormMarkupBaselineTests`).
+- Errors added by the browser are placed where the server places them.
+- The client starts at `DOMContentLoaded`, after deferred and module scripts.
+- The StarterWebsite and MiniBlog samples use `uiKit` and drop the old keys from existing configuration files.
+
+### Fixed
+
+- Rules of an unticked checkbox or switch never ran, so `[Range(typeof(bool), "true", "true")]` (accept the terms) was not
+  enforced. That range now makes the field required, on the server and in the browser, with its `ErrorMessage`
+  (`WebFieldDefinition.RequiredMessage`); other validation attributes on the property run for `false` as well.
+- Ajax wizard steps lost `class`, `submit`, `action` and the renderer of `{form:...}` after the first step. They travel in
+  a protected hidden field (`__wl_wizard_options`).
+- `setBusy` wrote `aria-busy=""` instead of `"true"`.
+- A script in `WebLogicPending` that throws no longer stops the client from starting.
+- A `class` or `role` can no longer be written twice on an input.
+- A field hidden by its condition stays hidden when a field class sets `display`.
+
+### Breaking
+
+- `Forms.Renderer` and `Client.UiAdapter` are removed: startup fails while they are set, also when the app writes them from
+  code. The message names the keys and the file, and its full path is logged. The default is `plain` for forms
+  too (was `bootstrap5`).
+- Removed: `IWebFormRenderer`, `AddFormRenderer<T>()`, `Bootstrap5FormRenderer`, `PlainFormRenderer`, `FormCssClasses`,
+  `WebFormRenderOptions.Renderer`, `{form:... renderer="..."}`, `weblogic.bootstrap5*.js`, `ui.setAdapter` and `ui.adapter`.
+- `WebFormRendererServices` takes a `WebUiKitRegistry`.
+- `WebCompiledTemplateFormat.CurrentVersion` is 2 (for `{ui_kit}`): templates compiled by an older tool are compiled at run
+  time instead and a warning is logged. Update `CodeLogic.WebLogic.TemplateCompiler` with the package.
+- Forms with an unticked box that must be ticked, or that another validation attribute refuses, are now rejected.
+- Constructors of `ThemeTemplateLoader`, `ClientScriptProvider` and `WebLogicHealthCheck` and `WebFormSchema.Build` have new
+  optional parameters: recompile code that calls them. `WebFieldType` has the new member `Switch`.
+- The plain toast and overlay of the variant `error` have the class `wl-toast--danger` / `wl-overlay--danger`.
+- `data-wl-confirm` uses the kit's dialog, so `widgets.action()` waits for the answer.
+
 ## 5.1.32 (2026-12-21)
 
 ### Added

@@ -50,6 +50,7 @@ default layout, if it has one: `b.MapGroup("/admin").WithLayout("admin/layout")`
 | `{csrf}`, `{csrf_token}`, `{csrf_meta}` | CSRF field, raw token, meta tag |
 | `{nonce}` | The CSP nonce (added automatically to static `<script>` and `<style>` tags) |
 | `{renderhead}` | Title, meta, canonical, Open Graph, JSON-LD from `WebPageMeta` |
+| `{ui_kit}` | The stylesheets and scripts of the site's [UI kit](ui-kits.md) |
 | `{weblogic_scripts}` | The client bundle and its config, with the nonce |
 | `{raw:model:html}` | Write without encoding. Prefer `WebHtml` values or `\|sanitize` |
 | `{verbatim}...{/verbatim}` | Literal braces |
@@ -58,7 +59,7 @@ An unknown scope word stays literal text, so inline CSS like `{color:red}` is le
 longer than 512 characters between `{` and `}`: real directives are short.
 
 Directives that write markup (`{partial}`, `{rendersection}`, `{renderbody}`, `{renderhead}`, `{widget}`,
-`{widgetarea}`, `{form}`, `{csrf}`, `{csrf_meta}`, `{weblogic_scripts}`, `{theme_css}`, `{parent}`) and block
+`{widgetarea}`, `{form}`, `{csrf}`, `{csrf_meta}`, `{ui_kit}`, `{weblogic_scripts}`, `{theme_css}`, `{parent}`) and block
 boundaries (`{block}`, `{section}` and their ends) must be in element text: not in a tag or attribute, an HTML
 comment, or the text of `<script>`, `<style>`, `<textarea>`, `<title>` and similar elements. A partial or section
 is parsed as element text, so placing it anywhere else is a parse error rather than a value encoded for the wrong

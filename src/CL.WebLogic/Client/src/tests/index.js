@@ -1,6 +1,8 @@
 /** Entry of weblogic.tests.js: runs every browser suite once the page is ready. */
 import './dom.tests.js';
 import './runtime.tests.js';
+import './ui.tests.js';
+import './save.tests.js';
 import './forms.tests.js';
 import './formextras.tests.js';
 import './dashboard.tests.js';

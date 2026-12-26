@@ -11,7 +11,9 @@ import { createHttp } from './http.js';
 import { createModules } from './modules.js';
 import { createNavigation } from './navigation.js';
 import { createPasskeys } from './passkeys.js';
+import { bindRanges } from './range.js';
 import { createRealtime } from './realtime.js';
+import { createSave } from './save.js';
 import { createUi } from './ui.js';
 import { isLocalUrl, isSameOrigin } from './url.js';
 import { validateAll, validateField } from './validation.js';
@@ -20,7 +22,7 @@ import { createWidgets } from './widgets.js';
 function create() {
   const config = readConfig(document);
   const bus = new Bus();
-  const ui = createUi();
+  const ui = createUi({ config });
   const http = createHttp({ config });
   const api = {};
   const modules = createModules(api);
@@ -29,6 +31,8 @@ function create() {
     widgets.bind(root);
     passkeys.bind(root);
     dashboard.bind(root);
+    save.bind(root);
+    bindRanges(root);
     modules.mount(root);
   };
   const navigation = createNavigation({
@@ -36,6 +40,7 @@ function create() {
     ui,
     config,
     beforeSwap: (shell) => {
+      ui.dismiss();
       passkeys.stopAutofill();
       modules.unmount(shell);
     },
@@ -53,6 +58,7 @@ function create() {
   const commands = createCommands({ ui, navigate, swap, enhance, unmount: modules.unmount });
   const forms = createForms({ http, ui, commands, bus, navigate, config, unmount: modules.unmount });
   const widgets = createWidgets({ http, commands, ui, bus, swap, enhance, unmount: modules.unmount });
+  const save = createSave({ http, ui, commands, bus, config });
   const dashboard = createDashboard({ http, ui, bus, swap, enhance, unmount: modules.unmount });
   const realtime = createRealtime({ bus, config });
   const passkeys = createPasskeys({ http, ui, bus, commands, navigate });
@@ -61,7 +67,13 @@ function create() {
   function start() {
     if (started) return;
     started = true;
-    for (const install of (globalThis.WebLogicPending || []).splice(0)) install(api);
+    for (const install of (globalThis.WebLogicPending || []).splice(0)) {
+      try {
+        install(api);
+      } catch (error) {
+        console.error(error); // one broken page script must not take forms and navigation with it
+      }
+    }
     navigation.start();
     enhance(document.body);
     showFlash();
@@ -82,6 +94,7 @@ function create() {
     commands: { run: commands.run },
     forms: { bind: forms.bind, submit: forms.submit, validate: forms.validate, readValues: forms.readValues, refresh: forms.refresh, addItem: forms.addItem },
     validation: { validateField, validateAll },
+    save: save.save,
     widgets: { action: widgets.action, refresh: widgets.refresh },
     dashboard: { setEditing: dashboard.setEditing, save: dashboard.save, reload: dashboard.reload, add: dashboard.add, remove: dashboard.remove, move: dashboard.move, readLayout: dashboard.readLayout },
     realtime,
@@ -99,6 +112,11 @@ export const WebLogic = typeof document === 'undefined' ? null : create();
 
 if (WebLogic) {
   globalThis.WebLogic = WebLogic;
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => WebLogic.start(), { once: true });
-  else queueMicrotask(() => WebLogic.start());
+  // Deferred and module scripts run before DOMContentLoaded, so scripts after this one (UI handlers) are in time for the
+  // first toast. "load" covers a script that was added after DOMContentLoaded.
+  if (document.readyState === 'complete') queueMicrotask(() => WebLogic.start());
+  else {
+    document.addEventListener('DOMContentLoaded', () => WebLogic.start(), { once: true });
+    globalThis.addEventListener('load', () => WebLogic.start(), { once: true });
+  }
 }
