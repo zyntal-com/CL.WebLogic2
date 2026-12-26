@@ -17,6 +17,7 @@ public sealed class AdminPlugin : IPlugin, IWebContributor
 
         b.MapTemplates(typeof(AdminPlugin).Assembly);                 // embedded theme/*.html
         b.MapForm<OrderEditForm>();
+        b.MapUiKit(WebUiKitSource.Resource(typeof(OrdersPlugin).Assembly, "Orders.brand.uikit.json"));   // see UI kits
 
         var admin = b.MapGroup("/admin").RequireGroups("admin");
         admin.MapPage("/orders", (r, ct) => ListAsync(orders, r, ct));

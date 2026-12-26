@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using CL.WebLogic.Forms.Attributes;
 using CL.WebLogic.Forms.Models;
 using CL.WebLogic.Forms.Services;
 
@@ -5,6 +7,44 @@ namespace CL.WebLogic.Tests.Forms;
 
 public sealed class FormValidationTests
 {
+    public sealed class ConsentForm
+    {
+        [Range(typeof(bool), "true", "true")]
+        public bool Terms { get; set; }
+
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Please accept {0}."), WebField(WebFieldType.Switch)]
+        public bool Switched { get; set; }
+
+        [Range(typeof(bool), "True", "True", ErrorMessage = "Say yes to {0}."), WebField(WebFieldType.Radio), WebOptions("true|Yes", "false|No")]
+        public bool Chosen { get; set; }
+
+        [MustBeTrue]
+        public bool Custom { get; set; }
+
+        [Range(typeof(bool), "false", "true")]
+        public bool Free { get; set; }
+    }
+
+    private sealed class MustBeTrueAttribute : ValidationAttribute
+    {
+        public override bool IsValid(object? value) => value is true;
+    }
+
+    [Fact]
+    public void A_box_that_must_be_ticked_is_enforced()
+    {
+        // Audit: rules of an unticked box never ran, so a form without consent was accepted.
+        var (_, errors) = FormTestServices.BindAndValidate<ConsentForm>(("Chosen", "false"));
+        Assert.Equal(["Chosen", "Custom", "Switched", "Terms"], errors.Fields.Keys.Order());
+        Assert.Equal("Terms is required.", Assert.Single(errors.Fields["Terms"]));
+        Assert.Equal("Say yes to Chosen.", Assert.Single(errors.Fields["Chosen"]));
+        Assert.Equal("Please accept Switched.", Assert.Single(errors.Fields["Switched"]));
+
+        (_, errors) = FormTestServices.BindAndValidate<ConsentForm>(("Terms", "true"), ("Switched", "true"), ("Chosen", "true"), ("Custom", "true"));
+        Assert.False(errors.Any);
+        Assert.True(WebFormDefinitionBuilder.Build(typeof(ConsentForm)).Field("Terms")!.Required); // marked, and checked by the browser too
+    }
+
     [Fact]
     public void Required_lengths_and_formats()
     {

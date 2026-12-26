@@ -1,8 +1,8 @@
-using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Forms.Models;
 using CL.WebLogic.Forms.Providers;
 using CL.WebLogic.Forms.Rendering;
 using CL.WebLogic.Runtime.Models;
+using CL.WebLogic.UiKits.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,14 +25,13 @@ public sealed partial class WebFormService
         state ??= httpContext.Items.TryGetValue(WebFormRenderState.ItemKey(definition.Id), out var remembered) ? remembered as WebFormRenderState : null;
         state ??= new WebFormRenderState();
 
-        var rendererName = options?.Renderer ?? httpContext.RequestServices.GetRequiredService<WebLogicConfigHolder>().Current.Forms.Renderer;
-        var renderer = httpContext.RequestServices.GetServices<IWebFormRenderer>().LastOrDefault(r => string.Equals(r.Name, rendererName, StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException($"No form renderer named '{rendererName}' is registered.");
-
+        var kit = httpContext.RequestServices.GetRequiredService<WebUiKitRegistry>().ForForm(options?.Kit);
+        var renderer = httpContext.RequestServices.GetRequiredService<WebFormRenderer>();
         var providerOptions = await LoadProviderOptionsAsync(httpContext, definition, cancellationToken).ConfigureAwait(false);
         return await renderer.RenderAsync(new WebFormRenderRequest
         {
             Definition = definition,
+            Kit = kit,
             HttpContext = httpContext,
             Action = options?.Action,
             CssClass = options?.CssClass,
@@ -41,6 +40,7 @@ public sealed partial class WebFormService
             Errors = state.Errors,
             StepIndex = state.StepIndex,
             WizardToken = state.WizardToken,
+            OptionsToken = definition.Steps.Count > 0 ? _wizard.ProtectOptions(definition.Id, options) : null,
             ProviderOptions = providerOptions
         }, cancellationToken).ConfigureAwait(false);
     }

@@ -8,6 +8,7 @@ using CL.WebLogic.Forms.Services;
 using CL.WebLogic.Forms.Validation;
 using CL.WebLogic.Localization.Services;
 using CL.WebLogic.Security.Antiforgery;
+using CL.WebLogic.UiKits.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,8 +51,14 @@ internal static class FormTestServices
         return (model, errors);
     }
 
-    public static WebFormRendererServices RendererServices(IDataProtectionProvider? protection = null) =>
-        new(new FixedCsrf(), new WebFormAntiBot(protection ?? new EphemeralDataProtectionProvider(), Config()), Messages, Config(), new ServiceCollection().BuildServiceProvider());
+    /// <summary>The kits in <c>samples/ui-kits</c> next to the built-in one, with <paramref name="current"/> selected.</summary>
+    public static WebUiKitRegistry Kits(string current = "plain", params IWebUiKitHandler[] handlers) =>
+        new([WebUiKitSource.File(KitFile("bootstrap5")), WebUiKitSource.File(KitFile("bootstrap6"))], handlers, Config(c => c.UiKit = current));
+
+    public static string KitFile(string name) => RepoFiles.Path($"samples/ui-kits/{name}.uikit.json");
+
+    public static WebFormRendererServices RendererServices(IDataProtectionProvider? protection = null, string kit = "plain", WebUiKitRegistry? kits = null) =>
+        new(new FixedCsrf(), new WebFormAntiBot(protection ?? new EphemeralDataProtectionProvider(), Config()), Messages, Config(c => c.UiKit = kit), kits ?? Kits(kit), new ServiceCollection().BuildServiceProvider());
 
     private sealed class FixedCsrf : IWebCsrfTokens
     {

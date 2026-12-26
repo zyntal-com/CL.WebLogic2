@@ -10,9 +10,9 @@ ASP.NET Core endpoints, an ordered security pipeline, auth flow helpers (passwor
 TOTP, magic links, API keys, external providers), templates, forms, widgets and realtime — while
 the application keeps ownership of persistence and policy.
 
-> **Status:** stable (5.1.x, on CodeLogic 5.0 and .NET 11). See the
+> **Status:** stable (5.2.x, on CodeLogic 5.0 and .NET 11). See the
 > [release notes](https://zyntal-com.github.io/CL.WebLogic2/release-notes.html) and `CHANGELOG.md` for what is in
-> each release, [Upgrading to 5.1](docs/guides/upgrading-to-5.1.md) when coming from 5.0 and
+> each release, [Upgrading to UI kits](docs/guides/upgrading-ui-kits.md) when coming from 5.1, [Upgrading to 5.1](docs/guides/upgrading-to-5.1.md) when coming from 5.0 and
 > [Upgrading to 5.0](docs/guides/upgrading-to-5.md) when coming from 4.9. The previous `CL.WebLogic` 0.x line is
 > not compatible.
 
@@ -72,14 +72,14 @@ sibling repositories are needed.
 
 ## Versioning
 
-`major.minor` comes from `version.txt` and is set by hand (`5.1`); its major follows the CodeLogic line. The patch is the
-CI run number. `release` publishes `5.1.<run>`, `prerelease` publishes `5.1.<run>-preview`.
+`major.minor` comes from `version.txt` and is set by hand (`5.2`); its major follows the CodeLogic line. The patch is the
+CI run number. `release` publishes `5.2.<run>`, `prerelease` publishes `5.2.<run>-preview`.
 
 Pushing to `main` never publishes. Releasing is always a deliberate push of `main` to a release branch:
 
 ```bash
-git push origin main:prerelease   # 5.1.<run>-preview
-git push origin main:release      # 5.1.<run> (stable)
+git push origin main:prerelease   # 5.2.<run>-preview
+git push origin main:release      # 5.2.<run> (stable)
 ```
 
 ## License

@@ -18,6 +18,8 @@
   href: cms.md
 - name: Forms
   href: forms.md
+- name: UI kits
+  href: ui-kits.md
 - name: Templates and themes
   href: templates.md
 - name: Localization
@@ -46,6 +48,8 @@
   href: performance.md
 - name: Observability
   href: observability.md
+- name: Upgrading to UI kits (5.2)
+  href: upgrading-ui-kits.md
 - name: Upgrading to 5.1
   href: upgrading-to-5.1.md
 - name: Upgrading to 5.0

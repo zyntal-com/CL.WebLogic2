@@ -2,10 +2,11 @@
  * Server-driven actions and refreshable regions:
  * - [data-wl-action="/url"] (click): POSTs data-wl-payload (JSON) and applies the response —
  *   an HTML fragment into data-wl-target (or the closest [data-wl-widget]), or commands.
- *   Optional data-wl-method, data-wl-confirm, data-wl-swap (inner|outer).
+ *   Optional data-wl-method, data-wl-confirm (asked in the UI kit's dialog), data-wl-swap (inner|outer).
  * - [data-wl-refresh="/url"]: reloads its content from the URL; with
  *   data-wl-refresh-interval="seconds" (min 5) while the page is visible.
  */
+import { askFirst } from './confirm.js';
 import { setBusy } from './dom.js';
 import { isLocalUrl, isSameOrigin } from './url.js';
 
@@ -21,6 +22,7 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
   const timers = new Map();
   // Request keys are per element: two widgets with the same URL never cancel each other.
   const ids = new WeakMap();
+  const asking = new WeakSet();
   let nextId = 0;
   const keyOf = (prefix, element, url) => {
     if (!ids.has(element)) ids.set(element, ++nextId);
@@ -56,8 +58,10 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
       console.warn('WebLogic: data-wl-action must be a local URL', url);
       return null;
     }
-    const confirmText = element.getAttribute('data-wl-confirm');
-    if (confirmText && !globalThis.confirm(confirmText)) return null;
+    // Taken now: a refresh may replace the element while the question is open, and what was clicked still counts.
+    const method = (element.getAttribute('data-wl-method') || 'POST').toUpperCase();
+    const mode = element.getAttribute('data-wl-swap') || 'inner';
+    const into = target(element);
 
     let payload = {};
     const raw = element.getAttribute('data-wl-payload');
@@ -70,16 +74,23 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
       }
     }
 
+    // While the dialog is open the element cannot be clicked again, but action() can be called.
+    if (element.hasAttribute('data-wl-confirm')) {
+      if (asking.has(element)) return null;
+      asking.add(element);
+      const go = await askFirst(element, ui).finally(() => asking.delete(element));
+      if (!go) return null;
+    }
+
     setBusy(element, true);
     try {
-      const method = (element.getAttribute('data-wl-method') || 'POST').toUpperCase();
       const result = await http.request(url, {
         method,
         json: method === 'GET' ? undefined : payload,
         key: keyOf('action', element, url),
         headers: { Accept: 'application/json, text/html' }
       });
-      apply(element, result, target(element), element.getAttribute('data-wl-swap') || 'inner');
+      apply(element, result, into && !into.isConnected ? target(element, true) : into, mode);
       bus.emit('action:done', { element, url, data: result.data });
       return result.data;
     } catch (error) {
@@ -125,7 +136,8 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
     if (Array.isArray(data.commands)) commands.run(data.commands);
   }
 
-  function target(element) {
+  /** @param {boolean} [again] The first target left the page: only a selector can find its successor. */
+  function target(element, again = false) {
     const selector = element.getAttribute('data-wl-target');
     if (selector) {
       try {
@@ -134,7 +146,7 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
         return null;
       }
     }
-    return element.closest('[data-wl-widget]') || element;
+    return again ? null : element.closest('[data-wl-widget]') || element;
   }
 
   function schedule(element) {

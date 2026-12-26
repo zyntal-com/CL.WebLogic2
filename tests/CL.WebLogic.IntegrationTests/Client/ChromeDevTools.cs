@@ -15,6 +15,12 @@ internal sealed class ChromeDevTools : IAsyncDisposable
     private readonly string _profile;
     private int _nextId;
 
+    /// <summary>
+    /// What pages complained about since the page domains Runtime and Log were enabled: console errors and warnings,
+    /// uncaught exceptions and browser messages such as CSP violations.
+    /// </summary>
+    public List<string> Complaints { get; } = [];
+
     private ChromeDevTools(Process process, ClientWebSocket socket, string profile)
     {
         _process = process;
@@ -110,11 +116,30 @@ internal sealed class ChromeDevTools : IAsyncDisposable
             using var reply = JsonDocument.Parse(await ReceiveAsync(timeout.Token));
             var root = reply.RootElement;
             if (!root.TryGetProperty("id", out var replyId) || replyId.GetInt32() != id)
-                continue; // an event or another reply
+            {
+                Collect(root); // an event or another reply
+                continue;
+            }
             if (root.TryGetProperty("error", out var error))
                 throw new InvalidOperationException($"{method}: {error.GetRawText()}");
             return root.GetProperty("result").Clone();
         }
+    }
+
+    private void Collect(JsonElement message)
+    {
+        if (!message.TryGetProperty("method", out var method))
+            return;
+        var parameters = message.GetProperty("params");
+        var complaint = method.GetString() switch
+        {
+            "Runtime.exceptionThrown" => parameters.GetRawText(),
+            "Runtime.consoleAPICalled" when parameters.GetProperty("type").GetString() is "error" or "warning" or "assert" => parameters.GetProperty("args").GetRawText(),
+            "Log.entryAdded" when parameters.GetProperty("entry").GetProperty("level").GetString() is "error" or "warning" => parameters.GetProperty("entry").GetRawText(),
+            _ => null
+        };
+        if (complaint is not null)
+            Complaints.Add($"{method.GetString()}: {complaint}");
     }
 
     /// <summary>Evaluates <paramref name="expression"/> in the page and returns the value.</summary>

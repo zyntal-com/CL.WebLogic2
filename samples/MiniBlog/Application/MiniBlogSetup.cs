@@ -31,8 +31,8 @@ public static class MiniBlogSetup
         ArgumentNullException.ThrowIfNull(paths);
         SampleConfig.WebLogic(paths)
             .Default("siteName", "Northwind Journal")
-            .Default("forms.renderer", "plain")
-            .Default("client.uiAdapter", "plain")
+            .Default("uiKit", "plain")
+            .Remove("forms.renderer").Remove("client.uiAdapter") // before 5.2; still in the files of existing volumes
             .Save();
         SampleConfig.Mail(paths).Save();
         var host = DemoEnvironment.Text("MINIBLOG_MYSQL_HOST");

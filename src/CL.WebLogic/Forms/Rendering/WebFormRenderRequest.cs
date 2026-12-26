@@ -1,4 +1,5 @@
 using CL.WebLogic.Forms.Models;
+using CL.WebLogic.UiKits.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
 
@@ -12,6 +13,12 @@ public sealed class WebFormRenderRequest
 
     /// <summary>The request (CSRF token, anti-bot timestamp).</summary>
     public HttpContext? HttpContext { get; init; }
+
+    /// <summary>The UI kit (default: the site's kit).</summary>
+    public WebUiKit? Kit { get; init; }
+
+    /// <summary>What a wizard needs to render its next steps the same way (from <see cref="Services.WebFormService"/>).</summary>
+    public string? OptionsToken { get; init; }
 
     /// <summary>Form action (default: the current path).</summary>
     public string? Action { get; init; }

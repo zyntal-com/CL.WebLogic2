@@ -107,7 +107,7 @@ public sealed partial class WebFormService
             submission.WizardToken = _wizard.Protect(definition.Id, submission.StepIndex, values, WizardOwner(request));
         Remember(request, submission);
         if (!submission.IsComplete && submission.IsValid)
-            submission.StepHtml = await RenderAsync(request, definition, State(submission), null, cancellationToken).ConfigureAwait(false);
+            submission.StepHtml = await RenderAsync(request, definition, State(submission), _wizard.ReadOptions(definition.Id, form[WebWizardState.OptionsField]), cancellationToken).ConfigureAwait(false);
         _context.Events.Publish(new FormSubmittedEvent(definition.Id, submission.IsValid, request.Path));
         return submission;
     }

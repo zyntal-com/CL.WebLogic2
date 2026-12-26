@@ -33,6 +33,12 @@ public sealed class WebFieldDefinition
     /// <summary>Help text under the field.</summary>
     public string? Help { get; set; }
 
+    /// <summary>Text joined to the front of the input, such as <c>https://</c> (text-like fields and selects).</summary>
+    public string? Prefix { get; set; }
+
+    /// <summary>Text joined to the end of the input, such as <c>kg</c> (text-like fields and selects).</summary>
+    public string? Suffix { get; set; }
+
     /// <summary>HTML autocomplete hint.</summary>
     public string? Autocomplete { get; set; }
 
@@ -41,6 +47,9 @@ public sealed class WebFieldDefinition
 
     /// <summary>Required.</summary>
     public bool Required { get; set; }
+
+    /// <summary>Custom message when a required value is missing (<c>{0}</c> is the label).</summary>
+    public string? RequiredMessage { get; set; }
 
     /// <summary>Minimum length.</summary>
     public int? MinLength { get; set; }
@@ -101,6 +110,9 @@ public sealed class WebFieldDefinition
 
     /// <summary>Extra HTML attributes for the input.</summary>
     public Dictionary<string, string> InputAttributes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True for a single on/off field: a checkbox or a switch.</summary>
+    public bool IsCheck => Type is WebFieldType.Checkbox or WebFieldType.Switch;
 
     /// <summary>True for fields that post several values.</summary>
     public bool IsMultiple => Type is WebFieldType.CheckboxList or WebFieldType.MultiSelect || (Type == WebFieldType.File && (File?.MaxFiles ?? 1) > 1);

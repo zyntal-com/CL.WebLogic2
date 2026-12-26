@@ -1,0 +1,130 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "foundation",
+  "description": "Foundation for Sites 6.9.0. Only its CSS is required.",
+  "form": {
+    "invalid": "is-invalid-input",
+    "parts": {
+      "form": "wl-form",
+      "summary": "callout alert",
+      "wrap": "input-group-field flex-container",
+      "inputGroup": "input-group menu wl-fieldset",
+      "inputGroupText": "input-group-label",
+      "help": { "tag": "p", "class": "help-text" },
+      "error": "form-error is-visible",
+      "repeater": "fieldset",
+      "repeaterItem": "callout",
+      "steps": "wl-steps",
+      "stepText": "label secondary",
+      "stepTextCurrent": "label primary",
+      "stepTextDone": "label success",
+      "actions": "wl-actions",
+      "submit": "button primary",
+      "secondary": "button hollow secondary"
+    },
+    "types": {
+      "autocomplete": { "parts": { "wrap": "wl-fieldset flex-child-auto", "input": "input-group-field" } },
+      "range": { "parts": { "wrap": "input-group", "input": "input-group-field" } },
+      "checkbox": { "parts": { "wrap": null } },
+      "checkboxList": { "parts": { "wrap": null } },
+      "radio": { "parts": { "wrap": null } },
+      "switch": {
+        "checkLabelPosition": "around",
+        "parts": {
+          "check": null,
+          "wrap": { "tag": "span", "class": "switch tiny menu media-object-section" },
+          "checkInput": "switch-input",
+          "checkMark": "switch-paddle",
+          "checkLabel": "media-object",
+          "checkText": "media-object-section"
+        }
+      }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "wl-toasts",
+      "variants": {
+        "success": "success",
+        "info": "primary",
+        "warning": "warning",
+        "danger": "alert",
+        "primary": "primary",
+        "secondary": "secondary"
+      },
+      "root": {
+        "class": "callout",
+        "variant": true,
+        "children": [
+          {
+            "class": "media-object",
+            "children": [
+              { "class": "media-object-section", "slot": "message" },
+              { "tag": "button", "class": "close-button small", "slot": "close", "text": "×" }
+            ]
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "success",
+        "info": "primary",
+        "warning": "warning",
+        "danger": "alert",
+        "primary": "primary",
+        "secondary": "secondary"
+      },
+      "root": {
+        "class": "wl-overlay",
+        "children": [
+          {
+            "class": "wl-overlay__box callout",
+            "variant": true,
+            "children": [
+              { "tag": "h5", "slot": "title" },
+              { "tag": "p", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "primary", "danger": "alert" },
+      "root": {
+        "tag": "dialog",
+        "class": "wl-dialog",
+        "children": [
+          { "tag": "h4", "slot": "title" },
+          { "tag": "p", "slot": "message" },
+          {
+            "class": "menu wl-actions wl-dialog__actions",
+            "children": [
+              { "tag": "button", "class": "button hollow secondary", "slot": "cancel" },
+              { "tag": "button", "class": "button", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "wl-autocomplete"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/foundation/foundation.min.css"]
+  }
+}

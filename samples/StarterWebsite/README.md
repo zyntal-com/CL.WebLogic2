@@ -13,7 +13,7 @@ The reference site for CL.WebLogic. Run it with `dotnet run --project samples/St
 | `Forms/` | Model classes that drive forms: markup, client rules, server validation and binding. |
 | `Widgets/` | Clock, members, notes (per-instance settings with an ownership check), quick links. Also the live-wall service. |
 | `Steam/` | An `IWebExternalLoginProvider` for Steam OpenID 2.0. |
-| `theme/` | Layout, templates, widget templates, error pages, `site.js` page modules, Bootstrap 5 assets. |
+| `theme/` | Layout, templates, widget templates, error pages, `site.js` page modules, Bootstrap 5 assets (the markup comes from `../ui-kits/bootstrap5.uikit.json`). |
 
 Things to try:
 - Register an account and click the verification mail.

@@ -1,0 +1,110 @@
+{
+  "$schema": "../uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "plain",
+  "description": "The built-in kit: no CSS framework, styled by weblogic.css and its --wl-* custom properties.",
+  "form": {
+    "invalid": "wl-invalid",
+    "parts": {
+      "form": "wl-form",
+      "summary": "wl-form-summary",
+      "field": "wl-field",
+      "label": "wl-label",
+      "input": "wl-input",
+      "inputGroup": "wl-input-group",
+      "inputGroupText": "wl-input-group__text",
+      "check": "wl-check",
+      "checkInput": "wl-check__input",
+      "checkLabel": "wl-check__label",
+      "group": "wl-fieldset",
+      "legend": "wl-legend",
+      "help": "wl-help",
+      "error": "wl-field-error",
+      "repeaterItem": "wl-repeater__item",
+      "steps": "wl-steps",
+      "step": "wl-step",
+      "stepCurrent": "wl-step wl-step--current",
+      "actions": "wl-actions",
+      "submit": "wl-button wl-button--primary",
+      "secondary": "wl-button"
+    },
+    "types": {
+      "range": { "parts": { "input": "wl-range" } },
+      "color": { "parts": { "input": "wl-color" } },
+      "switch": { "parts": { "check": "wl-check wl-check--switch" } }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "wl-toasts",
+      "variants": {
+        "success": "wl-toast--success",
+        "info": "wl-toast--info",
+        "warning": "wl-toast--warning",
+        "danger": "wl-toast--danger",
+        "primary": "wl-toast--primary",
+        "secondary": "wl-toast--secondary"
+      },
+      "root": {
+        "class": "wl-toast",
+        "variant": true,
+        "children": [
+          { "tag": "span", "class": "wl-toast__text", "slot": "message" },
+          { "tag": "button", "class": "wl-toast__close", "slot": "close", "text": "×" }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "wl-overlay--success",
+        "info": "wl-overlay--info",
+        "warning": "wl-overlay--warning",
+        "danger": "wl-overlay--danger",
+        "primary": "wl-overlay--primary",
+        "secondary": "wl-overlay--secondary"
+      },
+      "root": {
+        "class": "wl-overlay",
+        "variant": true,
+        "children": [
+          {
+            "class": "wl-overlay__box",
+            "children": [
+              { "tag": "strong", "class": "wl-overlay__title", "slot": "title" },
+              { "tag": "p", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": {
+        "primary": "wl-button--primary",
+        "danger": "wl-button--danger"
+      },
+      "root": {
+        "tag": "dialog",
+        "class": "wl-dialog",
+        "children": [
+          { "tag": "h2", "class": "wl-dialog__title", "slot": "title" },
+          { "tag": "p", "class": "wl-dialog__message", "slot": "message" },
+          {
+            "class": "wl-actions wl-dialog__actions",
+            "children": [
+              { "tag": "button", "class": "wl-button", "slot": "cancel" },
+              { "tag": "button", "class": "wl-button", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": { "list": "wl-autocomplete" },
+    "progress": { "bar": "wl-progress", "active": "wl-progress--active", "done": "wl-progress--done", "failed": "wl-progress--failed" }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  }
+}

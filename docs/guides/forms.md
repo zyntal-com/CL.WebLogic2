@@ -50,24 +50,29 @@ Plugins and contributors use `b.MapForm<T>()` / `b.MapFormOptions(provider)`; th
 with them, and a plugin cannot replace a form the application registered.
 
 **Field types:** Text, TextArea, Email, Password, Number, Range, Date, Time, DateTimeLocal, Color, Tel,
-Url, Hidden, Checkbox, CheckboxList, Radio, Select, MultiSelect, Autocomplete, RichText, File. The type
-is inferred from the property type and attributes when not given.
+Url, Hidden, Checkbox, CheckboxList, Radio, Select, MultiSelect, Autocomplete, RichText, File, Switch. The type
+is inferred from the property type and attributes when not given. `Switch` is a checkbox shown as an on/off switch.
+`[WebField(Prefix = "https://", Suffix = ".example")]` (or `.Affix(...)` in code) joins a text to an input or select.
 
 **Rules:** `Required`, `StringLength`, `Range`, `EmailAddress`, `Url`, `Compare`, `RegularExpression`
 (with a timeout), plus `IWebFormValidator<T>` for cross-field and async rules (e.g. "name taken").
-Messages come from the localizer (`IWebTextLocalizer`, keys `forms.required`, `forms.maxLength`, ...; see [Localization](localization.md)).
+`[Range(typeof(bool), "true", "true", ErrorMessage = "...")]` is a box that must be ticked. Messages come from the localizer (`IWebTextLocalizer`, keys `forms.required`, `forms.maxLength`, ...; see [Localization](localization.md)).
 
 ## Rendering
 
 In a template: `{form:event-signup}` (optional `action="/path"`, `class="..."`, `submit="..."`,
-`renderer="plain"`). In code: `await request.Forms.RenderAsync<EventSignupForm>(...)`. Without `action` the form
+`kit="plain"`). In code: `await request.Forms.RenderAsync<EventSignupForm>(...)`. Without `action` the form
 posts to the current path, written URL-encoded (`/%5Chost`, never `/\host`); a path that is not plainly local
 (such as `//host`) gets no `action` at all, so the browser posts to the page itself.
 
 The renderer writes labels, help text, ARIA attributes, native validation attributes, the CSRF field,
-the anti-bot fields and a JSON schema the client uses for the same rules. `forms.renderer` selects
-`bootstrap5` (default) or `plain`; add your own with `web.AddFormRenderer<T>()`. A theme can override
-one field type with `forms/fields/{type}.html`.
+the anti-bot fields and a JSON schema the client uses for the same rules. Elements, classes and their order come from
+the site's [UI kit](ui-kits.md) (`uiKit`, or `kit="..."` for one form). A theme can override one field type with
+`forms/fields/{type}.html`; the template gets `name`, `id`, `label`, `help`, `required`, `value`, `errors`, `errorId`,
+`control` and `kit`, and wins over the kit.
+
+For a single setting that should save when it changes, without a form, see
+[Controls that save at once](client.md#controls-that-save-at-once).
 
 ## Handling the post
 

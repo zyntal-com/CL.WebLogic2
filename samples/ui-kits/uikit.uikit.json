@@ -1,0 +1,142 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "uikit",
+  "description": "UIkit 3.25.34 (getuikit.com). Only its CSS is required; the switch, dialog frame, suggestions and progress bar come from weblogic.css.",
+  "form": {
+    "invalid": "uk-form-danger wl-invalid",
+    "checkLabelPosition": "around",
+    "parts": {
+      "form": "wl-form uk-form-stacked",
+      "summary": "uk-alert uk-alert-danger",
+      "field": "uk-margin",
+      "label": "uk-form-label",
+      "required": "uk-text-danger",
+      "input": "uk-input",
+      "inputGroup": "wl-input-group",
+      "inputGroupText": "uk-input uk-width-auto uk-flex-none uk-background-muted",
+      "check": "uk-form-controls",
+      "checkInput": "uk-checkbox uk-margin-xsmall-right",
+      "checkLabel": "",
+      "group": "uk-fieldset",
+      "legend": "uk-form-label uk-padding-remove",
+      "help": "uk-text-meta uk-margin-xsmall-top",
+      "error": "uk-text-danger uk-text-small uk-margin-xsmall-top",
+      "repeater": "uk-fieldset uk-margin",
+      "repeaterItem": "uk-card uk-card-default uk-card-small uk-card-body uk-margin-bottom",
+      "steps": "uk-subnav uk-subnav-pill",
+      "step": "uk-disabled",
+      "stepCurrent": "uk-active",
+      "stepDone": "uk-disabled",
+      "stepText": { "tag": "a" },
+      "stepTextCurrent": { "tag": "a" },
+      "stepTextDone": { "tag": "a", "class": "uk-text-emphasis" },
+      "actions": "wl-actions uk-flex-wrap uk-margin-medium-top",
+      "submit": "uk-button uk-button-primary",
+      "secondary": "uk-button uk-button-default",
+      "add": "uk-button uk-button-default uk-button-small",
+      "remove": "uk-button uk-button-default uk-button-small"
+    },
+    "types": {
+      "textArea": { "parts": { "input": "uk-textarea" } },
+      "select": { "parts": { "input": "uk-select" } },
+      "range": { "parts": { "input": "uk-range" } },
+      "color": { "parts": { "input": "uk-input uk-form-width-small" } },
+      "file": { "parts": { "input": "uk-textarea" } },
+      "radio": { "parts": { "checkInput": "uk-radio uk-margin-xsmall-right" } },
+      "switch": {
+        "checkLabelPosition": "after",
+        "parts": { "check": "wl-check wl-check--switch", "checkInput": "wl-check__input" }
+      }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "uk-notification uk-notification-bottom-right",
+      "variants": {
+        "success": "uk-notification-message-success",
+        "info": "uk-notification-message-primary",
+        "warning": "uk-notification-message-warning",
+        "danger": "uk-notification-message-danger",
+        "primary": "uk-background-primary uk-light",
+        "secondary": "uk-background-secondary uk-light"
+      },
+      "root": {
+        "class": "uk-notification-message uk-box-shadow-large uk-flex uk-flex-top",
+        "variant": true,
+        "children": [
+          { "class": "uk-flex-1 uk-text-break", "slot": "message" },
+          { "tag": "button", "class": "wl-toast__close uk-flex-none uk-margin-small-left", "slot": "close", "text": "×" }
+        ]
+      }
+    },
+    "overlay": {
+      "openClass": "uk-open",
+      "closeDelay": 300,
+      "variants": {
+        "success": "uk-text-success",
+        "info": "uk-text-primary",
+        "warning": "uk-text-warning",
+        "danger": "uk-text-danger",
+        "primary": "uk-text-primary",
+        "secondary": "uk-text-muted"
+      },
+      "root": {
+        "class": "uk-modal uk-flex uk-flex-middle",
+        "children": [
+          {
+            "class": "uk-modal-dialog uk-modal-body uk-margin-auto-vertical",
+            "children": [
+              { "tag": "h2", "class": "uk-modal-title", "slot": "title", "variant": true },
+              { "tag": "p", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "uk-button-primary", "danger": "uk-button-danger" },
+      "root": {
+        "tag": "dialog",
+        "class": "wl-dialog uk-padding-remove",
+        "children": [
+          {
+            "class": "uk-modal-header",
+            "children": [{ "tag": "h2", "class": "uk-h3", "slot": "title" }]
+          },
+          { "class": "uk-modal-body", "slot": "message" },
+          {
+            "class": "uk-modal-footer",
+            "children": [
+              {
+                "class": "wl-actions uk-flex-right",
+                "children": [
+                  { "tag": "button", "class": "uk-button uk-button-default", "slot": "cancel" },
+                  { "tag": "button", "class": "uk-button", "slot": "confirm", "variant": true }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "wl-autocomplete"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/uikit/uikit.min.css"]
+  }
+}

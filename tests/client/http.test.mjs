@@ -145,3 +145,21 @@ test('problem helpers', () => {
   assert.deepEqual(Object.keys(odd), ['__proto__', 'constructor']);
   assert.deepEqual(odd.constructor, ['c']);
 });
+
+test('keepalive is only asked for while the browser allows it (64 KiB together)', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const fetchImpl = fakeFetch(async (url) => {
+    if (url.endsWith('/csrf')) return json({ token: 'T' });
+    await gate;
+    return json({});
+  });
+  const http = createHttp({ config, fetchImpl, origin: 'https://site.test' });
+  const save = (size) => http.request('/s', { method: 'POST', json: 'x'.repeat(size), keepalive: true });
+  const all = [save(40000), save(40000), save(70000)];
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  release();
+  await Promise.all(all);
+  await save(40000);
+  assert.deepEqual(fetchImpl.calls.filter((c) => c.url.endsWith('/s')).map((c) => c.init.keepalive), [true, undefined, undefined, true]);
+});

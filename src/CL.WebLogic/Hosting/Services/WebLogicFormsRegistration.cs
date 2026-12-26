@@ -30,8 +30,7 @@ internal static class WebLogicFormsRegistration
         services.TryAddSingleton<WebFormRegistry>();
         services.TryAddSingleton<WebFormService>();
         services.TryAddSingleton<WebFormRendererServices>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebFormRenderer, Bootstrap5FormRenderer>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebFormRenderer, PlainFormRenderer>());
+        services.TryAddSingleton<WebFormRenderer>();
         services.TryAddSingleton<ITemplateFormRenderer, WebFormTemplateRenderer>();
         services.TryAddSingleton<IWebUploadSink, StorageUploadSink>();
         services.TryAddSingleton<FormsContributor>();

@@ -1,0 +1,142 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "bulma",
+  "description": "Bulma 1.0.4. Only its CSS is required; the switch, suggestions, overlay and dialog frames and progress bar use weblogic.css.",
+  "form": {
+    "invalid": "is-danger wl-invalid",
+    "checkLabelPosition": "around",
+    "parts": {
+      "form": "wl-form",
+      "summary": "notification is-danger is-light mb-4",
+      "field": "field",
+      "label": "label",
+      "required": "has-text-danger",
+      "wrap": "control is-expanded",
+      "input": "input",
+      "inputGroup": "field has-addons wl-input-group mb-0",
+      "inputGroupText": "button is-static",
+      "check": null,
+      "checkInput": "",
+      "checkLabel": "checkbox",
+      "group": "",
+      "legend": "label",
+      "help": { "tag": "p", "class": "help" },
+      "error": { "tag": "p", "class": "help is-danger" },
+      "repeater": "field",
+      "repeaterItem": "box p-4 mb-3",
+      "steps": "tags are-medium mb-5",
+      "step": "tag is-rounded",
+      "stepCurrent": "tag is-rounded is-primary has-text-weight-semibold",
+      "stepDone": "tag is-rounded has-text-primary-on-scheme has-text-weight-semibold",
+      "actions": "buttons mt-5",
+      "submit": "button is-primary",
+      "secondary": "button",
+      "add": "button is-small",
+      "remove": "button is-small is-danger is-outlined"
+    },
+    "types": {
+      "textArea": { "parts": { "input": "textarea" } },
+      "select": { "parts": { "wrap": "control is-expanded select is-fullwidth", "input": "" } },
+      "multiSelect": { "parts": { "wrap": "control is-expanded select is-multiple is-fullwidth", "input": "" } },
+      "range": { "parts": { "wrap": "control is-expanded is-flex is-flex-direction-column", "input": "" } },
+      "checkbox": { "parts": { "wrap": null } },
+      "switch": {
+        "checkLabelPosition": "after",
+        "parts": {
+          "wrap": null,
+          "check": "wl-check wl-check--switch",
+          "checkInput": "wl-check__input",
+          "checkLabel": "is-clickable"
+        }
+      },
+      "checkboxList": { "parts": { "wrap": null, "options": "checkboxes" } },
+      "radio": { "parts": { "wrap": null, "options": "radios", "checkLabel": "radio" } }
+    }
+  },
+  "ui": {
+    "variants": {
+      "success": "is-success",
+      "info": "is-info",
+      "warning": "is-warning",
+      "danger": "is-danger",
+      "primary": "is-primary",
+      "secondary": ""
+    },
+    "toast": {
+      "container": "wl-toasts",
+      "variants": { "secondary": "has-background-text-bold has-text-text-bold-invert" },
+      "root": {
+        "class": "notification py-4 pl-4 pr-6 mb-0",
+        "attributes": { "role": "alert" },
+        "variant": true,
+        "children": [
+          { "tag": "button", "class": "delete", "slot": "close" },
+          { "slot": "message" }
+        ]
+      }
+    },
+    "overlay": {
+      "root": {
+        "class": "wl-overlay",
+        "children": [
+          {
+            "class": "wl-overlay__box is-clipped p-0",
+            "children": [
+              {
+                "tag": "article",
+                "class": "message",
+                "variant": true,
+                "children": [
+                  { "class": "message-header", "children": [{ "tag": "p", "slot": "title" }] },
+                  { "class": "message-body", "slot": "message" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "openRootClass": "is-clipped",
+      "root": {
+        "tag": "dialog",
+        "class": "wl-dialog p-0",
+        "children": [
+          {
+            "class": "box",
+            "children": [
+              { "tag": "h2", "class": "title is-5 mb-3", "slot": "title" },
+              { "tag": "p", "class": "mb-5", "slot": "message" },
+              {
+                "class": "buttons is-right",
+                "children": [
+                  { "tag": "button", "class": "button", "slot": "cancel" },
+                  { "tag": "button", "class": "button", "slot": "confirm", "variant": true }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "wl-autocomplete"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/bulma/bulma.min.css"]
+  }
+}

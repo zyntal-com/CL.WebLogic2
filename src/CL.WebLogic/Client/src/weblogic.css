@@ -1,4 +1,4 @@
-/* WebLogic client: styles for the plain adapter (toasts, overlay, field errors, progress) and plain forms. */
+/* WebLogic client: styles for the plain UI kit (toasts, overlay, dialog, field errors, progress, forms). */
 .wl-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .wl-toasts { position: fixed; right: 1rem; bottom: 1rem; z-index: 1080; display: flex; flex-direction: column; gap: .5rem; max-width: min(24rem, calc(100vw - 2rem)); }
@@ -20,12 +20,18 @@
 .wl-field-error { margin-top: .25rem; color: var(--wl-error, #b91c1c); font-size: .875em; }
 .wl-form-summary { margin-bottom: 1rem; padding: .75rem 1rem; border: 1px solid var(--wl-error-border, #fecaca); border-radius: .5rem; background: var(--wl-error-bg, #fef2f2); color: var(--wl-error-text, #991b1b); }
 
+.wl-dialog { max-width: min(28rem, calc(100vw - 2rem)); padding: 1.5rem; border: 1px solid var(--wl-border, #d1d5db); border-radius: .75rem; background: var(--wl-dialog-bg, #fff); color: var(--wl-dialog-text, #111827); box-shadow: 0 1rem 3rem rgba(0, 0, 0, .3); }
+.wl-dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.wl-dialog__title { margin: 0 0 .5rem; font-size: 1.125rem; }
+.wl-dialog__message { margin: 0 0 1.25rem; }
+.wl-dialog__actions { justify-content: flex-end; }
+
 .wl-progress { position: fixed; top: 0; left: 0; z-index: 1100; height: 3px; width: 0; background: #2563eb; opacity: 0; transition: width .3s ease, opacity .3s ease; pointer-events: none; }
 .wl-progress--active { width: 70%; opacity: 1; transition: width 8s cubic-bezier(.1, .7, .2, 1); }
 .wl-progress--done { width: 100%; opacity: 0; }
 .wl-progress--failed { width: 100%; opacity: 0; background: #dc2626; }
 
-/* Forms rendered by the plain renderer. A theme restyles them (dark mode included) by setting --wl-input-bg, --wl-input-text,
+/* Forms in the plain kit. A theme restyles them (dark mode included) by setting --wl-input-bg, --wl-input-text,
    --wl-input-border, --wl-border, --wl-muted, --wl-error, --wl-error-bg, --wl-error-border and --wl-error-text. */
 .wl-field, .wl-fieldset { margin: 0 0 1rem; }
 .wl-fieldset { border: 0; padding: 0; }
@@ -33,6 +39,19 @@
 .wl-input { box-sizing: border-box; width: 100%; padding: .5rem .625rem; border: 1px solid var(--wl-input-border, #9ca3af); border-radius: .375rem; font: inherit; background: var(--wl-input-bg, #fff); color: var(--wl-input-text, inherit); }
 .wl-input:focus { outline: 2px solid #2563eb; outline-offset: 1px; }
 .wl-check { display: flex; align-items: center; gap: .5rem; margin: .25rem 0; }
+.wl-check--switch .wl-check__input { appearance: none; flex: none; position: relative; width: 2.25rem; height: 1.25rem; margin: 0; border-radius: 999px; background: #6b7280; cursor: pointer; transition: background .15s ease; }
+.wl-check--switch .wl-check__input::before { content: ""; position: absolute; top: .125rem; left: .125rem; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; transition: transform .15s ease; }
+.wl-check--switch .wl-check__input:checked { background: #2563eb; }
+.wl-check--switch .wl-check__input:checked::before { transform: translateX(1rem); }
+.wl-check--switch .wl-check__input:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.wl-check--switch .wl-check__input:disabled { opacity: .5; cursor: not-allowed; }
+.wl-check--switch .wl-check__input[aria-invalid="true"] { box-shadow: 0 0 0 2px var(--wl-error, #b91c1c); }
+.wl-input-group > [aria-invalid="true"] { position: relative; z-index: 1; }
+.wl-input-group { display: flex; align-items: stretch; }
+.wl-input-group > .wl-input { flex: 1; min-width: 0; }
+.wl-input-group > :not(:first-child) { border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: -1px; }
+.wl-input-group > :not(:last-child, :has(+ .wl-autocomplete:last-child)) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.wl-input-group__text { display: flex; align-items: center; padding: 0 .625rem; border: 1px solid var(--wl-input-border, #9ca3af); border-radius: .375rem; background: var(--wl-input-group-bg, #f3f4f6); color: var(--wl-muted, #4b5563); }
 .wl-help { margin-top: .25rem; color: var(--wl-muted, #4b5563); font-size: .875em; }
 .wl-repeater__item { margin-bottom: .5rem; padding: .75rem; border: 1px solid var(--wl-border, #d1d5db); border-radius: .5rem; }
 .wl-steps { display: flex; gap: .5rem; margin: 0 0 1rem; padding: 0; list-style: none; }
@@ -41,9 +60,14 @@
 .wl-actions { display: flex; gap: .5rem; }
 .wl-button { padding: .5rem 1rem; border: 1px solid #9ca3af; border-radius: .375rem; background: #fff; color: inherit; font: inherit; cursor: pointer; }
 .wl-button--primary { border-color: #2563eb; background: #2563eb; color: #fff; }
+.wl-button--danger { border-color: #b91c1c; background: #b91c1c; color: #fff; }
 .wl-button:disabled { opacity: .5; cursor: not-allowed; }
 [data-wl-field] { position: relative; }
+/* A kit's field class may set display, which would show fields whose condition does not hold. */
+[data-wl-field][hidden] { display: none !important; }
 .wl-autocomplete { position: absolute; z-index: 1000; left: 0; right: 0; max-height: 16rem; overflow-y: auto; margin: .125rem 0 0; padding: .25rem 0; list-style: none; border: 1px solid #d1d5db; border-radius: .375rem; background: #fff; color: #111827; box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .15); }
+[data-wl-input-group] { position: relative; }
+[data-wl-input-group] > .wl-autocomplete { top: 100%; }
 .wl-autocomplete [role="option"] { padding: .375rem .75rem; cursor: pointer; }
 .wl-autocomplete [role="option"][aria-selected="true"], .wl-autocomplete [role="option"]:hover { background: #dbeafe; }
 .wl-autocomplete [aria-disabled="true"] { opacity: .5; cursor: default; }
@@ -58,8 +82,11 @@
 [data-wl-dashboard-remove] { display: none; }
 [data-wl-dashboard-editing] [data-wl-dashboard-remove] { display: inline-block; }
 
-[aria-busy] { cursor: progress; }
+/* Controls that save at once. */
+[data-wl-save-status] { color: var(--wl-muted, #4b5563); font-size: .875em; }
+
+[aria-busy="true"] { cursor: progress; }
 
 @media (prefers-reduced-motion: reduce) {
-  .wl-progress, .wl-progress--active { transition: none; }
+  .wl-progress, .wl-progress--active, .wl-check--switch .wl-check__input, .wl-check--switch .wl-check__input::before { transition: none; }
 }

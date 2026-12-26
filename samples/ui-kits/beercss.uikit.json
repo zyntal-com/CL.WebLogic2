@@ -1,0 +1,168 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "beercss",
+  "description": "Beer CSS 5.0.4 (Material Design 3). Needs only beer.min.css (in the package's dist/cdn): no icon font and no script. Checkboxes and radio buttons are the browser's own, because Beer draws its own with an icon font.",
+  "form": {
+    "invalid": "error-border",
+    "invalidField": "invalid",
+    "parts": {
+      "form": "wl-form",
+      "summary": "error-container padding small-round bottom-margin",
+      "field": "field border",
+      "label": "medium-text bottom-margin tiny-margin",
+      "required": "error-text",
+      "input": "",
+      "inputGroup": "field border horizontal middle-align no-margin",
+      "inputGroupText": "large-text",
+      "check": "tiny-margin vertical-margin",
+      "checkInput": "",
+      "checkLabel": "row tiny-space",
+      "checkText": "max wrap medium-text tiny-line",
+      "group": "small-round",
+      "legend": "medium-text",
+      "options": "vertical left-align",
+      "help": "small-text top-margin tiny-margin large-opacity",
+      "error": "small-text top-margin tiny-margin error-text",
+      "repeaterItem": "border small-round padding bottom-margin",
+      "steps": "row wrap tiny-space no-padding bottom-margin",
+      "step": "chip",
+      "stepCurrent": "chip primary",
+      "stepDone": "chip secondary-container",
+      "actions": "row wrap top-margin",
+      "submit": "primary",
+      "secondary": "border",
+      "remove": "border small top-margin"
+    },
+    "types": {
+      "select": {
+        "parts": {
+          "wrap": "responsive",
+          "input": "wl-input surface large-space horizontal-padding"
+        }
+      },
+      "multiSelect": {
+        "parts": {
+          "wrap": "responsive",
+          "input": "wl-input surface small-padding"
+        }
+      },
+      "autocomplete": {
+        "parts": {
+          "wrap": "responsive",
+          "input": "wl-input transparent large-space horizontal-padding"
+        }
+      },
+      "range": {
+        "parts": {
+          "field": "field",
+          "wrap": "slider no-margin",
+          "input": "primary-container round"
+        }
+      },
+      "color": {
+        "parts": {
+          "wrap": "border small-width large-space",
+          "input": "opacity transparent tiny-padding"
+        }
+      },
+      "file": {
+        "parts": {
+          "wrap": "border large-space",
+          "input": "wl-input opacity transparent small-padding"
+        }
+      },
+      "checkbox": { "parts": { "field": "top-margin" } },
+      "switch": { "parts": { "field": "top-margin", "required": "error-text left-padding tiny-padding", "checkLabel": "switch icon row no-space", "checkText": "max wrap small-padding horizontal-padding" } },
+      "radio": { "parts": { "field": "top-margin" } },
+      "checkboxList": { "parts": { "field": "top-margin" } }
+    },
+    "checkLabelPosition": "around"
+  },
+  "ui": {
+    "variants": {
+      "success": "green9 white-text",
+      "info": "blue9 white-text",
+      "warning": "deep-orange10 white-text",
+      "danger": "error",
+      "primary": "primary",
+      "secondary": "secondary"
+    },
+    "toast": {
+      "container": "wl-toasts",
+      "root": {
+        "class": "wl-toast middle-align small-round medium-elevate",
+        "variant": true,
+        "children": [
+          { "class": "wl-toast__text", "slot": "message" },
+          { "tag": "button", "class": "transparent small large-text", "slot": "close", "text": "×" }
+        ]
+      }
+    },
+    "overlay": {
+      "root": {
+        "class": "wl-overlay",
+        "children": [
+          {
+            "tag": "article",
+            "class": "medium-width large-padding round large-elevate",
+            "variant": true,
+            "children": [
+              { "tag": "h6", "slot": "title" },
+              { "tag": "p", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "primary", "danger": "error" },
+      "root": {
+        "tag": "dialog",
+        "class": "max transparent",
+        "children": [
+          {
+            "class": "overlay active",
+            "children": [
+              {
+                "tag": "article",
+                "class": "absolute middle center medium-width large-padding round surface-container-high large-elevate",
+                "children": [
+                  { "tag": "h6", "slot": "title" },
+                  { "tag": "p", "class": "large-text", "slot": "message" },
+                  {
+                    "class": "row right-align top-margin",
+                    "children": [
+                      { "tag": "button", "class": "border", "slot": "cancel" },
+                      { "tag": "button", "slot": "confirm", "variant": true }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "wl-autocomplete surface-container no-margin",
+      "option": "wave surface-container",
+      "activeClass": "fill"
+    },
+    "progress": {
+      "bar": "wl-progress primary",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed error"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/beercss/beer.min.css"]
+  }
+}

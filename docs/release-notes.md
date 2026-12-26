@@ -17,6 +17,59 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
+## 5.2.33-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="rn-date">26 December 2026 · <code>weblogic-preview-v33</code></span>
+</div>
+
+Your CSS framework is now a file, not code in WebLogic. If your site renders forms, read
+[Upgrading to UI kits](guides/upgrading-ui-kits.md) first.
+
+**An app does not start on 5.2 while its configuration has `forms.renderer` or `client.uiAdapter`.** Most existing
+configuration files contain both, and some apps write them from code at every start. Remove them in both places.
+
+#### ✨ What's new
+
+- **[UI kits](guides/ui-kits.md)**: one JSON file describes how forms, toasts, overlays, dialogs, suggestions and widgets
+  are marked up. Another framework, or its next version, needs no WebLogic update.
+- **[17 ready kits](guides/ui-kits.md#ready-kits)** in `samples/ui-kits`, with the stylesheets they were tested with: Bootstrap 4, 5 and 6 (alpha 2), Tabler, Halfmoon, Bulma, Foundation, UIkit, Fomantic-UI, Materialize,
+  Beer CSS, Spectre, Pico, Primer, GOV.UK, Tailwind CSS and daisyUI. Plugins can bring kits too.
+- **Handlers** in C# (`IWebUiKitHandler`) and JavaScript (`WebLogic.ui.use`) for what a file cannot express.
+- **[Controls that save at once](guides/client.md#controls-that-save-at-once)**: `data-wl-save` on a switch, slider,
+  select, input or button saves on change, shows how it went and goes back when it failed.
+- **Confirm dialog** in your site's look for `data-wl-confirm`, and `WebLogic.ui.confirm(...)` in code.
+- **New form options**: a `Switch` field type, and text joined to an input (`Prefix`, `Suffix`).
+- **`{ui_kit}`** in a layout loads the kit's stylesheets and scripts.
+
+#### 🐛 Fixed
+
+- Wizards keep the page's `class`, `submit`, `action` and kit on every step, not only the first.
+- A checkbox that must be ticked (`[Range(typeof(bool), "true", "true")]`) is enforced; before, the form was accepted
+  without it. It is marked as required, and your `ErrorMessage` is shown.
+- `aria-busy` has the value `true`, so screen readers recognise it.
+
+#### ⚠️ Breaking
+
+- **`uiKit` replaces `forms.renderer` and `client.uiAdapter`.** Startup stops while an old key has a value, and names it.
+- **The default look of forms is `plain`**, no longer Bootstrap 5.
+- **With the `bootstrap5` kit, toasts and overlays are Bootstrap's too.** On a site without a `client.uiAdapter` setting they
+  were plain.
+- **Forms with an unticked consent box are refused** (see Fixed).
+- **Themes compiled at build time:** update the `CodeLogic.WebLogic.TemplateCompiler` tool with the package, or the
+  templates are compiled at run time (a warning is logged).
+- **`{form:id renderer="…"}` is `{form:id kit="…"}`.**
+- **`data-wl-confirm` opens a dialog in the page** instead of the browser's own.
+
+#### 🗑️ Removed
+
+- `IWebFormRenderer`, `AddFormRenderer<T>()`, the Bootstrap 5 and plain renderer classes, `FormCssClasses`, the
+  `weblogic.bootstrap5` script and `WebLogic.ui.setAdapter`. The guide shows what replaces each.
+
+---
+
 ## 5.1.32
 
 <div class="rn-meta">

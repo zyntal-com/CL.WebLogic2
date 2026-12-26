@@ -1,9 +1,34 @@
 using CL.WebLogic.Configuration.Models;
+using CL.WebLogic.Configuration.Services;
 
 namespace CL.WebLogic.Tests.Configuration;
 
 public sealed class WebLogicConfigTests
 {
+    [Fact]
+    public void Removed_keys_are_named_with_their_file()
+    {
+#pragma warning disable CS0618 // the removed settings
+        var errors = new WebLogicConfig { Forms = { Renderer = "a" }, Client = { UiAdapter = "b" } }.Validate().Errors;
+#pragma warning restore CS0618
+        Assert.Contains(errors, e => e.Contains("delete the key \"renderer\" from \"forms\" in Libraries/CL.WebLogic/config.weblogic.json"));
+        Assert.Contains(errors, e => e.Contains("delete the key \"uiAdapter\" from \"client\" in Libraries/CL.WebLogic/config.weblogic.json"));
+
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """{ /* old */ "Forms": { "renderer": "a", }, "client": { "uiAdapter": null } }""");
+            Assert.Equal(["forms.renderer"], RemovedSettings.Find(path));
+            File.WriteAllText(path, "{ not json");
+            Assert.Empty(RemovedSettings.Find(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+        Assert.Empty(RemovedSettings.Find(path));
+    }
+
     [Fact]
     public void Defaults_AreValid() =>
         Assert.True(new WebLogicConfig().Validate().IsValid);

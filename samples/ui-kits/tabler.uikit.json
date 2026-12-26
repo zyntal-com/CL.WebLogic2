@@ -1,0 +1,109 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "tabler",
+  "extends": "bootstrap5",
+  "description": "Tabler 1.8.6 (@tabler/core). Only its CSS is required. Extends the bootstrap5 kit, so register that one too.",
+  "form": {
+    "parts": {
+      "required": "text-danger",
+      "group": "mb-0",
+      "legend": "form-label",
+      "help": "form-hint",
+      "repeater": "form-fieldset",
+      "repeaterItem": "bg-surface border rounded p-3 mb-3",
+      "steps": "steps steps-counter mb-4",
+      "step": "step-item",
+      "stepCurrent": "step-item active",
+      "stepDone": "step-item",
+      "actions": "form-footer btn-list",
+      "secondary": "btn",
+      "remove": "btn btn-outline-danger btn-sm"
+    }
+  },
+  "ui": {
+    "toast": {
+      "root": {
+        "class": "toast show border-0",
+        "attributes": { "role": "alert" },
+        "variant": true,
+        "children": [
+          {
+            "class": "d-flex align-items-center",
+            "children": [
+              { "class": "toast-body flex-fill", "slot": "message" },
+              { "tag": "button", "class": "btn-close flex-shrink-0 me-2", "slot": "close" }
+            ]
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "bg-success",
+        "info": "bg-info",
+        "warning": "bg-warning",
+        "danger": "bg-danger",
+        "primary": "bg-primary",
+        "secondary": "bg-secondary"
+      },
+      "root": {
+        "class": "wl-overlay",
+        "children": [
+          {
+            "class": "wl-overlay__box card bg-surface text-body p-0 shadow-lg",
+            "children": [
+              { "class": "card-status-top", "variant": true },
+              {
+                "class": "card-body text-center",
+                "children": [
+                  { "tag": "h3", "class": "mb-1", "slot": "title" },
+                  { "tag": "p", "class": "text-secondary mb-0", "slot": "message" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "root": {
+        "tag": "dialog",
+        "class": "modal d-block mw-100 mh-100 p-0 border-0 bg-transparent",
+        "children": [
+          {
+            "class": "modal-dialog modal-sm modal-dialog-centered",
+            "children": [
+              {
+                "class": "modal-content",
+                "children": [
+                  {
+                    "class": "modal-header",
+                    "children": [{ "tag": "h2", "class": "modal-title", "slot": "title" }]
+                  },
+                  { "class": "modal-body", "slot": "message" },
+                  {
+                    "class": "modal-footer",
+                    "children": [
+                      { "tag": "button", "class": "btn", "slot": "cancel" },
+                      { "tag": "button", "class": "btn", "slot": "confirm", "variant": true }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "dropdown-menu dropdown-menu-scrollable w-100 mt-1",
+      "option": "dropdown-item cursor-pointer",
+      "openClass": "show",
+      "activeClass": "active"
+    }
+  },
+  "assets": {
+    "styles": ["vendor/tabler/tabler.min.css"]
+  }
+}

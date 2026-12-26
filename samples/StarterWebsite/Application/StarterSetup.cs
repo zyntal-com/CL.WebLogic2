@@ -28,7 +28,8 @@ public static class StarterSetup
             .Default("security.loginPath", "/account/login")
             .Default("auth.twoFactor.issuer", "WebLogic Starter")
             .Default("realtime.clientAutoConnect", true)
-            .Default("client.uiAdapter", "bootstrap5")
+            .Default("uiKit", "bootstrap5")
+            .Remove("forms.renderer").Remove("client.uiAdapter") // before 5.2; still in the files of existing volumes
             .Save();
         SampleConfig.Mail(paths).Save();
         ConfigFilePatch.Open(paths.ApplicationConfig())
@@ -51,6 +52,9 @@ public static class StarterSetup
         web.Services.AddSingleton(new StarterDataFolder(paths.Folder("starter")));
         web.Services.AddSingleton<ShoutWall>();
         web.Services.AddHostedService<AdminAccountSeeder>();
+
+        // How forms, toasts and dialogs are marked up: an ordinary kit file, published with the app.
+        web.AddUiKit("ui-kits/bootstrap5.uikit.json");
 
         // App-owned persistence: JSON files on the data volume. The toolkit only defines the contracts.
         web.UseUserStore<JsonUserStore>()

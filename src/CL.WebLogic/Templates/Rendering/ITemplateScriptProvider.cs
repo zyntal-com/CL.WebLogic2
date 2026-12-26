@@ -13,4 +13,7 @@ public interface ITemplateScriptProvider
     /// for fragments). WebLogic's client uses it to tell layouts apart during partial navigation.
     /// </summary>
     string GetScriptTags(HttpContext? httpContext, string nonce, string? layout) => GetScriptTags(httpContext, nonce);
+
+    /// <summary>The markup for <c>{ui_kit}</c>: stylesheets and scripts of the site's UI kit.</summary>
+    string GetKitTags(HttpContext? httpContext, string nonce) => string.Empty;
 }

@@ -38,6 +38,13 @@ public sealed class WebLogicConfig : ConfigModelBase
         Group = "General", Order = 2)]
     public List<string> SiteOrigins { get; set; } = [];
 
+    /// <summary>
+    /// The UI kit forms, toasts, dialogs and widgets are marked up with: <c>plain</c> (built in) or one the application
+    /// or a plugin registered (<c>web.AddUiKit</c>). Which kits exist is checked when the host starts.
+    /// </summary>
+    [ConfigField(Label = "UI Kit", Description = "plain, or a kit registered by the application or a plugin.", Group = "General", Order = 3)]
+    public string UiKit { get; set; } = "plain";
+
     /// <summary>Theme location and static asset serving.</summary>
     public ThemeConfig Theme { get; set; } = new();
 
@@ -104,6 +111,10 @@ public sealed class WebLogicConfig : ConfigModelBase
 #pragma warning disable CS0618 // the removed setting is read only to point at its replacement
         if (Security.Csrf.TrustedOrigins.Count > 0)
             errors.Add("Security.Csrf.TrustedOrigins was removed in 5.1: move your own origins to SiteOrigins, and give other applications a CORS policy (web.AddCorsPolicy)");
+        if (Forms.Renderer is not null)
+            errors.Add(global::CL.WebLogic.Configuration.Services.RemovedSettings.Message("forms", "renderer", Forms.Renderer));
+        if (Client.UiAdapter is not null)
+            errors.Add(global::CL.WebLogic.Configuration.Services.RemovedSettings.Message("client", "uiAdapter", Client.UiAdapter));
 #pragma warning restore CS0618
 
         if (string.IsNullOrWhiteSpace(Theme.AssetsFolder) || Theme.AssetsFolder.Contains("..", StringComparison.Ordinal))
@@ -171,11 +182,8 @@ public sealed class WebLogicConfig : ConfigModelBase
         if (Realtime.ClientTransport is not ("sse" or "ws"))
             errors.Add("Realtime.ClientTransport must be sse or ws");
 
-        if (Forms.Renderer is not ("bootstrap5" or "plain"))
-            errors.Add("Forms.Renderer must be bootstrap5 or plain");
-
-        if (Client.UiAdapter is not ("plain" or "bootstrap5" or "none"))
-            errors.Add("Client.UiAdapter must be plain, bootstrap5 or none");
+        if (!global::CL.WebLogic.UiKits.Services.WebUiKitRules.IsName(UiKit))
+            errors.Add("UiKit must be a kit name: lower-case letters, digits, '.', '-' and '_'");
 
         if (Client.Format is not ("module" or "classic"))
             errors.Add("Client.Format must be module or classic");

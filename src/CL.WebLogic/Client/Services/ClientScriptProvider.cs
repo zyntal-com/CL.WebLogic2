@@ -7,6 +7,8 @@ using CL.WebLogic.Runtime.Models;
 using CL.WebLogic.Runtime.Services;
 using CL.WebLogic.Templates.Escaping;
 using CL.WebLogic.Templates.Rendering;
+using CL.WebLogic.UiKits.Models;
+using CL.WebLogic.UiKits.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 
@@ -14,7 +16,7 @@ namespace CL.WebLogic.Client.Services;
 
 /// <summary>
 /// Writes <c>{weblogic_scripts}</c>: the configuration JSON block, the stylesheet, the client
-/// bundle and the UI adapter — fingerprinted URLs, SRI integrity and the request's CSP nonce.
+/// bundle — fingerprinted URLs, SRI integrity and the request's CSP nonce.
 /// No CSRF token is embedded (pages stay cacheable); the client fetches one on first use. A waiting
 /// <see cref="WebFlash"/> message is taken and written as <c>flash</c> (the client shows it as a toast).
 /// </summary>
@@ -24,12 +26,17 @@ public sealed class ClientScriptProvider : ITemplateScriptProvider
     private readonly WebLogicConfigHolder _config;
     private readonly IHostEnvironment _environment;
     private readonly WebFlash? _flash;
+    private readonly WebUiKitRegistry? _kits;
+    private readonly ITemplateAssetUrlResolver? _assets;
     private readonly Lock _cacheLock = new();
-    private JsonCache _json = new(null);
+    private JsonCache _json = new(null, null);
 
     /// <summary>Creates the provider.</summary>
-    public ClientScriptProvider(ClientAssetCatalog catalog, WebLogicConfigHolder config, IHostEnvironment environment, WebFlash? flash = null)
+    public ClientScriptProvider(ClientAssetCatalog catalog, WebLogicConfigHolder config, IHostEnvironment environment, WebFlash? flash = null,
+        WebUiKitRegistry? kits = null, ITemplateAssetUrlResolver? assets = null)
     {
+        _kits = kits;
+        _assets = assets;
         _flash = flash;
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -58,10 +65,30 @@ public sealed class ClientScriptProvider : ITemplateScriptProvider
         if (client.IncludeStylesheet)
             AppendStylesheet(html, basePath, "weblogic.css");
         AppendScript(html, basePath, module ? "weblogic.esm.js" : "weblogic.js", module, nonce);
-
-        if (string.Equals(client.UiAdapter, "bootstrap5", StringComparison.OrdinalIgnoreCase))
-            AppendScript(html, basePath, module ? "weblogic.bootstrap5.esm.js" : "weblogic.bootstrap5.js", module, nonce);
         return html.ToString().TrimEnd('\n');
+    }
+
+    /// <inheritdoc/>
+    public string GetKitTags(HttpContext? httpContext, string nonce)
+    {
+        // Not part of the client: a site without it still needs its framework's CSS for the forms the server renders.
+        if (_kits?.Current is not { } kit || _assets is null)
+            return string.Empty;
+        var basePath = httpContext?.Request.PathBase.Value ?? string.Empty;
+        var html = new StringBuilder();
+        foreach (var path in kit.Styles)
+            html.Append("<link rel=\"stylesheet\" href=\"").Append(Attr(Url(path))).Append("\">\n");
+        foreach (var script in kit.Scripts)
+        {
+            html.Append(script.IsModule ? "<script type=\"module\"" : "<script defer").Append(" src=\"").Append(Attr(Url(script.Path))).Append('"');
+            if (!string.IsNullOrEmpty(nonce))
+                html.Append(" nonce=\"").Append(Attr(nonce)).Append('"');
+            html.Append("></script>\n");
+        }
+        return html.ToString().TrimEnd('\n');
+
+        // The same URLs {asset:…} writes: below PathBase, or on the CDN the theme configured.
+        string Url(string path) => _assets.GetUrl(path) is var url && url.StartsWith('/') ? basePath + url : url;
     }
 
     /// <summary>The client configuration JSON (safe inside a script element).</summary>
@@ -78,34 +105,35 @@ public sealed class ClientScriptProvider : ITemplateScriptProvider
     {
         // Everything but the flash message depends only on the active configuration, the base path, navigation and the
         // layout, so the serialized block is reused until the configuration is swapped. A flash is one-shot: never cached.
+        var kit = _kits?.Current;
         if (flash is not null)
-            return BuildConfigJson(_config.Current, basePath, navigation, layout, flash);
+            return BuildConfigJson(_config.Current, kit, basePath, navigation, layout, flash);
 
         var current = _config.Current;
         var cache = _json;
-        if (!ReferenceEquals(cache.Config, current))
+        if (!cache.IsFor(current, kit))
         {
             lock (_cacheLock)
             {
-                if (!ReferenceEquals(_json.Config, current))
-                    _json = new JsonCache(current);
+                if (!_json.IsFor(current, kit))
+                    _json = new JsonCache(current, kit);
                 cache = _json;
             }
         }
         if (cache.Entries.Count >= 256)
             cache.Entries.Clear();
         return cache.Entries.GetOrAdd((basePath, navigation, layout), static (key, state) =>
-            state.Self.BuildConfigJson(state.Config, key.BasePath, key.Navigation, key.Layout, null), (Self: this, Config: current));
+            state.Self.BuildConfigJson(state.Config, state.Kit, key.BasePath, key.Navigation, key.Layout, null), (Self: this, Config: current, Kit: kit));
     }
 
-    private sealed class JsonCache(object? config)
+    private sealed class JsonCache(WebLogicConfig? config, WebUiKit? kit)
     {
-        public object? Config { get; } = config;
+        public bool IsFor(WebLogicConfig current, WebUiKit? currentKit) => ReferenceEquals(config, current) && ReferenceEquals(kit, currentKit);
 
         public ConcurrentDictionary<(string BasePath, bool Navigation, string? Layout), string> Entries { get; } = new();
     }
 
-    private string BuildConfigJson(WebLogicConfig config, string basePath, bool navigation, string? layout, WebFlashMessage? flash)
+    private string BuildConfigJson(WebLogicConfig config, WebUiKit? kit, string basePath, bool navigation, string? layout, WebFlashMessage? flash)
     {
         var csrf = config.Security.Csrf;
         var realtime = config.Realtime;
@@ -118,6 +146,9 @@ public sealed class ClientScriptProvider : ITemplateScriptProvider
             ["csrfUrl"] = "/_weblogic/csrf",
             ["navigation"] = navigation,
             ["layout"] = layout,
+            // Always written, so partial navigation replaces the previous page's kit. The client has "plain" built in.
+            ["uiKit"] = kit is null || kit.Name == WebUiKitRegistry.Plain ? null : kit.Client,
+            ["uiKitChain"] = kit?.Chain ?? [WebUiKitRegistry.Plain],
             ["debug"] = _environment.IsDevelopment(),
             ["flash"] = flash is null ? null : new Dictionary<string, object?> { ["message"] = flash.Message, ["variant"] = flash.Variant },
             ["realtime"] = new Dictionary<string, object?>

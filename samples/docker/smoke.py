@@ -251,9 +251,19 @@ def starter(args):
     print("[starter] forms")
     bad = c.submit("/forms", "event-signup", {"Name": "", "Email": "nope"})
     check("invalid gallery post returns 422", bad.status == 422, bad.status)
+    refused = c.submit("/forms", "event-signup", {"Name": "Ada", "Email": "ada@example.test", "Country": "dk", "Attendance": "in-person",
+                                                  "Arrival": "2026-11-20", "Experience": "4"})
+    check("the form needs the code of conduct accepted", refused.status == 422 and "Please accept the code of conduct." in refused.text, refused.status)
     good = c.submit("/forms", "event-signup", {"Name": "Ada", "Email": "ada@example.test", "Country": "dk", "Attendance": "in-person",
                                                "Arrival": "2026-11-20", "Experience": "4", "AcceptConduct": "true"})
     check("valid gallery post redirects", good.status == 303, f"{good.status} {good.text[:300]}")
+
+    saved = c.post_json("/forms/preferences", {"newsletter": True}, {"X-CSRF-Token": c.csrf()})
+    check("a switch saves at once", saved.status == 204, f"{saved.status} {saved.text[:200]}")
+    check("and keeps its state", re.search(r'id="newsletter"[^>]* checked', c.get("/forms").text) is not None)
+    check("a preference out of range is refused", c.post_json("/forms/preferences", {"textSize": 9}, {"X-CSRF-Token": c.csrf()}).status == 400)
+    gallery = c.get("/forms").text
+    check("forms and layout use the UI kit", 'class="btn btn-primary"' in gallery and "vendor/bootstrap/bootstrap.min.css" in gallery and '"name":"bootstrap5"' in gallery)
 
     print("[starter] caching")
     anon = Client(args.base)

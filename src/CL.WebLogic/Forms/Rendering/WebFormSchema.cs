@@ -15,8 +15,8 @@ public static class WebFormSchema
         ["equalTo"] = "{otherLabel}"
     };
 
-    /// <summary>The schema object (serialize with the default JSON encoder).</summary>
-    public static object Build(WebFormDefinition definition, IEnumerable<WebFieldDefinition> fields, WebFormMessages messages)
+    /// <summary>The schema object (serialize with the default JSON encoder). <paramref name="kit"/>: what the client needs of the form's own UI kit.</summary>
+    public static object Build(WebFormDefinition definition, IEnumerable<WebFieldDefinition> fields, WebFormMessages messages, object? kit = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(messages);
@@ -27,7 +27,7 @@ public static class WebFormSchema
             clientMessages[key] = SecondArgument.TryGetValue(key, out var second) ? template.Replace("{1}", second, StringComparison.Ordinal) : template;
         }
 
-        return new Dictionary<string, object?>
+        var schema = new Dictionary<string, object?>
         {
             ["formId"] = definition.Id,
             ["messages"] = clientMessages,
@@ -36,6 +36,9 @@ public static class WebFormSchema
                 .Select(f => Field(definition, f))
                 .ToList()
         };
+        if (kit is not null)
+            schema["kit"] = kit;
+        return schema;
     }
 
     private static Dictionary<string, object?> Field(WebFormDefinition definition, WebFieldDefinition field)
@@ -52,7 +55,10 @@ public static class WebFormSchema
         if (field.Min is not null) schema["min"] = field.Min;
         if (field.Max is not null) schema["max"] = field.Max;
         if (field.Pattern is not null) schema["pattern"] = field.Pattern;
-        if (field.PatternMessage is not null) schema["messages"] = new Dictionary<string, string> { ["pattern"] = field.PatternMessage };
+        var messages = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (field.PatternMessage is not null) messages["pattern"] = field.PatternMessage;
+        if (field.RequiredMessage is not null) messages["required"] = field.RequiredMessage.Replace("{0}", "{label}", StringComparison.Ordinal);
+        if (messages.Count > 0) schema["messages"] = messages;
         if (field.EqualTo is not null)
         {
             schema["equalTo"] = field.EqualTo;

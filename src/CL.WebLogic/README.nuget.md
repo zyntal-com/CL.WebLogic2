@@ -10,8 +10,11 @@ Web application toolkit for [CodeLogic](https://github.com/zyntal-com/CodeLogic)
   bearer tokens, external providers, tenants — on stores your app supplies
 - Template engine with context-aware encoding, CSP nonces, Markdown and an HTML sanitizer
 - Model-driven forms: validation, conditional fields, repeaters, wizards, uploads, anti-bot
+- UI kits: one JSON file marks up forms, toasts, dialogs and widgets for your CSS framework. No framework is built in;
+  ready files for 17 of them (Bootstrap 4 to 6, Tailwind CSS, daisyUI, Bulma, UIkit and more) are in the repository
+  ([guide](https://zyntal-com.github.io/CL.WebLogic2/guides/ui-kits.html))
 - Widgets, dashboards, realtime (SSE / WebSocket), output and fragment caching, API explorer
-- Plugins contribute routes, forms, widgets and templates; cluster-mode startup checks
+- Plugins contribute routes, forms, widgets, templates and UI kits; cluster-mode startup checks
 - A vanilla JS client runtime with no dependencies
 
 ```csharp

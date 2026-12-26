@@ -1,0 +1,104 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "halfmoon",
+  "extends": "bootstrap5",
+  "description": "Halfmoon 2.0.2, a Bootstrap 5 compatible stylesheet; add the bootstrap5 kit too. Only its CSS is required.",
+  "form": {
+    "parts": {
+      "required": "text-danger-emphasis",
+      "legend": "form-label fs-6",
+      "steps": "nav nav-pills gap-2 mb-3",
+      "step": "nav-link text-body-secondary",
+      "stepCurrent": "nav-link active",
+      "stepDone": "nav-link bg-success-subtle text-success-emphasis",
+      "secondary": "btn btn-secondary",
+      "remove": "btn btn-sm btn-outline-danger"
+    },
+    "types": {
+      "checkboxList": { "parts": { "group": "mb-0" } },
+      "radio": { "parts": { "group": "mb-0" } }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "toast-container position-fixed bottom-0 end-0 p-3",
+      "variants": {
+        "success": "bg-success-subtle border-success-subtle",
+        "info": "bg-info-subtle border-info-subtle",
+        "warning": "bg-warning-subtle border-warning-subtle",
+        "danger": "bg-danger-subtle border-danger-subtle",
+        "primary": "bg-primary-subtle border-primary-subtle",
+        "secondary": "bg-secondary-subtle border-secondary-subtle"
+      },
+      "root": {
+        "class": "toast show text-body",
+        "attributes": { "role": "alert" },
+        "variant": true,
+        "children": [
+          {
+            "class": "d-flex",
+            "children": [
+              { "class": "toast-body flex-grow-1", "slot": "message" },
+              { "tag": "button", "class": "btn-close flex-shrink-0 me-2 my-auto", "slot": "close" }
+            ]
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "root": {
+        "class": "wl-overlay p-3",
+        "children": [
+          {
+            "class": "alert specific-w-350 mw-100 p-4 mb-0 shadow-lg",
+            "variant": true,
+            "children": [
+              { "tag": "h5", "class": "alert-heading", "slot": "title" },
+              { "tag": "p", "class": "mb-0", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "root": {
+        "tag": "dialog",
+        "class": "modal show d-block mw-100 mh-100 p-0 border-0 bg-black bg-opacity-50 text-body",
+        "children": [
+          {
+            "class": "modal-dialog modal-dialog-centered",
+            "children": [
+              {
+                "class": "modal-content",
+                "children": [
+                  {
+                    "class": "modal-header",
+                    "children": [{ "tag": "h5", "class": "modal-title", "slot": "title" }]
+                  },
+                  { "class": "modal-body", "slot": "message" },
+                  {
+                    "class": "modal-footer",
+                    "children": [
+                      { "tag": "button", "class": "btn btn-secondary", "slot": "cancel" },
+                      { "tag": "button", "class": "btn", "slot": "confirm", "variant": true }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "dropdown-menu w-100 mt-1",
+      "option": "dropdown-item text-wrap",
+      "openClass": "show",
+      "activeClass": "active"
+    }
+  },
+  "assets": {
+    "styles": ["vendor/halfmoon/halfmoon.min.css"]
+  }
+}

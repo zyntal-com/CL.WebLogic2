@@ -32,6 +32,12 @@ public sealed class WebFieldAttribute : Attribute
     /// <summary>Help text.</summary>
     public string? Help { get; set; }
 
+    /// <summary>Text joined to the front of the input, such as <c>https://</c>.</summary>
+    public string? Prefix { get; set; }
+
+    /// <summary>Text joined to the end of the input, such as <c>kg</c>.</summary>
+    public string? Suffix { get; set; }
+
     /// <summary>HTML autocomplete hint (e.g. <c>email</c>, <c>new-password</c>).</summary>
     public string? Autocomplete { get; set; }
 

@@ -21,5 +21,6 @@
   <!-- The theme is read from the content root: the project folder under `dotnet run`, the app folder when published. -->
   <ItemGroup>
     <None Update="theme\**\*" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\ui-kits\bootstrap5.uikit.json" Link="ui-kits\bootstrap5.uikit.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -11,7 +11,7 @@ public sealed partial class FormRenderingTests
 {
     private static async Task<string> RenderAsync<T>(bool bootstrap = false, WebFormErrors? errors = null, int step = 0, params (string Key, string Value)[] values)
     {
-        IWebFormRenderer renderer = bootstrap ? new Bootstrap5FormRenderer(FormTestServices.RendererServices()) : new PlainFormRenderer(FormTestServices.RendererServices());
+        var renderer = new WebFormRenderer(FormTestServices.RendererServices(kit: bootstrap ? "bootstrap5" : "plain"));
         var http = new DefaultHttpContext();
         http.Request.Path = "/contact";
         return await renderer.RenderAsync(new WebFormRenderRequest

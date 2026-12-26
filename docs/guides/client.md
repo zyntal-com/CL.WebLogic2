@@ -21,12 +21,13 @@ document.addEventListener('wl:ready', ({ detail: wl }) => {
 | `forms` | Enhances `data-wl-form`: validates with the server's schema, conditional fields, repeaters, upload progress, double-submit guard, shows server errors, runs result commands. `method="get"` forms send their values in the query string; the CSRF field is never sent to another site |
 | `navigation` | Partial navigation: swaps `data-wl-shell`, updates title and meta, restores scroll and focus. Opt out per link with `data-wl-nav="off"`. A page with another layout loads in full (see below). Back or Forward over an in-page `#anchor` jump only scrolls; the page is not fetched again |
 | `modules` | `WebLogic.modules.define('chart', (el, wl) => () => cleanup)` mounted on `data-wl-module="chart"`, unmounted when swapped out |
-| `widgets` | Widget refresh (`data-wl-refresh`), actions (`data-wl-action="/url"` with `data-wl-payload`, `data-wl-confirm`, `data-wl-target`, `data-wl-swap`) |
+| `widgets` | Widget refresh (`data-wl-refresh`), actions (`data-wl-action="/url"` with `data-wl-payload`, `data-wl-confirm` (asked in a dialog), `data-wl-target`, `data-wl-swap`) |
 | `dashboard` | Layout editing: drag and drop, keyboard moves, add, remove, optimistic-concurrency save (saves of one dashboard run one after the other, each with the version the previous one answered) |
 | `realtime` | SSE/WebSocket connect, reconnect with back-off (at once when the browser comes back online), `Last-Event-ID`, `subscribe(type, handler)` |
 | `passkeys` | WebAuthn ceremonies from the server's JSON options: `data-wl-passkey="signin\|register\|verify\|autofill"` buttons, `signIn`, `register`, `verify`, `startAutofill` ([Passkeys](passkeys.md)) |
 | `commands` | Allowlisted server commands: toast, overlay, redirect/navigate (local URLs only), reload, replace, remove, addClass, removeClass |
-| `ui` | Toasts, overlays, field errors, progress bar, screen-reader announcements, through a UI adapter |
+| `ui` | Toasts, overlays, field errors, progress bar, screen-reader announcements, the confirm dialog, marked up by the [UI kit](ui-kits.md) |
+| `save` | Controls that save when they change (`data-wl-save`, see below) |
 | `dom` | Safe builders (`el`, `append`, `swap`, `readJson`); untrusted strings are never assigned to `innerHTML`. `parseHtml`/`swap` go through the `weblogic` Trusted Types policy and remove scripts, `on*` handlers and `javascript:` URLs |
 
 ## Requests
@@ -95,11 +96,54 @@ The click handler sits on `window`, so a handler on the link or the document tha
 wins. Under the default policy nothing in a swap needs a Trusted Types policy of yours. A `<style>` block of
 the fetched page that carried that response's nonce is given the current document's nonce.
 
-## UI adapters
+## Controls that save at once
 
-`client.uiAdapter` selects `plain` (no CSS framework) or `bootstrap5`. Write your own by calling
-`WebLogic.ui.setAdapter({ toast, overlay, showErrors, fieldError, clearErrors, ... })`; any method
-you leave out falls back to the plain adapter.
+`data-wl-save` sends a control's value when it changes: a checkbox or switch, a slider, a select, a text or number input,
+or a button.
+
+```html
+<div data-wl-field="alerts">
+  <label><input type="checkbox" role="switch" name="alerts" data-wl-save="/api/settings"> Alerts</label>
+  <span data-wl-save-status></span>
+</div>
+<input type="range" name="volume" min="0" max="10" value="4" data-wl-save="/api/settings" aria-label="Volume">
+<button type="button" name="pinned" aria-pressed="false" data-wl-save="/api/settings">Pin</button>
+```
+
+```csharp
+b.MapApi("/api/settings", async (r, ct) =>
+{
+    var change = await r.ReadJsonAsync<SettingsChange>(ct);            // { "alerts": true }: only what changed
+    return await settings.ApplyAsync(r.Identity.UserId!, change, ct) ? WebResult.NoContent() : WebResult.Problem(400, "Not allowed.");
+}, "POST");
+```
+
+- **Value:** `true`/`false` for a checkbox, switch or toggle button (`aria-pressed`, or `role="switch"` with
+  `aria-checked`), a number for sliders and number inputs, otherwise text, under the control's `name`
+  (`data-wl-save-name` overrides it). `data-wl-payload` adds JSON, `data-wl-method` changes the method and
+  `data-wl-confirm` asks first.
+- **Order:** one request at a time per control. While it runs only the newest value waits, so answers cannot overtake each
+  other. A slider waits a moment for held arrow keys.
+- **Failure:** any error, `{ "ok": false, "message": "…" }` or a redirect puts the control back to the last value the
+  server confirmed and shows a toast. Text someone typed is not taken away: it stays, marked as not saved. After a lost connection the server may have saved all the same.
+- **Success:** any other 2xx answer. `{ "value": … }` corrects the control, `message` shows a toast and `commands` run.
+- **Feedback:** `data-wl-save-state` is `saving`, `saved` or `failed` on the control, `[data-wl-save-status]` in the same
+  field shows it as text (`data-wl-save-saving`, `-saved`, `-failed` change the words), and it is announced to screen
+  readers. The control is never disabled, so it keeps the focus.
+- **Events** on the control: `wl:save` (cancelable), `wl:save-success`, `wl:save-error`. `WebLogic.save(element)` saves now.
+
+Keep these controls outside a `data-wl-form`, which would send them again. Radio buttons, files, passwords and multiple
+selects are not supported. Without JavaScript nothing is saved, so offer a form where that matters.
+
+## UI kits and handlers
+
+Toasts, overlays, the confirm dialog, field errors and suggestions are marked up by the site's [UI kit](ui-kits.md).
+`WebLogic.ui.use({ toast, overlay, confirm, showErrors, fieldError, clearErrors, ... }, kit?)` replaces single methods in
+code ([Code for the rest](ui-kits.md#code-for-the-rest)); any method you leave out stays standard.
+
+`await WebLogic.ui.confirm('Delete it?', { title, confirm, cancel, variant })` asks in a modal dialog and gives `true` or
+`false`. When partial navigation replaces the page, or the question cannot be shown, the answer is `false`.
+`data-wl-confirm` on an action does the same, with `data-wl-confirm-title`, `-ok`, `-cancel` and `-variant`.
 
 ## Safety rules the client follows
 

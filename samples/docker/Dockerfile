@@ -19,7 +19,7 @@ COPY . .
 COPY --from=codelogic-local / /codelogic-local/
 # A unique version per build, so the cached NuGet folder can never serve an older pack.
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages,sharing=locked \
-    VERSION="5.1.0-docker.$(date +%s)" \
+    VERSION="5.2.0-docker.$(date +%s)" \
  && LOCAL="" && if [ -f /codelogic-local/version.txt ]; then LOCAL="-p:CodeLogicLocal=true -p:CodeLogicLocalFeed=/codelogic-local"; fi \
  && dotnet pack src/CL.WebLogic/CL.WebLogic.csproj -c Release -o /feed -p:Version=$VERSION $LOCAL \
  && dotnet pack src/CL.WebLogic.Data/CL.WebLogic.Data.csproj -c Release -o /feed -p:Version=$VERSION $LOCAL \

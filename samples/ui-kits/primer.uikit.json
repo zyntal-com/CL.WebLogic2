@@ -1,0 +1,144 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "primer",
+  "description": "Primer CSS 22.3.5 (@primer/css, GitHub). Only its CSS is required; the colours are in it, but apply only below data-color-mode, data-light-theme and data-dark-theme. Set these on the html element. The kit sets them to light on forms, toasts, overlays and dialogs: on a site with a dark mode, copy the kit and change each data-color-mode here to your html element's value.",
+  "form": {
+    "invalidField": "errored",
+    "parts": {
+      "form": {
+        "class": "wl-form",
+        "attributes": { "data-color-mode": "light", "data-light-theme": "light", "data-dark-theme": "dark" }
+      },
+      "summary": "bgColor-danger-muted fgColor-danger border borderColor-danger-muted rounded-2 p-3 mb-3",
+      "field": "form-group",
+      "label": "d-block mb-1",
+      "required": "fgColor-danger",
+      "input": "form-control input-block mr-0",
+      "inputGroup": "wl-input-group",
+      "inputGroupText": "wl-input-group__text bgColor-muted borderColor-default fgColor-muted",
+      "check": "form-checkbox my-1",
+      "checkInput": "",
+      "checkLabel": "text-normal",
+      "group": "",
+      "legend": "text-semibold mb-1",
+      "help": "note",
+      "error": "f6 mt-1 text-semibold fgColor-danger",
+      "repeater": "form-group",
+      "repeaterItem": "border rounded-2 px-3 pb-3 mb-2",
+      "steps": "subnav list-style-none",
+      "step": "subnav-item fgColor-muted",
+      "stepCurrent": "subnav-item selected",
+      "stepDone": "subnav-item bgColor-success-muted fgColor-success",
+      "actions": "wl-actions flex-wrap mt-4",
+      "submit": "btn btn-primary",
+      "secondary": "btn",
+      "add": "btn btn-sm",
+      "remove": "btn btn-sm btn-danger"
+    },
+    "types": {
+      "textArea": { "parts": { "input": "form-control input-block short height-auto mr-0" } },
+      "select": { "parts": { "input": "form-select form-control width-full mr-0" } },
+      "multiSelect": { "parts": { "input": "form-control input-block mr-0" } },
+      "range": { "parts": { "input": "d-block width-full" } },
+      "color": { "parts": { "input": "form-control shorter p-1 mr-0" } },
+      "checkbox": { "parts": { "checkLabel": "", "content": "" } },
+      "switch": {
+        "parts": {
+          "check": "wl-check wl-check--switch flex-items-start",
+          "checkInput": "wl-check__input",
+          "checkLabel": "",
+          "content": ""
+        }
+      }
+    }
+  },
+  "ui": {
+    "toast": {
+      "container": "wl-toasts flex-items-end",
+      "closingClass": "Toast--animateOut",
+      "closeDelay": 180,
+      "variants": {
+        "success": "Toast--success",
+        "info": "",
+        "warning": "Toast--warning",
+        "danger": "Toast--error",
+        "primary": "",
+        "secondary": "Toast--loading"
+      },
+      "root": {
+        "class": "Toast Toast--animateIn width-auto m-0 border borderColor-default shadow-floating-small",
+        "attributes": { "data-color-mode": "light", "data-light-theme": "light", "data-dark-theme": "dark" },
+        "variant": true,
+        "children": [
+          { "class": "Toast-icon width-auto px-1" },
+          { "class": "Toast-content wb-break-word", "slot": "message" },
+          { "tag": "button", "class": "Toast-dismissButton flex-shrink-0 f3 lh-condensed-ultra", "slot": "close", "text": "×" }
+        ]
+      }
+    },
+    "overlay": {
+      "variants": {
+        "success": "fgColor-success",
+        "info": "fgColor-accent",
+        "warning": "fgColor-attention",
+        "danger": "fgColor-danger",
+        "primary": "fgColor-accent",
+        "secondary": "fgColor-muted"
+      },
+      "root": {
+        "class": "wl-overlay",
+        "children": [
+          {
+            "class": "wl-overlay__box bgColor-default fgColor-default border borderColor-default rounded-2",
+            "attributes": { "data-color-mode": "light", "data-light-theme": "light", "data-dark-theme": "dark" },
+            "children": [
+              { "tag": "h3", "class": "f3 mb-1", "slot": "title", "variant": true },
+              { "tag": "p", "class": "mb-0", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "variants": { "primary": "btn-primary", "danger": "btn-danger" },
+      "root": {
+        "tag": "dialog",
+        "class": "wl-dialog Box--overlay bgColor-default fgColor-default borderColor-default rounded-2 p-0",
+        "attributes": { "data-color-mode": "light", "data-light-theme": "light", "data-dark-theme": "dark" },
+        "children": [
+          {
+            "class": "p-3 border-bottom",
+            "children": [{ "tag": "h2", "class": "f4 text-semibold", "slot": "title" }]
+          },
+          { "class": "p-3", "slot": "message" },
+          {
+            "class": "wl-actions wl-dialog__actions px-3 pb-3",
+            "children": [
+              { "tag": "button", "class": "btn", "slot": "cancel" },
+              { "tag": "button", "class": "btn", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": {
+      "list": "suggester Box-body scrollable-overlay overflow-y-auto position-absolute top-auto left-0 right-0 z-3 mt-1"
+    },
+    "progress": {
+      "bar": "wl-progress",
+      "active": "wl-progress--active",
+      "done": "wl-progress--done",
+      "failed": "wl-progress--failed"
+    }
+  },
+  "layout": {
+    "widget": "wl-widget",
+    "widgetArea": "wl-widget-area",
+    "dashboard": "wl-dashboard",
+    "dashboardZone": "wl-dashboard-zone"
+  },
+  "assets": {
+    "styles": ["vendor/primer/primer.css"]
+  }
+}

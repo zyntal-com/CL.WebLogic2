@@ -16,6 +16,19 @@
         <li>Uploads are sniffed by content and measured &mdash; the extension is not trusted.</li>
         <li>Without JavaScript the same form posts normally and errors come back with status 422.</li>
       </ul>
+      <h2 class="h6 mt-3">Saved at once</h2>
+      <p>No form and no button: <code>data-wl-save</code> sends the value when it changes, and puts it back when saving fails.</p>
+      <div class="d-flex align-items-center gap-2" data-wl-field="newsletter">
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" role="switch" id="newsletter" name="newsletter" data-wl-save="/forms/preferences"{if:model:newsletter} checked{/if}>
+          <label class="form-check-label" for="newsletter">Newsletter</label>
+        </div>
+        <span data-wl-save-status></span>
+      </div>
+      <div data-wl-field="textSize">
+        <label class="form-label mb-0" for="textSize">Text size</label> <span data-wl-save-status></span>
+        <input class="form-range" type="range" id="textSize" name="textSize" min="1" max="5" value="{model:text_size}" data-wl-save="/forms/preferences">
+      </div>
       <p class="mt-2 mb-0"><a href="/forms/wizard">Multi-step wizard &rarr;</a></p>
     </div></div>
   </div>

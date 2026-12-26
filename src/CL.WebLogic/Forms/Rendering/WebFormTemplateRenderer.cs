@@ -33,12 +33,14 @@ public sealed class WebFormTemplateRenderer : ITemplateFormRenderer
         var action = attributes.GetValueOrDefault("action");
         if (action is not null && !WebUrl.IsLocal(action))
             action = null;
+        if (attributes.ContainsKey("renderer"))
+            throw new InvalidOperationException($"{{form:{name} renderer=\"…\"}} was removed in 5.2: use kit=\"…\" with the name of a registered UI kit.");
         var options = new WebFormRenderOptions
         {
             Action = action,
             CssClass = attributes.GetValueOrDefault("class"),
             SubmitLabel = attributes.GetValueOrDefault("submit"),
-            Renderer = attributes.GetValueOrDefault("renderer")
+            Kit = attributes.GetValueOrDefault("kit")
         };
         var html = await _forms.RenderAsync(context.HttpContext, _forms.Definitions.Get(type), null, options, context.CancellationToken).ConfigureAwait(false);
         context.Output.Append(html);
