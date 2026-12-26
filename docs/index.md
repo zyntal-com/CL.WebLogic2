@@ -22,11 +22,13 @@ start until the security-relevant ones are replaced by your own.
 
 - [Getting started](getting-started.md): a running site in a few minutes.
 - [Guides](guides/index.md): one page per area (security, auth, forms, templates, ...).
+- [WebLogic.UIKit](guides/web-ui-kit.md): our own web UI kit, and how to add it to a site.
 - [Scenarios](scenarios/index.md): how to put the pieces together for a marketing site, a CMS, a
   SaaS app, an API for a mobile client, an intranet, a cluster and more.
 - [Release notes](release-notes.md): what each release brought, newest first.
 - The samples in the repository: `samples/StarterWebsite` (JSON-file persistence) and
   `samples/MiniBlog` (MySQL, admin plugin), runnable as a Docker demo (`samples/docker`).
+  `samples/Showcase` is an order desk with 16 themes ([WebLogic.UIKit](https://zyntal-com.github.io/WebLogic.UIKit/)); start it with `dotnet run`.
 
 ## Principles
 

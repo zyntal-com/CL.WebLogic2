@@ -63,6 +63,9 @@ N times the attempts; account lockout in the shared user store still applies.
 - **Output cache:** register a shared `IOutputCacheStore`, or evicting a tag only clears one node.
 - **Theme:** every node needs the same theme (bake it into the image, or use the Git/Storage source).
 - **Uploads:** store through an `IWebUploadSink` on shared storage (CL.Storage), not the local disk.
+- **Uploads in parts** ([forms guide](../guides/forms.md#large-files-in-parts)): a registered form with an `InParts` field
+  fails the check while `forms.partUploadFolder` is empty (set a folder every node mounts, or allow `WebPartUploads` in
+  `allowNodeLocal`), and warns while `security.audit.ipHashKey` is empty. Forms registered after startup are not seen.
 - **Sticky sessions** are not required. WebSocket/SSE connections stay on the node they connected to;
   the backplane makes sure every node delivers every event.
 - **Health:** point the load balancer at `/_weblogic/health/ready`.

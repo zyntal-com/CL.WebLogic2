@@ -1,0 +1,179 @@
+{layout:layouts/main}
+<div class="wui-page-head"><div><h1>Network</h1><span class="wui-muted">What the shop's line, switches and wireless are doing right now. The numbers are played.</span></div><div class="wui-row" data-wui-shelf="network"></div></div>
+<div data-wui="board" class="wui-divided" id="network" data-remember="network">
+<section data-wui="widget" id="net-traffic" data-title="Internet line" data-wide data-icon="chart"><figure data-wui="traffic" data-live="play.wan.down play.wan.up" data-values="80e6/17e6, 89e6/14e6, 84e6/12e6, 79e6/6e6, 64e6/3e6, 63e6/3e6, 84e6/10e6, 91e6/3e6, 108e6/3e6, 109e6/5e6, 113e6/13e6, 113e6/16e6, 81e6/7e6, 96e6/3e6, 103e6/6e6, 109e6/4e6, 77e6/3e6, 49e6/9e6, 38e6/14e6, 35e6/15e6, 46e6/16e6, 50e6/18e6, 171e6/24e6, 212e6/26e6, 188e6/27e6, 140e6/28e6, 63e6/19e6, 94e6/24e6, 103e6/27e6, 121e6/28e6, 106e6/18e6, 91e6/14e6, 84e6/18e6, 82e6/9e6, 93e6/9e6, 96e6/14e6, 87e6/8e6, 71e6/16e6, 63e6/18e6, 87e6/17e6, 73e6/38e6, 78e6/43e6, 86e6/33e6, 60e6/25e6, 64e6/21e6, 89e6/18e6, 54e6/22e6, 52e6/21e6, 54e6/16e6, 44e6/20e6, 57e6/26e6, 59e6/23e6, 37e6/16e6, 57e6/15e6, 72e6/14e6, 89e6/13e6, 113e6/19e6, 116e6/14e6, 114e6/20e6, 88e6/13e6"><figcaption>203.0.113.24</figcaption></figure></section>
+<section data-wui="widget" id="net-traffic-files" data-title="File server" data-icon="file"><figure data-wui="traffic" data-unit="byte" data-live="play.nas.down play.nas.up" data-values="4.0e6/35.8e6, 5.8e6/36.1e6, 8.7e6/34.9e6, 10.5e6/43.6e6, 10.8e6/48.4e6, 10.6e6/44.6e6, 10.4e6/59.4e6, 11.3e6/49.1e6, 10.3e6/52.4e6, 10.4e6/48.3e6, 11.3e6/47.0e6, 10.7e6/49.3e6, 12.0e6/48.4e6, 12.7e6/50.2e6, 17.0e6/38.7e6, 16.5e6/28.7e6, 14.1e6/32.7e6, 12.2e6/26.7e6, 11.4e6/21.1e6, 13.1e6/13.4e6, 11.4e6/23.1e6, 11.7e6/28.6e6, 15.6e6/37.7e6, 8.1e6/31.3e6, 5.0e6/31.2e6, 5.7e6/24.4e6, 6.8e6/29.8e6, 7.3e6/39.4e6, 6.0e6/33.1e6, 7.7e6/42.2e6, 8.2e6/46.8e6, 6.6e6/43.8e6, 12.6e6/30.5e6, 12.7e6/39.0e6, 10.5e6/37.4e6, 9.7e6/33.0e6, 8.7e6/35.2e6, 8.2e6/37.1e6, 1.1e6/45.4e6, 0.5e6/37.6e6, 3.7e6/43.6e6, 1.0e6/51.0e6, 1.5e6/57.3e6, 4.4e6/53.1e6, 6.7e6/46.0e6, 10.4e6/50.3e6, 5.6e6/48.7e6, 4.8e6/47.3e6, 4.1e6/53.9e6, 5.8e6/49.5e6, 8.6e6/33.5e6, 1.6e6/30.9e6, 4.8e6/19.8e6, 1.4e6/26.1e6, 3.6e6/28.6e6, 0.4e6/25.2e6, 1.5e6/25.8e6, 5.0e6/31.4e6, 4.8e6/31.9e6, 5.4e6/39.7e6"><figcaption>192.168.10.20</figcaption></figure></section>
+<section data-wui="widget" data-title="The shop's network" data-icon="network" data-wide="all" id="n-map-tree">
+<ul data-wui="netmap" data-live="shop." aria-label="The network of Harbour" id="n-map">
+<li data-id="net" data-kind="internet" data-note="203.0.113.24" data-value="up">Internet<ul>
+<li data-id="router" data-kind="router" data-note="192.168.1.1" data-value="up" data-load="46">Router<ul>
+<li data-id="switch" data-kind="switch" data-note="192.168.1.2" data-value="up" data-load="58">Switch, back room<ul>
+<li data-id="till1" data-kind="till" data-note="192.168.1.21" data-value="up" data-load="6">Till 1</li>
+<li data-id="till2" data-kind="till" data-note="192.168.1.22" data-value="up" data-load="9">Till 2</li>
+<li data-id="nas" data-kind="disk" data-note="192.168.1.10" data-value="up" data-load="72">Files and backup</li>
+<li data-id="office" data-kind="desktop" data-note="192.168.1.31" data-value="up" data-load="24">Office computer</li>
+<li data-id="printer" data-kind="printer" data-note="192.168.1.40" data-value="down">Label printer</li></ul></li>
+<li data-id="shop" data-kind="wifi" data-note="192.168.1.3" data-value="up" data-load="35">Wi-Fi, shop<ul>
+<li data-id="handheld" data-kind="phone" data-note="192.168.1.51" data-value="up" data-load="12">Stock scanner</li>
+<li data-id="screen" data-kind="tv" data-note="192.168.1.52" data-value="up" data-load="41">Window screen</li>
+<li data-id="music" data-kind="speaker" data-note="192.168.1.53" data-value="up" data-load="5">Music</li></ul></li>
+<li data-id="yard" data-kind="wifi" data-note="192.168.1.4" data-value="slow" data-load="18">Wi-Fi, store room<ul>
+<li data-id="cam1" data-kind="camera" data-note="192.168.1.61" data-value="up" data-load="28">Camera, door</li>
+<li data-id="cam2" data-kind="camera" data-note="192.168.1.62" data-value="slow" data-load="11">Camera, yard</li>
+<li data-id="heat" data-kind="meter" data-note="192.168.1.70" data-value="up" data-load="2">Heat meter</li></ul></li>
+<li data-id="guest" data-kind="wifi" data-note="10.0.20.1" data-value="up" data-load="22" data-folded>Guest Wi-Fi<ul>
+<li data-kind="phone">Phone 1</li><li data-kind="phone">Phone 2</li><li data-kind="phone">Phone 3</li><li data-kind="phone">Phone 4</li><li data-kind="phone">Phone 5</li><li data-kind="phone">Phone 6</li><li data-kind="phone">Phone 7</li><li data-kind="phone">Phone 8</li><li data-kind="laptop">Laptop 1</li><li data-kind="laptop">Laptop 2</li><li data-kind="laptop">Laptop 3</li><li data-kind="laptop">Laptop 4</li></ul></li></ul></li></ul></li>
+</ul>
+</section>
+<section data-wui="widget" id="net-uptime" data-title="Uptime" data-icon="clock">
+<figure data-wui="uptime" data-values="1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.98,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.72,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.991,1,1,1">Harbour web shop</figure>
+<figure data-wui="uptime" data-values=",,,,,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0.35,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1">Card payments</figure>
+<figure data-wui="uptime" data-per="hour" data-live="play.till.hour" data-now-live="play.till.now" data-values="1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.9,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.4">Till by the door, 10.0.4.12</figure></section>
+<section data-wui="widget" id="net-ping" data-title="Name server" data-icon="timer"><figure data-wui="ping" data-live="play.ping.dns" data-slow="100" data-values="12,14,16,18,16,17,13,12,8,11,9,9,9,9,9,10,13,13,13,15,14,12,11,13,10,9,11,13,13,14,14,27,9,9,10,10,9,8,8,8,8,9,8,9,8,8,10,9,8,8,9,9,10,12,13,13,15,16,16,12"><figcaption>203.0.113.53</figcaption></figure></section>
+<section data-wui="widget" data-wide id="net-switch" data-icon="switch" data-title="Shop switch">
+  <ol data-wui="ports" data-rows="2" data-name="shop-switch" data-power="120" aria-label="Ports of the shop switch">
+    <li data-speed="1000" data-load="22" data-about="192.168.10.21 · Tills">Till 1</li>
+    <li data-speed="1000" data-load="9" data-about="192.168.10.22 · Tills">Till 2</li>
+    <li data-speed="100" data-load="2" data-about="192.168.10.31 · Tills">Card terminal 1</li>
+    <li data-speed="100" data-load="1" data-about="192.168.10.32 · Tills">Card terminal 2</li>
+    <li data-speed="100" data-load="0" data-about="192.168.10.41 · Tills">Receipt printer</li>
+    <li data-state="down">Till 3, for the summer</li>
+    <li data-speed="2500" data-poe="13.8" data-load="58" data-about="192.168.1.11 · Shop floor">Wi-Fi, shop floor</li>
+    <li data-speed="2500" data-poe="12.4" data-load="31" data-about="192.168.1.12 · Upper floor">Wi-Fi, café</li>
+    <li data-speed="1000" data-poe="11.9" data-load="12" data-about="192.168.1.13 · Storeroom">Wi-Fi, storeroom</li>
+    <li data-state="off" data-about="Closed by the office">Wall socket, café</li>
+    <li data-speed="100" data-poe="6.2" data-load="44" data-about="192.168.30.51 · Cameras">Camera, entrance</li>
+    <li data-speed="100" data-poe="5.9" data-load="41" data-about="192.168.30.52 · Cameras">Camera, tills</li>
+    <li data-speed="100" data-poe="6.4" data-load="38" data-about="192.168.30.53 · Cameras">Camera, quay</li>
+    <li data-state="error" data-poe="0" data-about="192.168.30.54 · It draws more power than it may">Camera, back yard</li>
+    <li data-speed="1000" data-load="4" data-about="192.168.20.14 · Office">Office desk 1</li>
+    <li data-speed="1000" data-load="17" data-about="192.168.20.15 · Office">Office desk 2</li>
+    <li data-speed="1000" data-load="1" data-about="192.168.20.40 · Office">Label printer</li>
+    <li data-state="down">Meeting room</li>
+    <li data-speed="1000" data-load="6" data-poe="3.1" data-about="192.168.20.61 · Office">Telephone, office</li>
+    <li data-speed="100" data-load="1" data-poe="2.8" data-about="192.168.20.62 · Shop">Telephone, shop</li>
+    <li data-speed="100" data-load="3" data-poe="7.5" data-about="192.168.40.5 · Signs">Window sign</li>
+    <li data-state="down">Spare</li>
+    <li data-state="off" data-about="Closed by the office">Spare</li>
+    <li data-state="off" data-about="Closed by the office">Spare</li>
+    <li data-port="F1" data-kind="fibre" data-speed="10000" data-load="35" data-about="192.168.1.2 · To the cabinet in the storeroom">Storeroom switch</li>
+    <li data-port="F2" data-kind="fibre" data-state="down">Spare slot</li>
+  </ol>
+</section>
+<section data-wui="widget" id="net-small-switch" data-icon="switch" data-title="Storeroom switch">
+  <ol data-wui="ports" data-rows="1" data-name="store-switch" data-chosen="5" aria-label="Ports of the storeroom switch">
+    <li data-speed="10000" data-load="35" data-about="192.168.1.1 · Up to the shop">Shop switch</li>
+    <li data-speed="1000" data-load="64" data-about="192.168.50.10 · Storage">File storage</li>
+    <li data-speed="1000" data-load="8" data-about="192.168.20.77 · Storeroom">Stock computer</li>
+    <li data-state="down">Work bench</li>
+    <li data-speed="100" data-poe="1.9" data-load="5" data-about="192.168.40.21 · Doors">Door reader</li>
+    <li data-state="off" data-about="Closed by the office">Spare</li>
+  </ol>
+</section>
+<section data-wui="widget" id="net-ping-router" data-title="Router" data-icon="router"><figure data-wui="ping" data-look="dots" data-keep="40" data-live="play.ping.router" data-values="1.1,1.3,1.0,1.0,1.1,1.3,1.5,1.5,1.3,1.6,1.5,1.2,1.0,1.0,1.0,1.0,1.0,1.1,1.1,0.6,0.8,1.2,1.4,1.3,1.4,1.0,0.4,0.5,0.4,0.7,0.4,0.4,0.4,1.0,0.9,0.5,0.4,0.7,0.9,1.0"><figcaption>192.168.10.1</figcaption></figure></section>
+<section data-wui="widget" data-icon="terminal" data-title="Router log" data-wide id="net-log">
+<ol data-wui="log" data-live="net.log" data-keep="500" aria-label="Router log">
+<li data-level="info"><time datetime="2026-12-26T13:58:02">13:58:02</time> <b>dhcp</b> 192.168.10.41 given to Reception tablet</li>
+<li data-level="debug"><time datetime="2026-12-26T13:58:02">13:58:02</time> <b>dhcp</b> Lease lasts 12 hours, renewed after 6</li>
+<li data-level="info"><time datetime="2026-12-26T13:58:40">13:58:40</time> <b>wifi</b> Reception tablet joined Harbour on 5 GHz</li>
+<li data-level="info"><time datetime="2026-12-26T13:59:11">13:59:11</time> <b>till</b> Till 1 opened the day with 42 products changed</li>
+<li data-level="warning"><time datetime="2026-12-26T13:59:47">13:59:47</time> <b>wan</b> Answer from 203.0.113.1 took 412 ms</li>
+<li data-level="debug"><time datetime="2026-12-26T14:00:05">14:00:05</time> <b>dns</b> orders.harbour.example is 10.0.0.12, kept for 300 s</li>
+<li data-level="error"><time datetime="2026-12-26T14:00:31">14:00:31</time> <b>backup</b> No answer from 192.168.10.12 after 3 tries</li>
+<li data-level="info"><time datetime="2026-12-26T14:00:33">14:00:33</time> <b>backup</b> Trying again at 14:15</li>
+<li data-level="info"><time datetime="2026-12-26T14:01:02">14:01:02</time> <b>wifi</b> Stock scanner 2 went from Office to Storeroom</li>
+<li data-level="warning"><time datetime="2026-12-26T14:01:20">14:01:20</time> <b>wifi</b> Channel 6 is crowded: 7 other networks heard</li>
+<li data-level="info"><time datetime="2026-12-26T14:01:58">14:01:58</time> <b>vpn</b> Workshop connected from 203.0.113.88</li>
+<li data-level="debug"><time datetime="2026-12-26T14:02:11">14:02:11</time> <b>ntp</b> Clock corrected by 3 ms</li>
+</ol>
+</section>
+<section data-wui="widget" id="net-ping-warehouse" data-title="Warehouse link" data-icon="wifi"><figure data-wui="ping" data-live="play.ping.warehouse" data-slow="100" data-values="44,53,49,44,57,42,45,61,52,55,66,62,,,57,54,54,58,55,52,43,40,46,46,39,33,52,58,60,40,44,46,57,58,55,57,118,131,,96,51,62,50,44,45,45,42,34,50,56,45,35,104,53,64,66,57,57,39,34"><figcaption>10.0.8.1</figcaption></figure></section>
+<section data-wui="widget" data-icon="grid" data-title="Addresses in the shop" data-wide id="net-addresses">
+<ul data-wui="addresses" data-net="192.168.10.0/24" data-live="net.host" aria-label="Addresses in the shop">
+<li>192.168.10.1 Router</li>
+<li>192.168.10.2 Switch in the office</li>
+<li>192.168.10.3 Access point, shop</li>
+<li>192.168.10.4 Access point, storeroom</li>
+<li>192.168.10.10 Till 1</li>
+<li>192.168.10.11 Till 2</li>
+<li>192.168.10.13 Label printer</li>
+<li>192.168.10.14 Receipt printer</li>
+<li>192.168.10.20 Camera, entrance</li>
+<li>192.168.10.21 Camera, storeroom</li>
+<li>192.168.10.22 Camera, yard</li>
+<li>192.168.10.40 Office computer</li>
+<li>192.168.10.41 Reception tablet</li>
+<li>192.168.10.42 Stock scanner 1</li>
+<li>192.168.10.43 Stock scanner 2</li>
+<li>192.168.10.44 Anna's laptop</li>
+<li>192.168.10.46 Jonas's phone</li>
+<li>192.168.10.47 Music player</li>
+<li>192.168.10.48 Window display</li>
+<li>192.168.10.51 Coffee machine</li>
+<li>192.168.10.52 Thermostat</li>
+<li>192.168.10.60 Guest phone</li>
+<li>192.168.10.61 Guest phone</li>
+<li>192.168.10.63 Guest laptop</li>
+<li>192.168.10.67 Guest phone</li>
+<li>192.168.10.68 Guest tablet</li>
+<li>192.168.10.72 Guest phone</li>
+<li data-state="offline">192.168.10.12 Backup drive</li>
+<li data-state="offline">192.168.10.23 Camera, back door</li>
+<li data-state="offline">192.168.10.49 Old office computer</li>
+<li data-state="conflict">192.168.10.45 Scale at the counter, and an unknown device</li>
+<li data-state="reserved">192.168.10.200-219 Desk phones</li>
+<li data-state="reserved">192.168.10.240-243 Card terminals</li>
+</ul>
+</section>
+<section data-wui="widget" data-icon="wifi" data-title="Wi-Fi around us" id="net-channels">
+<table data-wui="channels" aria-label="Wi-Fi around us">
+<thead><tr><th>Network</th><th>Channel</th><th>Width, MHz</th><th>Signal, dBm</th></tr></thead>
+<tbody>
+<tr data-own><td>Harbour</td><td>6</td><td>20</td><td data-wui-live="net.wifi.n1">-46</td></tr>
+<tr><td>Fjordbageri</td><td>1</td><td>20</td><td data-wui-live="net.wifi.n2">-71</td></tr>
+<tr><td>Klinik Nord</td><td>6</td><td>20</td><td data-wui-live="net.wifi.n3">-63</td></tr>
+<tr><td>Lund 2nd floor</td><td>4</td><td>20</td><td>-78</td></tr>
+<tr><td>Gallery-guest</td><td>9</td><td>20</td><td>-82</td></tr>
+<tr><td>Studio Birk</td><td>11</td><td>20</td><td data-wui-live="net.wifi.n4">-74</td></tr>
+<tr><td>Printer setup</td><td>1</td><td>20</td><td>-85</td></tr>
+<tr data-own><td>Harbour</td><td>36</td><td>80</td><td data-wui-live="net.wifi.n5">-52</td></tr>
+<tr><td>Klinik Nord</td><td>44</td><td>40</td><td data-wui-live="net.wifi.n6">-68</td></tr>
+<tr><td>Fjordbageri</td><td>52</td><td>80</td><td>-79</td></tr>
+<tr><td>Studio Birk</td><td>100</td><td>80</td><td data-wui-live="net.wifi.n7">-73</td></tr>
+<tr><td>Cafe Molen</td><td>116</td><td>40</td><td>-81</td></tr>
+<tr><td>Lund 2nd floor</td><td>149</td><td>40</td><td>-77</td></tr>
+</tbody>
+</table>
+</section>
+<section data-wui="widget" id="net-cabinet" data-title="Cabinet in the storeroom" data-icon="server">
+  <ol data-wui="rack" data-units="12" data-name="cabinet" aria-label="Cabinet in the storeroom">
+    <li data-key="patch" data-at="12" data-icon="link" data-front="ports" data-value="24 / 24" data-value-name="Sockets in use" data-about="Every wall socket ends here">Patch panel</li>
+    <li data-key="router" data-at="11" data-icon="router" data-value="312 Mbit/s" data-value-name="Traffic" data-temperature="41" data-about="203.0.113.24 outside, 192.168.1.1 inside">Router</li>
+    <li data-key="switch" data-at="10" data-icon="port" data-front="ports" data-value="17 / 26" data-value-name="Ports in use" data-temperature="33" data-about="192.168.1.2">Shop switch</li>
+    <li data-key="recorder" data-at="8" data-icon="camera" data-front="vents" data-value="21 days" data-value-name="Keeps" data-temperature="34" data-about="192.168.30.10 · Four cameras">Camera recorder</li>
+    <li data-key="server" data-at="5" data-size="2" data-icon="server" data-front="disks" data-value="38 %" data-value-name="Load" data-temperature="31" data-about="192.168.50.5 · Orders and stock">Shop server</li>
+    <li data-key="files" data-at="4" data-icon="file" data-value="71 %" data-value-name="Full" data-temperature="32" data-about="192.168.50.10">Files</li>
+    <li data-key="copy" data-at="4" data-icon="copy" data-state="off" data-about="192.168.50.11 · Wakes at 02:00">Nightly copy</li>
+    <li data-key="battery" data-at="1" data-size="2" data-icon="battery" data-front="screen" data-value="100 %" data-value-name="Charged" data-temperature="27" data-about="192.168.1.9 · 46 minutes without mains">Backup battery</li>
+  </ol>
+</section>
+<section data-wui="widget" data-icon="swap" data-title="From one side to the other" data-wide id="n-map-side">
+<ul data-wui="netmap" data-way="side" aria-label="The office upstairs">
+<li data-id="up-router" data-kind="router" data-note="192.168.2.1" data-value="up">Office router<ul>
+<li data-id="up-server" data-kind="server" data-note="192.168.2.10" data-value="up" data-load="64">Web shop<ul>
+<li data-id="up-db" data-kind="disk" data-note="192.168.2.11" data-value="up" data-load="48">Orders</li>
+<li data-id="up-img" data-kind="disk" data-note="192.168.2.12" data-value="up" data-load="81">Pictures</li></ul></li>
+<li data-id="up-wifi" data-kind="wifi" data-note="192.168.2.3" data-value="up" data-load="26">Wi-Fi, office<ul>
+<li data-id="up-anna" data-kind="laptop" data-note="192.168.2.41" data-value="up" data-load="19">Anna's laptop</li>
+<li data-id="up-ole" data-kind="laptop" data-note="192.168.2.42" data-value="slow" data-load="7">Ole's laptop</li>
+<li data-id="up-phone" data-kind="phone" data-note="192.168.2.43" data-value="up" data-load="3">Desk phone</li></ul></li>
+<li data-id="up-print" data-kind="printer" data-note="192.168.2.40" data-value="up" data-load="1" data-also="up-server">Printer</li></ul></li>
+</ul>
+</section>
+<section data-wui="widget" data-icon="target" data-title="All around the router" data-wide id="n-map-ring">
+<div data-wui="netmap" data-look="ring" data-live="shop." aria-label="The same network as rings"><script type="application/json">
+{"nodes":[{"id":"net","name":"Internet","kind":"internet","state":"up","note":"203.0.113.24"},{"id":"router","name":"Router","kind":"router","state":"up","note":"192.168.1.1"},{"id":"switch","name":"Switch","kind":"switch","state":"up","note":"192.168.1.2"},{"id":"shop","name":"Wi-Fi, shop","kind":"wifi","state":"up","note":"192.168.1.3"},{"id":"yard","name":"Wi-Fi, store room","kind":"wifi","state":"slow","note":"192.168.1.4"},{"id":"till1","name":"Till 1","kind":"till","state":"up","note":"192.168.1.21"},{"id":"till2","name":"Till 2","kind":"till","state":"up","note":"192.168.1.22"},{"id":"nas","name":"Files and backup","kind":"disk","state":"up","note":"192.168.1.10"},{"id":"office","name":"Office computer","kind":"desktop","state":"up","note":"192.168.1.31"},{"id":"printer","name":"Label printer","kind":"printer","state":"down","note":"192.168.1.40"},{"id":"handheld","name":"Stock scanner","kind":"phone","state":"up","note":"192.168.1.51"},{"id":"screen","name":"Window screen","kind":"tv","state":"up","note":"192.168.1.52"},{"id":"music","name":"Music","kind":"speaker","state":"up","note":"192.168.1.53"},{"id":"cam1","name":"Camera, door","kind":"camera","state":"up","note":"192.168.1.61"},{"id":"cam2","name":"Camera, yard","kind":"camera","state":"slow","note":"192.168.1.62"},{"id":"heat","name":"Heat meter","kind":"meter","state":"up","note":"192.168.1.70"}],
+"links":[{"from":"net","to":"router","load":46},{"from":"router","to":"switch","load":58},{"from":"router","to":"shop","load":35},{"from":"router","to":"yard","load":18},{"from":"switch","to":"till1","load":6},{"from":"switch","to":"till2","load":9},{"from":"switch","to":"nas","load":72},{"from":"switch","to":"office","load":24},{"from":"switch","to":"printer"},{"from":"shop","to":"handheld","load":12},{"from":"shop","to":"screen","load":41},{"from":"shop","to":"music","load":5},{"from":"yard","to":"cam1","load":28},{"from":"yard","to":"cam2","load":11},{"from":"yard","to":"heat","load":2},{"from":"shop","to":"yard"}]}
+</script></div>
+</section>
+</div>

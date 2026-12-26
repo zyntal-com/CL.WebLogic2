@@ -24,6 +24,9 @@ Thumbs.db
 samples/**/data/
 !samples/**/data/.gitkeep
 
+# Python caches
+__pycache__/
+
 # Docs output
 docs-output/
 docs/api/*.yml

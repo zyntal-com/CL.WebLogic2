@@ -13,9 +13,10 @@ namespace CL.WebLogic.Forms.Services;
 /// <summary>
 /// Form endpoints, always registered: remote field validation
 /// (<c>POST /_weblogic/forms/{form}/validate/{field}</c>, CSRF-protected) and options/search
-/// (<c>GET /_weblogic/forms/options/{provider}?q=</c>, access decided per provider). Both are rate limited.
+/// (<c>GET /_weblogic/forms/options/{provider}?q=</c>, access decided per provider), both rate limited, and uploads in
+/// parts (<c>/_weblogic/forms/{form}/upload/{field}</c> and <c>/_weblogic/forms/upload-parts</c>).
 /// </summary>
-public sealed class FormsContributor : IWebContributor
+public sealed partial class FormsContributor : IWebContributor
 {
     /// <summary>Contributor id.</summary>
     public const string ContributorId = "weblogic.forms";
@@ -64,6 +65,7 @@ public sealed class FormsContributor : IWebContributor
             .WithRateLimit(ratePolicy)
             .WithName("weblogic.forms.options")
             .WithDescription("Options and search results of a form options provider (access per provider)");
+        MapUploads(builder, ratePolicy);
         return Task.CompletedTask;
     }
 

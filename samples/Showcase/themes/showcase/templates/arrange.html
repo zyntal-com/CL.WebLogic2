@@ -1,0 +1,20 @@
+{layout:layouts/main}
+<div class="wui-page-head"><div><h1>Arrange</h1><span class="wui-muted">Press “Edit layout”: pull widgets to another place or group, name the groups, and save. Or put it all back.</span></div></div>
+<div data-wui="arrange" id="my-page" data-name="overview" data-save="/arrange" data-layout="{model:Overview}">
+<section data-title="Today" id="today"><div data-wui="board">
+<section data-wui="widget" id="a-sales" data-title="Sales today" data-icon="trend"><dl class="wui-stat"><dt>Sales</dt><dd>12,480 kr.</dd></dl></section>
+<section data-wui="widget" id="a-orders" data-title="Orders" data-icon="edit"><p>Four orders are waiting, and one is overdue.</p><button class="wui-button wui-small" type="button" data-demo="notify">See them</button></section>
+<section data-wui="widget" id="a-weather" data-title="Wind" data-icon="wind"><output data-wui="compass" data-value="225" data-speed="7" data-unit=" m/s">At the pier</output></section>
+</div></section>
+<section data-title="This month" id="month"><div data-wui="board">
+<section data-wui="widget" id="a-goal" data-title="Goal" data-icon="target"><meter data-wui="gauge" min="0" max="100" value="68" data-unit="%" aria-label="Goal of the month"></meter></section>
+<section data-wui="widget" id="a-groups" data-title="By group" data-icon="pie"><figure data-wui="chart" data-type="doughnut" data-height="180"><figcaption>Sales by group</figcaption><table><thead><tr><th>Group</th><th>Sales</th></tr></thead><tbody><tr><td>Furniture</td><td>420</td></tr><tr><td>Lights</td><td>230</td></tr><tr><td>Rope</td><td>110</td></tr></tbody></table></figure></section>
+<section data-wui="widget" id="a-notes" data-title="Notes" data-icon="note" hidden><p>Ask Lund Møbler about the oak.</p></section>
+</div></section>
+</div>
+
+<h2>Lists as well</h2>
+<div data-wui="arrange" id="my-links" data-name="links" class="arrange-links" data-save="/arrange" data-layout="{model:Links}">
+<section data-title="Shop" id="links-shop"><ul class="wui-items" data-wui="drag"><li data-id="orders"><span class="wui-icon-edit">Orders</span></li><li data-id="customers"><span class="wui-icon-users">Customers</span></li><li data-id="invoices"><span class="wui-icon-receipt">Invoices</span></li></ul></section>
+<section data-title="House" id="links-house"><ul class="wui-items" data-wui="drag"><li data-id="heating"><span class="wui-icon-thermometer">Heating</span></li><li data-id="cameras"><span class="wui-icon-camera">Cameras</span></li></ul></section>
+</div>

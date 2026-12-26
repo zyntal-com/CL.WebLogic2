@@ -92,6 +92,7 @@ public sealed partial class WebFormRenderer
             if ((field.File?.MaxFiles ?? 1) > 1) html.Append(" multiple");
             var accept = field.File?.Extensions.Count > 0 ? field.File.Extensions : (field.File?.ImagesOnly == true ? ["image/*"] : []);
             if (accept.Count > 0) html.Append(" accept=\"").Append(A(string.Join(',', accept))).Append('"');
+            if (field.File is { InParts: true } rules) InParts(html, pass.Request.Definition.Id, state.Key, rules);
         }
         else
         {
@@ -106,6 +107,17 @@ public sealed partial class WebFormRenderer
         }
         Marker(html, state, outermost);
         html.Append('>');
+    }
+
+    /// <summary>Where the client sends the parts, and the limits it can check before it starts.</summary>
+    private static void InParts(StringBuilder html, string formId, string key, WebFileRules rules)
+    {
+        html.Append(" data-wl-upload=\"").Append(A($"/_weblogic/forms/{Uri.EscapeDataString(formId)}/upload/{Uri.EscapeDataString(key)}")).Append('"');
+        foreach (var (name, limit) in new (string, long?)[] { ("max-files", rules.MaxFiles), ("max-bytes", rules.MaxBytes), ("max-total", rules.MaxTotalBytes), ("max-width", rules.MaxWidth), ("max-height", rules.MaxHeight) })
+        {
+            if (limit is { } value)
+                html.Append(" data-wl-").Append(name).Append("=\"").Append(value.ToString(CultureInfo.InvariantCulture)).Append('"');
+        }
     }
 
     private static void AppendTextArea(Pass pass, FieldState state, WebUiKitElement element, bool outermost)

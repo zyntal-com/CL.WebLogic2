@@ -31,6 +31,7 @@ public sealed class WebFormMessages
         ["fileTooLarge"] = "{0}: {1} is larger than {2}.",
         ["filesTooLarge"] = "{0}: the files together are larger than {1}.",
         ["fileType"] = "{0}: {1} is not an allowed file type.",
+        ["fileGone"] = "{0}: the upload is not complete or has expired. Choose the file again.",
         ["fileContent"] = "{0}: the content of {1} does not match its type.",
         ["imageOnly"] = "{0}: {1} is not an image.",
         ["imageSize"] = "{0}: {1} is larger than {2}×{3} pixels.",

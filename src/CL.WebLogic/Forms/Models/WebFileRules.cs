@@ -15,6 +15,9 @@ public sealed record WebFileRules
     /// <summary>Maximum bytes of all files of the field together (null = no limit beyond the body limit).</summary>
     public long? MaxTotalBytes { get; init; }
 
+    /// <summary>The client may send files in parts before the form (see <c>WebFileAttribute.InParts</c>).</summary>
+    public bool InParts { get; init; }
+
     /// <summary>Only images (PNG, JPEG, GIF, WebP, BMP — checked by content).</summary>
     public bool ImagesOnly { get; init; }
 

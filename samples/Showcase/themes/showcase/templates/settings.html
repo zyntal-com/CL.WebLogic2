@@ -1,0 +1,17 @@
+{layout:layouts/main}
+<div class="wui-page-head"><h1>Settings</h1></div>
+<section class="wui-card site-narrow"><div class="wui-card-body">
+  <nav class="wui-tabs" data-wui="tabs" aria-label="Settings"><a class="wui-tab" href="#list">The list</a><a class="wui-tab" href="#messages">Messages</a><a class="wui-tab" href="#shop">The shop</a></nav>
+  <div id="list" class="wui-form">
+    <div class="wui-field" data-wl-field="pageSize" data-wui="range"><label class="wui-label" for="size">Orders per page: <output>{model:pageSize}</output></label><input class="wui-range" type="range" id="size" name="pageSize" min="4" max="20" value="{model:pageSize}" data-wl-save="/settings"><span data-wl-save-status></span></div>
+    <div data-wl-field="showDrafts"><div class="wui-check"><input class="wui-box wui-switch" type="checkbox" role="switch" id="drafts" name="showDrafts" data-wl-save="/settings" {if:model:showDrafts}checked{/if}><label for="drafts">Show drafts among all orders</label></div><span data-wl-save-status></span></div>
+  </div>
+  <div id="messages" class="wui-form">
+    <div data-wl-field="liveMessages"><div class="wui-check"><input class="wui-box wui-switch" type="checkbox" role="switch" id="live" name="liveMessages" data-wl-save="/settings" {if:model:liveMessages}checked{/if}><label for="live">Tell every open window when an order changes</label></div><span data-wl-save-status></span></div>
+    <p class="wui-help">These settings have no save button: each one is sent when you change it, and goes back by itself if the server says no.</p>
+  </div>
+  <div id="shop">
+    <ul class="wui-items"><li><span>Name</span><strong>{model:shopName}</strong></li><li><span>Owner</span><strong>{model:owner|default:not told yet}</strong></li><li><span>Goal for a month</span><strong>{model:goal},000</strong></li></ul>
+    <p class="site-tools"><a class="wui-button" href="/settings/shop">Set up the shop</a></p>
+  </div>
+</div></section>

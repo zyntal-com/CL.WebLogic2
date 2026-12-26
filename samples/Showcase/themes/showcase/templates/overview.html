@@ -1,0 +1,34 @@
+{layout:layouts/main}
+<div class="wui-page-head">
+  <h1>{model:greeting}, {model:shop}</h1>
+  <div class="wui-row"><button class="wui-button wui-line" type="button" commandfor="about" command="show-modal">What is this?</button><a class="wui-button wui-icon-plus" href="/orders/new">New order</a></div>
+</div>
+<div class="wui-stack">
+  <div class="wui-grid site-stats">
+    <a class="wui-card wui-stat" href="/orders"><span>Last 30 days</span><strong>{model:month}</strong><span class="wui-badge wui-success wui-dot">{model:share}% of the goal</span></a>
+    <a class="wui-card wui-stat" href="/orders?status=open"><span>Open orders</span><strong>{model:open}</strong><span class="wui-badge wui-info wui-dot">Waiting for payment</span></a>
+    <a class="wui-card wui-stat" href="/orders?status=overdue"><span>Overdue</span><strong>{model:overdue}</strong><span class="wui-badge wui-danger wui-dot">Needs you</span></a>
+    <a class="wui-card wui-stat" href="/orders?status=draft"><span>Drafts</span><strong>{model:drafts}</strong><span class="wui-badge wui-neutral wui-dot">Not sent yet</span></a>
+  </div>
+  <div class="wui-split">
+    <section class="wui-card">
+      <div class="wui-card-head"><h2>Newest orders</h2><a class="wui-button wui-soft wui-small" href="/orders">See all</a></div>
+      <div class="wui-card-body">{partial:/partials/order-table}</div>
+    </section>
+    <div class="wui-stack">
+      <section class="wui-card">
+        <div class="wui-card-head"><h2>Goal for a month</h2></div>
+        <div class="wui-card-body wui-row site-goal">
+          <div class="wui-ring" role="img" aria-label="{model:share} percent of the goal"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="42" pathLength="100" stroke-dasharray="{model:share} 100"/></svg><strong>{model:share}%</strong></div>
+          <div class="site-grow"><svg class="wui-spark" data-wui="spark" data-values="{model:spark}" role="img" aria-label="Sales per day for {model:days} days, at most {model:best}"></svg><small class="wui-muted">The last {model:days} days. The goal is {model:goal},000.</small></div>
+        </div>
+      </section>
+      <div data-wl-module="activity">{widget:activity}</div>
+    </div>
+  </div>
+</div>
+<dialog class="wui-dialog" id="about" aria-labelledby="about-t">
+  <div class="wui-dialog-head"><h2 id="about-t">A shop that does not exist</h2><button class="wui-close" type="button" commandfor="about" command="close" aria-label="Close"></button></div>
+  <div class="wui-dialog-body"><p>Harbour is a sample website for CL.WebLogic, drawn with WebLogic.UIKit. The orders are made up, but everything you change is saved on the server.</p><p>Open it in two windows and mark an order as paid: the other one hears about it.</p></div>
+  <div class="wui-dialog-foot"><button class="wui-button" type="button" commandfor="about" command="close">Got it</button></div>
+</dialog>

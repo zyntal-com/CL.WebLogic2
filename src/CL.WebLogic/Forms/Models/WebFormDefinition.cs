@@ -33,6 +33,26 @@ public sealed class WebFormDefinition
         return _byName.GetValueOrDefault(name);
     }
 
+    /// <summary>
+    /// The file field a posted name means (<c>Photo</c>, <c>Lines[2].Photo</c>), when it takes uploads in parts
+    /// (<see cref="WebFileRules.InParts"/>) and may be posted; otherwise null.
+    /// </summary>
+    internal WebFieldDefinition? FileField(string key)
+    {
+        var definition = this;
+        while (true)
+        {
+            var open = key.IndexOf('[', StringComparison.Ordinal);
+            if (open < 0)
+                return definition.Field(key) is { Type: WebFieldType.File, ReadOnly: false, File.InParts: true } field ? field : null;
+            var close = key.IndexOf("].", open, StringComparison.Ordinal);
+            // Digits, as the binder reads them: a template's placeholder is refused before the file is sent, not with the form.
+            if (close < 0 || close - open - 1 is < 1 or > 4 || key.AsSpan(open + 1, close - open - 1).ContainsAnyExceptInRange('0', '9') || definition.Field(key[..open])?.Repeater is not { } repeater)
+                return null;
+            (definition, key) = (repeater, key[(close + 2)..]);
+        }
+    }
+
     /// <summary>Fields of a step (all fields when there are no steps).</summary>
     public IEnumerable<WebFieldDefinition> FieldsOf(string? step) =>
         step is null || Steps.Count == 0 ? Fields : Fields.Where(f => string.Equals(f.StepName ?? Steps[0].Name, step, StringComparison.OrdinalIgnoreCase));

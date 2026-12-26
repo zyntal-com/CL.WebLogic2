@@ -1,0 +1,15 @@
+{layout:layouts/main}
+<ol class="wui-crumbs"><li><a href="/orders">Orders</a></li><li aria-current="page">{model:heading}</li></ol>
+<div class="wui-page-head"><h1>{model:heading}</h1>{if:model:order}<span class="wui-badge wui-{model:order.tone} wui-dot">{model:order.status}</span>{/if}</div>
+<div class="wui-split">
+  <section class="wui-card"><div class="wui-card-body">{form:order}</div></section>
+  <div class="wui-stack">
+    {if:model:order}
+    <section class="wui-card">
+      <div class="wui-card-head"><h2>As saved</h2><strong class="wui-number">{model:order.total}</strong></div>
+      <div class="wui-card-body"><table class="wui-table"><thead><tr><th scope="col">Product</th><th scope="col" class="wui-end">Total</th></tr></thead><tbody>{foreach:model:lines as l}<tr><td>{l:quantity} × {l:product}</td><td class="wui-end wui-number">{l:total}</td></tr>{/foreach}</tbody></table></div>
+    </section>
+    {/if}
+    <div class="wui-alert wui-info"><div><strong>Try to get it wrong.</strong> The browser checks each field with the server's own rules. Then the server checks again, with rules only it knows: the van does not drive on Sundays, and a customer cannot have two orders with the same title.</div></div>
+  </div>
+</div>

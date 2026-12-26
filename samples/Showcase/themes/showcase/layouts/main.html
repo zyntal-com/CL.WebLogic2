@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" data-wui-theme="{model:look_theme}" data-wui-scheme="{model:look_scheme}" data-wui-size="{model:look_size}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{renderhead}
+<link rel="icon" href="{asset:harbour.svg}">
+{ui_kit}
+<link rel="stylesheet" href="{asset:site.css}">
+{weblogic_scripts}
+<script src="{asset:site.js}" defer></script>
+<script src="{asset:instruments.js}" defer></script>
+<script src="{asset:net-map.js}" defer></script>
+<script src="{asset:net-ports.js}" defer></script>
+<script src="{asset:net-tables.js}" defer></script>
+<script src="{asset:net-flow.js}" defer></script>
+</head>
+<body class="wui">
+<a class="site-skip wui-button" href="#main">Skip to the content</a>
+<div class="wui-app">
+  <aside class="wui-side">
+    <a class="wui-brand" href="/"><img src="{asset:harbour.svg}" width="26" height="26" alt=""> {model:site_name}</a>
+    <nav aria-label="Main, at the side">
+      <ul class="wui-nav site-nav" data-current>
+        <li><a class="wui-icon-home" href="/" {if:model:area eq 'overview'}aria-current="page"{/if}>Overview</a></li>
+        <li><strong>Shop</strong><ul>
+          <li><a class="wui-icon-edit" href="/orders" {if:model:area eq 'orders'}aria-current="page"{/if}>Orders</a></li>
+          <li><a class="wui-icon-play" href="/welcome" {if:model:area eq 'welcome'}aria-current="page"{/if}>Welcome guide</a></li>
+          <li><a class="wui-icon-settings" href="/settings" {if:model:area eq 'settings'}aria-current="page"{/if}>Settings</a></li>
+        </ul></li>
+        <li><strong>Boards</strong><ul>
+          <li><a class="wui-icon-bulb" href="/home" {if:model:area eq 'home'}aria-current="page"{/if}>Smart home</a></li>
+          <li><a class="wui-icon-network" href="/network" {if:model:area eq 'network'}aria-current="page"{/if}>Network</a></li>
+          <li><a class="wui-icon-hand" href="/common" {if:model:area eq 'common'}aria-current="page"{/if}>Common</a></li>
+          <li><a class="wui-icon-grid" href="/arrange" {if:model:area eq 'arrange'}aria-current="page"{/if}>Arrange</a></li>
+        </ul></li>
+        <li><strong>The kit</strong><ul>
+          <li><a class="wui-icon-plus" href="/components" {if:model:area eq 'components'}aria-current="page"{/if}>Components</a></li>
+          <li><a class="wui-icon-menu" href="/menus" {if:model:area eq 'menus'}aria-current="page"{/if}>Menus</a></li>
+          <li><a class="wui-icon-chart" href="/charts" {if:model:area eq 'charts'}aria-current="page"{/if}>Charts</a></li>
+          <li><a class="wui-icon-smile" href="/icons" {if:model:area eq 'icons'}aria-current="page"{/if}>Icons</a></li>
+          <li><a class="wui-icon-palette" href="/themes" {if:model:area eq 'themes'}aria-current="page"{/if}>Themes</a></li>
+        </ul></li>
+      </ul>
+    </nav>
+  </aside>
+  <header class="wui-top">
+    <form class="wui-row" method="post" action="/look" data-look>
+      {csrf}
+      <button class="wui-button wui-line site-theme" type="button" popovertarget="themes" data-wui="menu"><span class="wui-sr">Theme: </span><span data-look-title>{model:look_title}</span></button>
+      <div class="wui-menu site-themes" id="themes" popover aria-label="Themes">
+        {foreach:model:look_themes as look}<button name="theme" value="{look:name}" data-wui-theme="{look:name}" {if:look:current}aria-current="true"{/if}>{look:title}<span class="site-dots"><i></i><i></i><i></i></span></button>{/foreach}
+      </div>
+      <button class="wui-button wui-line wui-square wui-icon-size" type="button" popovertarget="sizes" data-wui="menu" aria-label="Size"></button>
+      <div class="wui-menu" id="sizes" popover aria-label="Size">
+        {foreach:model:look_sizes as size}<button name="size" value="{size:name}" {if:size:current}aria-current="true"{/if}>{size:title}</button>{/foreach}
+      </div>
+      <div class="wui-join" role="group" aria-label="Colours">
+        <button class="wui-button wui-line wui-icon-sun" name="scheme" value="light" aria-pressed="{if:model:look_scheme eq 'light'}true{else}false{/if}"><span class="site-word">Light</span></button>
+        <button class="wui-button wui-line wui-icon-moon" name="scheme" value="dark" aria-pressed="{if:model:look_scheme eq 'dark'}true{else}false{/if}"><span class="site-word">Dark</span></button>
+        <button class="wui-button wui-line wui-icon-settings" name="scheme" value="auto" aria-pressed="{if:model:look_scheme eq 'auto'}true{else}false{/if}"><span class="site-word">Auto</span></button>
+      </div>
+    </form>
+    <button class="wui-button wui-plain wui-neutral wui-icon-search" type="button" commandfor="command" command="show-modal"><span class="site-word">Find</span> <kbd>Ctrl K</kbd></button>
+  </header>
+  <main class="wui-main" id="main" tabindex="-1" data-wl-shell>
+{renderbody}
+  </main>
+</div>
+<nav class="wui-dock" data-current aria-label="Main, at the bottom">
+  <a class="wui-icon-chart" href="/" {if:model:area eq 'overview'}aria-current="page"{/if}>Overview</a>
+  <a class="wui-icon-edit" href="/orders" {if:model:area eq 'orders'}aria-current="page"{/if}>Orders</a>
+  <a class="wui-icon-bulb" href="/home" {if:model:area eq 'home'}aria-current="page"{/if}>Home</a>
+  <a class="wui-icon-star" href="/themes" {if:model:area eq 'themes'}aria-current="page"{/if}>Themes</a>
+  <a class="wui-icon-settings" href="/settings" {if:model:area eq 'settings'}aria-current="page"{/if}>Settings</a>
+</nav>
+<dialog class="wui-dialog wui-command" id="command" data-wui="command" aria-label="Find a page or an action">
+  <div class="wui-adorn wui-icon-search"><input class="wui-input" type="text" placeholder="Page or action" aria-label="Search" autofocus></div>
+  <ul>
+    <li><a class="wui-option" href="/">Overview<small>Page</small></a></li>
+    <li><a class="wui-option" href="/orders">Orders<small>Page</small></a></li>
+    <li><a class="wui-option" href="/orders?status=overdue">Overdue orders<small>List</small></a></li>
+    <li><a class="wui-option" href="/orders/board">Order board<small>Page</small></a></li>
+    <li><a class="wui-option" href="/orders/new">New order<small>Action</small></a></li>
+    <li><a class="wui-option" href="/home">Smart home<small>Page</small></a></li>
+    <li><a class="wui-option" href="/components">Components<small>Page</small></a></li>
+    <li><a class="wui-option" href="/common">Common<small>Page</small></a></li>
+    <li><a class="wui-option" href="/network">Network<small>Page</small></a></li>
+    <li><a class="wui-option" href="/arrange">Arrange<small>Page</small></a></li>
+    <li><a class="wui-option" href="/icons">Icons<small>Page</small></a></li>
+    <li><a class="wui-option" href="/menus">Menus<small>Page</small></a></li>
+    <li><a class="wui-option" href="/charts">Charts<small>Page</small></a></li>
+    <li><a class="wui-option" href="/welcome">Welcome guide<small>Action</small></a></li>
+    <li><a class="wui-option" href="/themes">Themes<small>Page</small></a></li>
+    <li><a class="wui-option" href="/settings">Settings<small>Page</small></a></li>
+    <li><a class="wui-option" href="/settings/shop">Set up the shop<small>Action</small></a></li>
+  </ul>
+</dialog>
+</body>
+</html>

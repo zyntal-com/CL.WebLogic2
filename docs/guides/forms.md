@@ -194,6 +194,55 @@ public sealed class TenantUploadRules : IWebUploadRules
 web.UseUploadRules<TenantUploadRules>();
 ```
 
+### Large files in parts
+
+```csharp
+[WebFile(InParts = true, Extensions = ".pdf,.mp4", MaxBytes = 2L * 1024 * 1024 * 1024, MaxFiles = 3)]
+public List<WebUploadedFile> Films { get; set; } = [];
+```
+
+The client may now send each file in parts **before** the form is sent, several at a time, and go on after a lost
+connection. Nothing changes for the page that receives the form: `submission.Model.Films` holds ordinary
+`WebUploadedFile`s. All rules are the same and are checked three times: name and size before the first byte, the content
+as soon as the first part is there, and everything (count, total, picture size, `IWebUploadRules`) with the form.
+
+A form takes its files for itself before they are checked: from then on no part can be exchanged, and another form with the
+same ticket gets the ordinary field error. When the form is refused (errors, or a status of 400 and above) the files are free again, so nobody sends a
+large file twice; when it is accepted they are removed after the response.
+
+- WebLogic's own client sends the files with the form, as before. A client that sends parts finds the address and the limits on
+  the field (`data-wl-upload`, `data-wl-max-*`) and posts the ticket of a finished upload as `{field}__parts`.
+  WebLogic.UIKit does this with progress, pausing and previews.
+- The addresses: `POST /_weblogic/forms/{form}/upload/{field}` with `{ name, size }` gives `{ ticket, partBytes, parts }`;
+  `POST /_weblogic/forms/upload-parts/{index}` takes one part (multipart, header `X-WebLogic-Upload: {ticket}`);
+  `GET /_weblogic/forms/upload-parts` tells which parts have arrived; `POST …/upload-parts/cancel` forgets the upload.
+  410 means that the upload is over: cancelled, expired, or in the hands of a form. Start a new one. 429 and 503 at the start mean that there is no room
+  now; try again later.
+- Give a part time: on a slow line 2 MB take minutes, and `http.request` stops after 30 seconds unless `timeout` says otherwise.
+- The part, state and cancel calls all send the ticket in the `X-WebLogic-Upload` header.
+- A ticket is protected, runs out, and works only for that field and for the user and tenant who started it. Visitors who
+  are not signed in are not told apart: whoever holds such a ticket can use it.
+- The upload addresses do not know a page's access rules. Anyone who knows the form's id can upload to an `InParts` field,
+  also when the page with the form requires signing in. Submitting the form still follows the page's own rules.
+- **It is off unless a field asks for it**: whoever can reach the site can leave files waiting on the server. The limits:
+  - `forms.partUploadMaxWaitingBytes` (5 GB) for everybody together. A started upload counts with its full size.
+  - `forms.partUploadMaxWaitingBytesPerVisitor` (1 GB) for one user, or one client address when nobody is signed in. The
+    first file always fits, whatever its size. An office behind one address shares this limit.
+  - `forms.partUploadMaxWaitingPerVisitor` (50) uploads of one visitor at the same time, finished or not. Raise it for a
+    field that takes more files than that.
+  - `forms.partUploadIdleMinutes` (30): an unfinished upload is dropped when no new part came for this long. One for which
+    nothing has come at all, and no part is on its way, is dropped after 5 minutes; a client then starts it again (410).
+  - `forms.partUploadLifetimeMinutes` (720): how long a finished upload may wait for its form.
+- `forms.uploadPartBytes` (2 MB, 64 KB to 64 MB) is the size of one part. A larger size takes effect after a restart. Values
+  outside the allowed ranges of these settings are refused.
+- What is over is deleted at startup, every few minutes, and when an upload starts.
+- Parts wait in `forms.partUploadFolder` (empty: a `weblogic-uploads-…` folder of the application's own in the system's
+  temporary folder; on Linux and macOS only the application's account can read it). Only folders this feature made are ever
+  deleted there. With more than one server it must be a shared folder, or [cluster mode](../scenarios/cluster.md) refuses to
+  start; set `security.audit.ipHashKey` too, so all servers recognize a visitor. Several servers that start uploads at the
+  same moment can go slightly over the limits.
+- [WebLogic.UIKit](https://zyntal-com.github.io/WebLogic.UIKit/) shows the upload field at work.
+
 ## Wizards
 
 ```csharp

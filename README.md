@@ -34,6 +34,7 @@ The `docs/` folder is a DocFX site, published to GitHub Pages by `docs.yml` at
 <https://zyntal-com.github.io/CL.WebLogic2/>:
 
 - [Getting started](docs/getting-started.md)
+- [WebLogic.UIKit](docs/guides/web-ui-kit.md): our own web UI kit, and how to add it to a site.
 - [Guides](docs/guides/index.md): configuration, routing, the security pipeline, authentication,
   forms, templates, the JS client, widgets and dashboards, realtime, caching, plugins, testing,
   deployment, the database add-on, the security model, performance and upgrading to 5.0.
@@ -55,7 +56,7 @@ Build it locally with `dotnet tool install -g docfx` and `docfx docs/docfx.json 
 | `src/CL.WebLogic.Cms` | Optional CMS: entries, revisions, publishing, previews, slug redirects and a content API (`CodeLogic.WebLogic.Cms`) |
 | `src/CL.WebLogic.Cms.Data` | Database store for the CMS on CodeLogic.Data (`CodeLogic.WebLogic.Cms.Data`) |
 | `tests/` | Unit and integration tests |
-| `samples/` | StarterWebsite (JSON-file persistence) and MiniBlog (MySQL, admin plugin) |
+| `samples/` | StarterWebsite (JSON-file persistence), MiniBlog (MySQL, admin plugin) and Showcase ([WebLogic.UIKit](https://zyntal-com.github.io/WebLogic.UIKit/): 16 themes, forms, tables, dialogs) |
 | `samples/docker` | The deployable demo: `docker compose up -d --build` (see its README) |
 | `tools/` | Client bundler (build-time) and `CL.WebLogic.LoadTest` |
 | `docs/` | DocFX documentation site |

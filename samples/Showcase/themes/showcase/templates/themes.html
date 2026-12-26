@@ -1,0 +1,19 @@
+{layout:layouts/main}
+<div class="site-hero" data-look-about>
+  <h1 data-look-title>{model:current.title}</h1>
+  <p data-about>{model:current.about}</p>
+  <p>Good for <strong data-good>{model:current.goodFor}</strong></p>
+</div>
+<h2>Pick a theme</h2>
+<form class="site-wall" method="post" action="/look" data-look>{csrf}{foreach:model:themes as look}
+  <div class="wui site-tile" data-wui-theme="{look:name}">
+    <button name="theme" value="{look:name}" aria-pressed="{look:pressed}" aria-label="{look:title}" data-about="{look:about}" data-good="{look:goodFor}"></button>
+    <div inert aria-hidden="true">
+      <h3>{look:title}</h3>
+      <div class="wui-card"><div class="wui-tabs"><span class="wui-tab" aria-current="true">All</span><span class="wui-tab">Open</span></div>
+      <span class="wui-input">Lund Møbler</span>
+      <div class="wui-row"><span class="wui-button">Save</span><span class="wui-button wui-line">Cancel</span></div>
+      <div class="wui-row"><input class="wui-box wui-switch" type="checkbox" checked tabindex="-1"><input class="wui-box" type="checkbox" checked tabindex="-1"><span class="wui-badge wui-success wui-dot">Paid</span></div></div>
+    </div>
+  </div>{/foreach}
+</form>

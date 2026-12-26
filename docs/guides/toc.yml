@@ -20,6 +20,8 @@
   href: forms.md
 - name: UI kits
   href: ui-kits.md
+- name: WebLogic.UIKit (our web UI kit)
+  href: web-ui-kit.md
 - name: Templates and themes
   href: templates.md
 - name: Localization

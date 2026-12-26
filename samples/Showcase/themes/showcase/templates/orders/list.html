@@ -1,0 +1,63 @@
+{layout:layouts/main}
+<div class="wui-page-head"><h1>Orders</h1><div class="wui-row"><div class="wui-join"><a class="wui-button wui-line" href="/orders" aria-current="page">List</a><a class="wui-button wui-line" href="/orders/board">Board</a></div><a class="wui-button wui-icon-plus" href="/orders/new">New order</a></div></div>
+<section class="wui-card">
+  <div class="wui-card-body">
+    <nav class="wui-tabs" aria-label="Status">{foreach:model:tabs as tab}<a class="wui-tab" href="{tab:url}" {if:tab:current}aria-current="page"{/if}>{tab:name}{if:tab:count}&nbsp;<span class="wui-badge wui-neutral">{tab:count}</span>{/if}</a>{/foreach}</nav>
+    <div class="wui-row wui-spread site-tools">
+      <form class="wui-row" method="get" action="/orders" role="search" data-search>
+        {if:model:statusName}<input type="hidden" name="status" value="{model:statusName}">{/if}
+        <div class="wui-adorn wui-icon-search"><input class="wui-input" type="search" name="q" value="{model:search}" placeholder="Number, title or customer" aria-label="Search orders" maxlength="60"></div>
+        <button class="wui-button wui-line">Search</button>
+      </form>
+      <form class="wui-row" id="chosen" method="post" action="/orders/paid" data-wl-form>
+        {csrf}<input type="hidden" name="back" value="{model:back}">
+        <span class="wui-muted"><span data-wui-count="orders">0</span> chosen</span>
+        <button class="wui-button wui-soft wui-icon-check">Mark as paid</button>
+      </form>
+    </div>
+    {if:model:orders}
+    <div class="wui-table-wrap" tabindex="0" role="region" aria-label="Orders">
+    <table class="wui-table wui-table-stack" id="orders" data-wui="table">
+      <thead><tr>
+        <th scope="col"><input class="wui-box" type="checkbox" aria-label="All orders on this page"></th>
+        <th scope="col" aria-sort="{model:columns.number.sort}"><a href="{model:columns.number.url}">Order</a></th>
+        <th scope="col" aria-sort="{model:columns.customer.sort}"><a href="{model:columns.customer.url}">Customer</a></th>
+        <th scope="col">Status</th>
+        <th scope="col" aria-sort="{model:columns.deliver.sort}"><a href="{model:columns.deliver.url}">Deliver on</a></th>
+        <th scope="col" class="wui-end" aria-sort="{model:columns.total.sort}"><a href="{model:columns.total.url}">Total</a></th>
+        <th scope="col"><span class="wui-sr">Actions</span></th>
+      </tr></thead>
+      <tbody>{foreach:model:orders as o}
+        <tr>
+          <td><input class="wui-box" type="checkbox" form="chosen" name="number" value="{o:number}" aria-label="Order {o:number}"></td>
+          <td data-label="Order"><span><a href="/orders/{o:number}">{o:number}</a> <span class="wui-muted">{o:title}</span></span></td>
+          <td data-label="Customer">{o:customer}</td>
+          <td data-label="Status"><span class="wui-badge wui-{o:tone}">{o:status}</span></td>
+          <td data-label="Deliver on">{o:deliverOn}</td>
+          <td data-label="Total" class="wui-end wui-number">{o:total}</td>
+          <td class="wui-end">
+            <button class="wui-button wui-plain wui-neutral wui-square wui-small wui-icon-more" type="button" popovertarget="row-{o:number}" data-wui="menu" aria-label="Order {o:number}"></button>
+            <div class="wui-menu" id="row-{o:number}" popover>
+              <a class="wui-icon-edit" href="/orders/{o:number}">Open</a>
+              {ifnot:o:paid}<button class="wui-icon-check" type="button" data-wl-action="/orders/{o:number}/paid" data-wl-payload="{o:payload}">Mark as paid</button>{/ifnot}
+              <hr>
+              <button class="wui-icon-trash wui-danger" type="button" data-wl-action="/orders/{o:number}/delete" data-wl-payload="{o:payload}" data-wl-confirm="Order {o:number} for {o:customer} will be gone for good." data-wl-confirm-title="Delete the order?" data-wl-confirm-ok="Delete" data-wl-confirm-cancel="Keep it" data-wl-confirm-variant="danger">Delete</button>
+            </div>
+          </td>
+        </tr>{/foreach}
+      </tbody>
+    </table>
+    </div>
+    <div class="wui-row wui-spread site-tools">
+      <small class="wui-muted">{model:count} found</small>
+      {if:model:several}<nav aria-label="Pages"><ul class="wui-pager">
+        {if:model:previous}<li><a class="wui-icon-left" href="{model:previous}" aria-label="Previous"></a></li>{/if}
+        {foreach:model:pages as leaf}{if:leaf:gap}<li><span>…</span></li>{/if}<li><a href="{leaf:url}" {if:leaf:current}aria-current="page"{/if}>{leaf:number}</a></li>{/foreach}
+        {if:model:next}<li><a class="wui-icon-right" href="{model:next}" aria-label="Next"></a></li>{/if}
+      </ul></nav>{/if}
+    </div>
+    {else}
+    <div class="wui-empty wui-icon-search"><h2>No orders here</h2><p class="wui-muted">Try fewer words, or another tab.</p><a class="wui-button wui-line" href="/orders">Show all orders</a></div>
+    {/if}
+  </div>
+</section>

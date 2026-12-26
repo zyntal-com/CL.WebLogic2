@@ -1,6 +1,7 @@
 using CL.WebLogic.Forms.Models;
 using CL.WebLogic.Forms.Providers;
 using CL.WebLogic.Forms.Uploads;
+using CL.WebLogic.Forms.Uploads.Parts;
 using CL.WebLogic.Runtime.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
@@ -30,6 +31,48 @@ public sealed partial class WebFormService
     }
 
     /// <summary>
+    /// The posted files plus those that arrived in parts before the form. They go through the same checks. This form takes
+    /// them for itself first: from then on no part can be exchanged and no other form gets them (<see cref="WebPartClaims"/>).
+    /// </summary>
+    private async Task<IFormFileCollection> WithPartsAsync(WebRequestContext request, WebFormDefinition definition, IFormCollection form, bool back, WebFormErrors errors, CancellationToken cancellationToken)
+    {
+        var tickets = form.Where(p => p.Key.EndsWith(WebPartUploads.TicketSuffix, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (tickets.Count == 0 || request.GetService<WebPartUploads>() is not { } uploads)
+            return form.Files;
+        var claims = WebPartClaims.Of(request.HttpContext, uploads);
+        claims.KeepAll |= back;
+        var files = new FormFileCollection();
+        files.AddRange(form.Files);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (posted, values) in tickets)
+        {
+            var key = posted[..^WebPartUploads.TicketSuffix.Length];
+            if (definition.FileField(key) is not { } field)
+                continue;
+            var rules = await RulesAsync(request, definition.Id, field, cancellationToken).ConfigureAwait(false);
+            foreach (var ticket in values.Distinct(StringComparer.Ordinal).Take((int)Math.Min(Math.Max(0L, rules.MaxFiles) + 1, int.MaxValue))) // one too many is enough to say so; int.MaxValue means no limit
+            {
+                var upload = uploads.Open(request, ticket);
+                if (upload is not null && !used.Add(upload.Id))
+                    continue;
+                if (upload is null || !string.Equals(upload.Form, definition.Id, StringComparison.OrdinalIgnoreCase) || !string.Equals(upload.Field, key, StringComparison.OrdinalIgnoreCase)
+                    || await claims.TakeAsync(upload, errors, cancellationToken).ConfigureAwait(false) is not { } file)
+                    errors.Add(key, _messages.Format("fileGone", field.Label));
+                else
+                    files.Add(file);
+            }
+        }
+        return files;
+    }
+
+    /// <summary>The rules of a file field for this request (<see cref="IWebUploadRules"/>).</summary>
+    internal static async ValueTask<WebFileRules> RulesAsync(WebRequestContext request, string formId, WebFieldDefinition field, CancellationToken cancellationToken)
+    {
+        var rules = field.File ?? new WebFileRules();
+        return request.GetService<IWebUploadRules>() is { } adjust ? await adjust.ResolveAsync(request, formId, field, rules, cancellationToken).ConfigureAwait(false) : rules;
+    }
+
+    /// <summary>
     /// For the last wizard step: the show-when predicate without the file fields of earlier steps. Their files were
     /// checked on their own step and are not carried in the wizard state, so they must not fail "required" now.
     /// </summary>
@@ -53,9 +96,7 @@ public sealed partial class WebFormService
             var key = prefix + field.Name;
             if (field.Type == WebFieldType.File && visible(key) && !field.ReadOnly)
             {
-                var rules = field.File ?? new WebFileRules();
-                if (request.GetService<IWebUploadRules>() is { } adjust)
-                    rules = await adjust.ResolveAsync(request, formId, field, rules, cancellationToken).ConfigureAwait(false);
+                var rules = await RulesAsync(request, formId, field, cancellationToken).ConfigureAwait(false);
                 await _uploads.BindAsync(field, key, files, model, errors, rules, cancellationToken).ConfigureAwait(false);
             }
             else if (field.Repeater is not null && field.Property.GetValue(model) is System.Collections.IList items)

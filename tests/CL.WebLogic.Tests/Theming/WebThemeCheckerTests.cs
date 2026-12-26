@@ -29,6 +29,7 @@ public sealed class WebThemeCheckerTests : IDisposable
     [Theory]
     [InlineData("samples/StarterWebsite/theme")]
     [InlineData("samples/MiniBlog/theme")]
+    [InlineData("samples/Showcase/themes/showcase")]
     public void The_sample_themes_parse(string theme)
     {
         // Walk up to the repository root (absent when the tests run from a package-only checkout).

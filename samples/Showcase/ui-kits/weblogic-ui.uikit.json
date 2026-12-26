@@ -1,0 +1,113 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
+  "schemaVersion": 1,
+  "name": "weblogic-ui",
+  "description": "WebLogic.UIKit 0.2.0. Needs CodeLogic.WebLogic 5.2.33-preview or later.",
+  "form": {
+    "invalid": "wui-invalid",
+    "checkLabelPosition": "after",
+    "parts": {
+      "form": "wui-form",
+      "summary": "wui-alert wui-danger",
+      "field": "wui-field",
+      "label": "wui-label",
+      "required": "wui-required",
+      "input": "wui-input",
+      "inputGroup": "wui-group",
+      "inputGroupText": "wui-affix",
+      "check": "wui-check",
+      "checkInput": "wui-box",
+      "group": "wui-field",
+      "legend": "wui-label",
+      "options": "wui-choices",
+      "help": { "tag": "p", "class": "wui-help" },
+      "error": { "tag": "p", "class": "wui-error" },
+      "repeater": "wui-repeat",
+      "repeaterItem": "wui-repeat-item",
+      "steps": "wui-steps",
+      "step": "wui-step",
+      "stepCurrent": "wui-step wui-step-current",
+      "stepDone": "wui-step wui-step-done",
+      "actions": "wui-actions",
+      "submit": "wui-button",
+      "secondary": "wui-button wui-line",
+      "add": "wui-button wui-soft wui-small",
+      "remove": "wui-button wui-plain wui-danger wui-small"
+    },
+    "types": {
+      "select": { "parts": { "wrap": { "class": "wui-pick", "attributes": { "data-wui": "none" } } } },
+      "multiSelect": { "parts": { "wrap": { "class": "wui-pick", "attributes": { "data-wui": "pick" } } } },
+      "date": { "parts": { "wrap": { "class": "wui-date", "attributes": { "data-wui": "calendar" } } } },
+      "range": { "parts": { "wrap": { "attributes": { "data-wui": "range" } }, "input": "wui-range" } },
+      "number": { "parts": { "input": "wui-input wui-count" } },
+      "file": { "parts": { "wrap": { "attributes": { "data-wui": "files" } }, "input": "wui-input wui-file" } },
+      "switch": { "parts": { "checkInput": "wui-box wui-switch" } }
+    }
+  },
+  "ui": {
+    "variants": {
+      "success": "wui-success",
+      "info": "wui-info",
+      "warning": "wui-warning",
+      "danger": "wui-danger",
+      "primary": "wui-primary",
+      "secondary": "wui-neutral"
+    },
+    "toast": {
+      "container": "wui-toasts",
+      "openClass": "wui-shown",
+      "closeDelay": 300,
+      "root": {
+        "class": "wui-toast",
+        "variant": true,
+        "children": [
+          { "slot": "message" },
+          { "tag": "button", "class": "wui-close", "slot": "close" }
+        ]
+      }
+    },
+    "overlay": {
+      "root": {
+        "class": "wui-overlay",
+        "variant": true,
+        "children": [
+          {
+            "children": [
+              { "tag": "h2", "slot": "title" },
+              { "tag": "p", "slot": "message" }
+            ]
+          }
+        ]
+      }
+    },
+    "confirm": {
+      "root": {
+        "tag": "dialog",
+        "class": "wui-dialog",
+        "children": [
+          { "class": "wui-dialog-head", "children": [{ "tag": "h2", "slot": "title" }] },
+          { "class": "wui-dialog-body", "slot": "message" },
+          {
+            "class": "wui-dialog-foot",
+            "children": [
+              { "tag": "button", "class": "wui-button wui-line", "slot": "cancel" },
+              { "tag": "button", "class": "wui-button", "slot": "confirm", "variant": true }
+            ]
+          }
+        ]
+      }
+    },
+    "autocomplete": { "list": "wui-list", "option": "wui-option", "activeClass": "wui-active" },
+    "progress": { "bar": "wui-loading", "active": "wui-loading-on", "done": "wui-loading-done", "failed": "wui-loading-done wui-danger" }
+  },
+  "layout": {
+    "widget": "wui-card",
+    "widgetArea": "wui-stack",
+    "dashboard": "wui-grid",
+    "dashboardZone": "wui-stack"
+  },
+  "assets": {
+    "styles": ["wui/0.2.0/wui.min.css"],
+    "scripts": [{ "path": "wui/0.2.0/wui.min.js", "type": "module" }]
+  }
+}

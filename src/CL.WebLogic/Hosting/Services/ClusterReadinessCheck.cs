@@ -8,6 +8,9 @@ using CL.WebLogic.Auth.Users;
 using CL.WebLogic.Caching.Services;
 using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Dashboard.Services;
+using CL.WebLogic.Forms.Models;
+using CL.WebLogic.Forms.Services;
+using CL.WebLogic.Forms.Uploads.Parts;
 using CL.WebLogic.Hosting.Models;
 using CL.WebLogic.Realtime.Services;
 using CL.WebLogic.Security.RateLimiting;
@@ -99,8 +102,33 @@ public sealed class ClusterReadinessCheck
             || string.Equals(discriminator.TrimEnd('/', '\\'), _environment.ContentRootPath.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase))
             warnings.Add("DataProtection has no explicit application name: nodes deployed to different paths cannot share keys (call SetApplicationName(…)).");
 
+        CheckPartUploads(allowed, errors, warnings);
+
         return new ClusterReadinessReport(errors, warnings);
     }
+
+    // Parts are files on disk. Only forms registered by now are seen.
+    private void CheckPartUploads(HashSet<string> allowed, List<string> errors, List<string> warnings)
+    {
+        if (_services.GetService(typeof(WebFormRegistry)) is not WebFormRegistry forms
+            || _services.GetService(typeof(WebFormDefinitionProvider)) is not WebFormDefinitionProvider definitions
+            || !forms.All.Values.Any(type => TakesParts(definitions.Get(type))))
+            return;
+
+        if (_config.Current.Forms.PartUploadFolder is { Length: > 0 } folder)
+            warnings.Add($"Uploads in parts wait in the folder '{folder}': every node must mount the same folder.");
+        else
+        {
+            var message = $"{nameof(WebPartUploads)}: uploads in parts wait in this node's temporary folder, so a part or a form that reaches another node fails (set Forms.PartUploadFolder to a shared folder).";
+            if (allowed.Contains(nameof(WebPartUploads))) warnings.Add(message + " (allowed by Cluster.AllowNodeLocal)");
+            else errors.Add(message);
+        }
+        if (string.IsNullOrEmpty(_config.Current.Security.Audit.IpHashKey))
+            warnings.Add("Security.Audit.IpHashKey is empty: each node, and each restart, counts a visitor's waiting uploads separately.");
+    }
+
+    private static bool TakesParts(WebFormDefinition definition) =>
+        definition.Fields.Any(field => field.File?.InParts == true || (field.Repeater is { } items && TakesParts(items)));
 
     private string? NodeLocalImplementation(Type contract)
     {

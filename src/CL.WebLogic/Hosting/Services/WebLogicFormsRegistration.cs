@@ -3,6 +3,7 @@ using CL.WebLogic.Forms.Providers;
 using CL.WebLogic.Forms.Rendering;
 using CL.WebLogic.Forms.Services;
 using CL.WebLogic.Forms.Uploads;
+using CL.WebLogic.Forms.Uploads.Parts;
 using CL.WebLogic.Forms.Validation;
 using CL.WebLogic.Forms.Wizards;
 using CL.WebLogic.Templates.Rendering;
@@ -24,6 +25,8 @@ internal static class WebLogicFormsRegistration
         services.TryAddSingleton<WebFieldValidator>();
         services.TryAddSingleton<WebJsonValidator>();
         services.TryAddSingleton<WebUploadChecker>();
+        services.TryAddSingleton<WebPartUploads>();
+        services.AddHostedService<WebPartCleanupService>();
         services.TryAddSingleton<WebFormAntiBot>();
         services.TryAddSingleton<WebWizardState>();
         services.TryAddSingleton<WebFormOptionsRegistry>();

@@ -131,3 +131,11 @@ test('schema messages override the defaults', async (fixture) => {
   await forms.submit(form);
   assert.equal(form.querySelector('.wl-field-error').textContent, 'Navn skal udfyldes.');
 });
+
+test('the upload address of a file field in an added row names its row', (fixture) => {
+  const { form } = setup(fixture, `<form data-wl-form="f"><fieldset data-wl-repeater="Lines"><div data-wl-repeater-items></div>
+    <template data-wl-repeater-template><div data-wl-repeater-item><input type="file" name="Lines[__index__].Photo" data-wl-upload="/_weblogic/forms/f/upload/Lines%5B__index__%5D.Photo"></div></template>
+    <button type="button" data-wl-repeater-add>Add</button></fieldset></form>`);
+  form.querySelector('[data-wl-repeater-add]').click();
+  assert.equal(form.querySelector('[data-wl-repeater-items] input').getAttribute('data-wl-upload'), '/_weblogic/forms/f/upload/Lines%5B0%5D.Photo');
+});

@@ -1,0 +1,8 @@
+<div class="wui-table-wrap" tabindex="0" role="region" aria-label="Orders">
+<table class="wui-table wui-table-stack">
+  <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Status</th><th scope="col" class="wui-end">Total</th></tr></thead>
+  <tbody>{foreach:model:orders as o}
+    <tr><td data-label="Order"><a href="/orders/{o:number}">{o:number}</a></td><td data-label="Customer">{o:customer}</td><td data-label="Status"><span class="wui-badge wui-{o:tone}">{o:status}</span></td><td data-label="Total" class="wui-end wui-number">{o:total}</td></tr>{/foreach}
+  </tbody>
+</table>
+</div>

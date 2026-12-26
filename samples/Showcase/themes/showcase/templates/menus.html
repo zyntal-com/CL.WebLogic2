@@ -1,0 +1,77 @@
+{layout:layouts/main}
+<div class="wui-page-head"><h1>Menus</h1><div class="wui-row">
+<div><button class="wui-button wui-icon-upload" type="button" data-wui="dropdown" id="dd-export">Export</button><ul>
+<li><strong>As a file</strong></li><li><button type="button" data-icon="file" data-keys="Ctrl P">PDF</button></li><li><button type="button" data-icon="file">Excel</button></li>
+<li><span data-icon="users">Send to</span><ul><li><button type="button">Anna</button></li><li><span>A team</span><ul><li><button type="button">Sales</button></li><li><span>Workshop</span><ul><li><button type="button">Carpenters</button></li><li><span>Painters</span><ul><li><button type="button">Morning shift</button></li><li><button type="button">Evening shift</button></li></ul></li></ul></li></ul></li></ul></li>
+<li><hr></li><li><button type="button" class="wui-danger" data-icon="trash">Delete</button></li></ul></div>
+<div><button class="wui-button wui-line" type="button" data-wui="dropdown" id="dd-view">View</button><ul>
+<li><strong>Show</strong></li><li><button type="button" aria-checked="true">Prices</button></li><li><button type="button" aria-checked="false">Stock</button></li>
+<li><hr></li><li><strong>Size</strong></li><li><button type="button" role="menuitemradio" aria-checked="true">Normal</button></li><li><button type="button" role="menuitemradio" aria-checked="false">Compact</button></li></ul></div>
+</div></div>
+<p class="wui-muted">One nested list, up to five levels, in six looks. Only <code>data-look</code> differs. Everything works with the arrow keys, and on a phone they become the sliding one.</p>
+<div class="wui-stack">
+<section class="wui-card"><div class="wui-card-head"><h2>Bar</h2><code>data-look="bar"</code></div><div class="wui-card-body"><nav aria-label="Bar"><ul data-wui="nav" data-look="bar" id="nav-bar"><li><a class="wui-icon-home" href="#m">Home</a></li>
+<li><a class="wui-icon-edit" href="#m">Products</a><ul>
+<li><span>Furniture</span><ul><li><a href="#m">Tables</a><ul><li><a href="#m">Dining tables</a></li><li><span>Desks</span><ul><li><a href="#m">Standing desks</a></li><li><a href="#m">Corner desks</a></li><li><a href="#m">Folding desks</a></li></ul></li><li><a href="#m">Side tables</a></li></ul></li><li><a href="#m">Chairs</a></li><li><a href="#m">Shelves</a></li></ul></li>
+<li><span>Lights</span><ul><li><a href="#m">Lamps</a></li><li><a href="#m">Lanterns</a></li><li><a href="#m">Bulbs</a></li></ul></li>
+<li><span>On deck</span><ul><li><a href="#m">Rope</a></li><li><a href="#m">Hooks</a></li><li><a href="#m">Sea charts</a></li></ul></li></ul></li>
+<li><span class="wui-icon-settings">Services</span><ul><li><strong>For you</strong><ul><li><a class="wui-icon-wrench" href="#m">Repairs</a></li><li><a class="wui-icon-truck" href="#m">Delivery</a></li></ul></li><li><strong>Learn</strong><ul><li><a class="wui-icon-calendar" href="#m">Courses</a></li></ul></li><li><span>Workshops</span><ul><li><a href="#m">Knots</a></li><li><a href="#m">Varnish</a></li></ul></li></ul></li>
+<li><hr></li>
+<li><span class="wui-icon-star" data-panel="/menu/news">News</span></li>
+<li><span class="wui-icon-info">Visit us</span><div data-size="small"><p class="wui-menu-title">Come by</p><p>Quay 4, open every day from 9 to 17.</p><form action="#m"><label class="wui-label">Tell me when you open the café<input class="wui-input" type="email" placeholder="you@example.com"></label></form></div></li>
+<li><a class="wui-icon-users" href="#m">About us</a></li></ul></nav></div></section>
+<section class="wui-card"><div class="wui-card-head"><h2>Mega menu</h2><code>data-look="mega"</code></div><div class="wui-card-body"><nav aria-label="Mega menu"><ul data-wui="nav" data-look="mega" id="nav-mega"><li><a class="wui-icon-home" href="#m">Home</a></li>
+<li><a class="wui-icon-edit" href="#m">Products</a><ul>
+<li><span>Furniture</span><ul><li><a href="#m">Tables</a><ul><li><a href="#m">Dining tables</a></li><li><span>Desks</span><ul><li><a href="#m">Standing desks</a></li><li><a href="#m">Corner desks</a></li><li><a href="#m">Folding desks</a></li></ul></li><li><a href="#m">Side tables</a></li></ul></li><li><a href="#m">Chairs</a></li><li><a href="#m">Shelves</a></li></ul></li>
+<li><span>Lights</span><ul><li><a href="#m">Lamps</a></li><li><a href="#m">Lanterns</a></li><li><a href="#m">Bulbs</a></li></ul></li>
+<li><span>On deck</span><ul><li><a href="#m">Rope</a></li><li><a href="#m">Hooks</a></li><li><a href="#m">Sea charts</a></li></ul></li></ul></li>
+<li><span class="wui-icon-settings">Services</span><ul><li><a href="#m">Repairs</a></li><li><a href="#m">Delivery</a></li><li><span>Workshops</span><ul><li><a href="#m">Knots</a></li><li><a href="#m">Varnish</a></li></ul></li></ul></li>
+<li><span class="wui-icon-star" data-panel="/menu/news">News</span></li>
+<li><span class="wui-icon-info">Visit us</span><div><p class="wui-menu-title">Come by</p><p>Quay 4, open every day from 9 to 17.</p><form action="#m"><label class="wui-label">Tell me when you open the café<input class="wui-input" type="email" placeholder="you@example.com"></label></form></div></li>
+<li><a class="wui-icon-users" href="#m">About us</a></li></ul></nav></div></section>
+<div class="wui-grid menus-grid">
+<section class="wui-card"><div class="wui-card-head"><h2>Side</h2><code>data-look="side"</code></div><div class="wui-card-body"><nav aria-label="Side"><ul data-wui="nav" data-look="side" id="nav-side"><li><a class="wui-icon-home" href="#m">Home</a></li>
+<li><a class="wui-icon-edit" href="#m">Products</a><ul>
+<li><span>Furniture</span><ul><li><a href="#m">Tables</a><ul><li><a href="#m">Dining tables</a></li><li><span>Desks</span><ul><li><a href="#m" aria-current="page">Standing desks</a></li><li><a href="#m">Corner desks</a></li><li><a href="#m">Folding desks</a></li></ul></li><li><a href="#m">Side tables</a></li></ul></li><li><a href="#m">Chairs</a></li><li><a href="#m">Shelves</a></li></ul></li>
+<li><span>Lights</span><ul><li><a href="#m">Lamps</a></li><li><a href="#m">Lanterns</a></li><li><a href="#m">Bulbs</a></li></ul></li>
+<li><span>On deck</span><ul><li><a href="#m">Rope</a></li><li><a href="#m">Hooks</a></li><li><a href="#m">Sea charts</a></li></ul></li></ul></li>
+<li><span class="wui-icon-settings">Services</span><ul><li><a href="#m">Repairs</a></li><li><a href="#m">Delivery</a></li><li><span>Workshops</span><ul><li><a href="#m">Knots</a></li><li><a href="#m">Varnish</a></li></ul></li></ul></li>
+<li><hr></li>
+<li><span class="wui-icon-star" data-panel="/menu/news">News</span></li>
+<li><span class="wui-icon-info">Visit us</span><div><p class="wui-menu-title">Come by</p><p>Quay 4, open every day from 9 to 17.</p><form action="#m"><label class="wui-label">Tell me when you open the café<input class="wui-input" type="email" placeholder="you@example.com"></label></form></div></li>
+<li><a class="wui-icon-users" href="#m">About us</a></li></ul></nav></div></section>
+<section class="wui-card"><div class="wui-card-head"><h2>Fly-out</h2><code>data-look="fly"</code></div><div class="wui-card-body"><nav aria-label="Fly-out"><ul data-wui="nav" data-look="fly" id="nav-fly"><li><a class="wui-icon-home" href="#m">Home</a></li>
+<li><a class="wui-icon-edit" href="#m">Products</a><ul>
+<li><span>Furniture</span><ul><li><a href="#m">Tables</a><ul><li><a href="#m">Dining tables</a></li><li><span>Desks</span><ul><li><a href="#m">Standing desks</a></li><li><a href="#m">Corner desks</a></li><li><a href="#m">Folding desks</a></li></ul></li><li><a href="#m">Side tables</a></li></ul></li><li><a href="#m">Chairs</a></li><li><a href="#m">Shelves</a></li></ul></li>
+<li><span>Lights</span><ul><li><a href="#m">Lamps</a></li><li><a href="#m">Lanterns</a></li><li><a href="#m">Bulbs</a></li></ul></li>
+<li><span>On deck</span><ul><li><a href="#m">Rope</a></li><li><a href="#m">Hooks</a></li><li><a href="#m">Sea charts</a></li></ul></li></ul></li>
+<li><span class="wui-icon-settings">Services</span><ul><li><a href="#m">Repairs</a></li><li><a href="#m">Delivery</a></li><li><span>Workshops</span><ul><li><a href="#m">Knots</a></li><li><a href="#m">Varnish</a></li></ul></li></ul></li>
+<li><hr></li>
+<li><span class="wui-icon-star" data-panel="/menu/news">News</span></li>
+<li><span class="wui-icon-info">Visit us</span><div><p class="wui-menu-title">Come by</p><p>Quay 4, open every day from 9 to 17.</p><form action="#m"><label class="wui-label">Tell me when you open the café<input class="wui-input" type="email" placeholder="you@example.com"></label></form></div></li>
+<li><a class="wui-icon-users" href="#m">About us</a></li></ul></nav></div></section>
+<section class="wui-card"><div class="wui-card-head"><h2>Sliding</h2><code>data-look="drill"</code></div><div class="wui-card-body"><nav aria-label="Sliding"><ul data-wui="nav" data-look="drill" class="wui-divided" id="nav-drill"><li><a class="wui-icon-home" href="#m">Home</a></li>
+<li><a class="wui-icon-edit" href="#m">Products</a><ul>
+<li><span>Furniture</span><ul><li><a href="#m">Tables</a><ul><li><a href="#m">Dining tables</a></li><li><span>Desks</span><ul><li><a href="#m">Standing desks</a></li><li><a href="#m">Corner desks</a></li><li><a href="#m">Folding desks</a></li></ul></li><li><a href="#m">Side tables</a></li></ul></li><li><a href="#m">Chairs</a></li><li><a href="#m">Shelves</a></li></ul></li>
+<li><span>Lights</span><ul><li><a href="#m">Lamps</a></li><li><a href="#m">Lanterns</a></li><li><a href="#m">Bulbs</a></li></ul></li>
+<li><span>On deck</span><ul><li><a href="#m">Rope</a></li><li><a href="#m">Hooks</a></li><li><a href="#m">Sea charts</a></li></ul></li></ul></li>
+<li><span class="wui-icon-settings">Services</span><ul><li><a href="#m">Repairs</a></li><li><a href="#m">Delivery</a></li><li><span>Workshops</span><ul><li><a href="#m">Knots</a></li><li><a href="#m">Varnish</a></li></ul></li></ul></li>
+<li><span class="wui-icon-star" data-panel="/menu/news">News</span></li>
+<li><span class="wui-icon-info">Visit us</span><div><p class="wui-menu-title">Come by</p><p>Quay 4, open every day from 9 to 17.</p><form action="#m"><label class="wui-label">Tell me when you open the café<input class="wui-input" type="email" placeholder="you@example.com"></label></form></div></li>
+<li><a class="wui-icon-users" href="#m">About us</a></li></ul></nav></div></section>
+<section class="wui-card"><div class="wui-card-head"><h2>Rail</h2><code>data-look="rail"</code></div><div class="wui-card-body"><nav aria-label="Rail"><ul data-wui="nav" data-look="rail" id="nav-rail"><li><a class="wui-icon-home" href="#m">Home</a></li>
+<li><a class="wui-icon-edit" href="#m">Products</a><ul>
+<li><span>Furniture</span><ul><li><a href="#m">Tables</a><ul><li><a href="#m">Dining tables</a></li><li><span>Desks</span><ul><li><a href="#m">Standing desks</a></li><li><a href="#m">Corner desks</a></li><li><a href="#m">Folding desks</a></li></ul></li><li><a href="#m">Side tables</a></li></ul></li><li><a href="#m">Chairs</a></li><li><a href="#m">Shelves</a></li></ul></li>
+<li><span>Lights</span><ul><li><a href="#m">Lamps</a></li><li><a href="#m">Lanterns</a></li><li><a href="#m">Bulbs</a></li></ul></li>
+<li><span>On deck</span><ul><li><a href="#m">Rope</a></li><li><a href="#m">Hooks</a></li><li><a href="#m">Sea charts</a></li></ul></li></ul></li>
+<li><span class="wui-icon-settings">Services</span><ul><li><a href="#m">Repairs</a></li><li><a href="#m">Delivery</a></li><li><span>Workshops</span><ul><li><a href="#m">Knots</a></li><li><a href="#m">Varnish</a></li></ul></li></ul></li>
+<li><span class="wui-icon-star" data-panel="/menu/news">News</span></li>
+<li><span class="wui-icon-info">Visit us</span><div><p class="wui-menu-title">Come by</p><p>Quay 4, open every day from 9 to 17.</p><form action="#m"><label class="wui-label">Tell me when you open the café<input class="wui-input" type="email" placeholder="you@example.com"></label></form></div></li>
+<li><a class="wui-icon-users" href="#m">About us</a></li></ul></nav></div></section>
+<section class="wui-card"><div class="wui-card-head"><h2>Groups</h2><code>&lt;strong&gt;</code></div><div class="wui-card-body"><nav aria-label="Groups"><ul data-wui="nav" data-look="side" id="nav-groups"><li><a class="wui-icon-home" href="#m">Home</a></li>
+<li><strong>Shop</strong><ul><li><a class="wui-icon-edit" href="#m">Orders <span class="wui-badge">12</span></a></li><li><span class="wui-icon-box">Products</span><ul><li><a href="#m">Furniture</a></li><li><a href="#m">Lights</a></li></ul></li><li><a class="wui-icon-users" href="#m">Customers</a></li></ul></li>
+<li><strong data-fold>Money</strong><ul><li><a class="wui-icon-receipt" href="#m">Invoices</a></li><li><a class="wui-icon-bank" href="#m">Accounts</a></li></ul></li>
+<li><strong data-fold="closed">Computers</strong><ul><li><a class="wui-icon-network" href="#m">Network</a></li><li><a class="wui-icon-server" href="#m">Servers</a></li></ul></li></ul></nav></div></section>
+<section class="wui-card"><div class="wui-card-head"><h2>Fetched as you open it</h2><code>data-src</code></div><div class="wui-card-body"><nav aria-label="Fetched"><ul data-wui="nav" data-look="side" id="nav-fetched"><li><span class="wui-icon-users" data-src="/menu/customers">Customers</span></li><li><span class="wui-icon-warning" data-src="/menu/nothing">One that fails</span></li></ul></nav></div></section>
+</div>
+</div>

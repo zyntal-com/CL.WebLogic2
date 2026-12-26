@@ -18,6 +18,7 @@
     <Project Path="samples/MiniBlog.Data/MiniBlog.Data.csproj" />
     <Project Path="samples/MiniBlog/MiniBlog.csproj" />
     <Project Path="samples/Plugins/MiniBlog.Admin.Plugin/MiniBlog.Admin.Plugin.csproj" />
+    <Project Path="samples/Showcase/Showcase.csproj" />
     <Project Path="samples/StarterWebsite/StarterWebsite.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    An order desk in WebLogic.UIKit: 16 themes in light and dark, and forms, tabs, navigation, tables, dialogs and
+    notifications answered by a real server. State is one JSON file under the data folder. See README.md.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Showcase</RootNamespace>
+    <UsesWebLogic>true</UsesWebLogic>
+    <UsesSampleHosting>true</UsesSampleHosting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CodeLogic" />
+  </ItemGroup>
+
+  <!-- themes/weblogic-ui and ui-kits/ are WebLogic.UIKit's own files, copied in by its "npm run put". -->
+  <ItemGroup>
+    <None Update="themes\**\*" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="themes\**\*" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="ui-kits\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

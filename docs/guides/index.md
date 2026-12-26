@@ -14,6 +14,7 @@ application has to supply.
 | [Database stores (add-on)](data-stores.md) | Every store and the key ring on CL.Data: MySQL, PostgreSQL, SQL Server or SQLite |
 | [Forms](forms.md) | Form models, rendering, validation, options, uploads, wizards, anti-bot |
 | [UI kits](ui-kits.md) | Markup for your CSS framework: kit files, handlers, kits from plugins |
+| [WebLogic.UIKit](web-ui-kit.md) | Our own web UI kit: how to add it to a site |
 | [Templates and themes](templates.md) | Syntax, encoding contexts, filters, layouts, Markdown, theme sources |
 | [Localization](localization.md) | Request cultures, texts per culture and their fallback, the culture switch, caching per culture |
 | [JavaScript client](client.md) | Modules, http, forms, navigation, commands, controls that save at once |

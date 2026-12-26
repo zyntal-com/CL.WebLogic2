@@ -1,5 +1,25 @@
 # Changelog
 
+## 5.2.34-preview (2026-12-26)
+
+### Added
+
+- **Uploads in parts**: `[WebFile(InParts = true)]` (`WebFileRules.InParts`) lets a client send large files in parts before the
+  form: `/_weblogic/forms/{form}/upload/{field}` and `/_weblogic/forms/upload-parts`. Tickets are DataProtection-protected and
+  bound to the visitor, form and field; parts are kept on disk, so no server state is needed. The upload checks are the same
+  as for posted files, and also run on the name and size and on the first part. A form takes an upload for itself before the
+  checks, so it cannot be exchanged afterwards or used by two forms, and gives it back when the form is refused. New settings:
+  `forms.uploadPartBytes`, `partUploadFolder`, `partUploadLifetimeMinutes`, `partUploadIdleMinutes`,
+  `partUploadMaxWaitingBytes`, `partUploadMaxWaitingBytesPerVisitor`, `partUploadMaxWaitingPerVisitor` (50 uploads), all
+  range-checked at startup and on reload; a raised part size waits for the restart. A reservation for which no part has come
+  or is on its way is dropped after 5 minutes. New message `forms.fileGone`. What is over is deleted at
+  startup, every few minutes and when an upload starts; only a new part keeps an unfinished upload alive. The default folder
+  is the application's own and, on Unix, readable by its account only.
+- Cluster mode checks uploads in parts: a form with an `InParts` field needs `forms.partUploadFolder` (or `WebPartUploads` in
+  `Cluster.AllowNodeLocal`), and warns about an empty `security.audit.ipHashKey`.
+- Sample `samples/Showcase`: a site in WebLogic.UIKit with orders, a smart home, charts, menus and a welcome guide.
+- Guide `docs/guides/web-ui-kit.md`: adding WebLogic.UIKit to a site.
+
 ## 5.2.33-preview (2026-12-26)
 
 CSS framework support moves out of the library into UI kit files. See `docs/guides/upgrading-ui-kits.md`.

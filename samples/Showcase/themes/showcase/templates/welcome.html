@@ -1,0 +1,12 @@
+{layout:layouts/main}
+<div data-wui="guide" data-remember="welcome" data-begin="Let's go" data-last="Is everything right?">
+  <template data-step="hello"><h1>Welcome aboard</h1><p>We open your shop together. It takes a minute, you can go back at any time, and what you write is kept in this browser until you send it.</p></template>
+  <template data-for="FirstName"><h2>First things first: what should we call you?</h2></template>
+  <template data-for="ShopName" data-check="/welcome/check"><h2>Nice to meet you, <b data-answer="FirstName"></b>! And what is your shop called?</h2><p>We see at once whether the name is free. Try “Harbour”.</p></template>
+  <template data-for="Postcode City" data-lookup="/welcome/postcode"><h2>Where is <b data-answer="ShopName"></b>?</h2><p>Write the postcode, and we find the city. Try 8000 or 9990.</p></template>
+  <template data-for="Sells"><h2>What do you sell in <b data-answer="City"></b>?</h2></template>
+  <template data-for="Cooling" data-when="Sells=food"><h2>Does the food have to be kept cold?</h2><p>We only ask because you sell food.</p></template>
+  <template data-for="Email" data-check="/welcome/check"><h2>Where can we write to you, <b data-answer="FirstName"></b>?</h2><p>Try anna@gmial.com.</p></template>
+  <template data-for="CallOn CallAt" data-booking="/welcome/times" data-hold="/welcome/hold" data-live="callTimes"><h2>When may we call and help you start?</h2><p>These times are free right now. Yours is held for ten minutes, and disappears in other windows.</p></template>
+  {form:welcome}
+</div>

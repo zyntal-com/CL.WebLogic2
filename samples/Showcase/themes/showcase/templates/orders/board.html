@@ -1,0 +1,11 @@
+{layout:layouts/main}
+<div class="wui-page-head"><h1>Order board</h1><div class="wui-join"><a class="wui-button wui-line" href="/orders">List</a><a class="wui-button wui-line" href="/orders/board" aria-current="page">Board</a></div></div>
+<p class="wui-muted">Pull an order to another column. The server is told at once, and other windows follow. A paid order cannot go back to draft: try it.</p>
+<div class="wui-lanes site-lanes">{foreach:model:lanes as lane}
+  <section class="wui-card">
+    <div class="wui-card-head"><h2>{lane:name}</h2><span class="wui-badge wui-{lane:tone}" data-count="{lane:key}">{lane:count}</span></div>
+    <ul data-wui="drag" data-group="orders" data-list="{lane:key}" data-save="/orders/move" aria-label="{lane:name}">{foreach:lane:orders as o}
+      <li data-id="{o:number}" data-kind="order"><strong>{o:number} {o:title}</strong><br><span class="wui-muted">{o:customer}</span><br><span class="wui-number">{o:total}</span></li>{/foreach}
+    </ul>
+  </section>{/foreach}
+</div>

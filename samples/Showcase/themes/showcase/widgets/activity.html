@@ -1,0 +1,6 @@
+<div class="wui-card-head"><h2>What happened</h2><span class="wui-badge wui-success wui-dot">Live</span></div>
+<div class="wui-card-body">
+<ol class="wui-timeline">{foreach:model:items as entry}
+  <li class="wui-{entry:tone}"><strong>Order {entry:order}</strong> {entry:text}<time datetime="{entry:at|date:o}">{entry:at|timeago}</time></li>{/foreach}
+</ol>
+</div>

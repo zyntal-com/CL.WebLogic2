@@ -34,6 +34,23 @@ public sealed class WebLogicConfigTests
         Assert.True(new WebLogicConfig().Validate().IsValid);
 
     [Theory]
+    [InlineData(nameof(FormsConfig.UploadPartBytes), 0)]
+    [InlineData(nameof(FormsConfig.UploadPartBytes), 67108865)]
+    [InlineData(nameof(FormsConfig.PartUploadLifetimeMinutes), 4)]
+    [InlineData(nameof(FormsConfig.PartUploadIdleMinutes), 0)]
+    [InlineData(nameof(FormsConfig.PartUploadMaxWaitingBytes), 0)]
+    [InlineData(nameof(FormsConfig.PartUploadMaxWaitingBytesPerVisitor), -1)]
+    [InlineData(nameof(FormsConfig.PartUploadMaxWaitingPerVisitor), 0)]
+    public void Settings_of_uploads_in_parts_have_ranges(string name, int value)
+    {
+        var config = new WebLogicConfig();
+        var property = typeof(FormsConfig).GetProperty(name)!;
+        property.SetValue(config.Forms, Convert.ChangeType(value, property.PropertyType, System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Contains($"Forms.{name} must be", Assert.Single(config.Validate().Errors), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("ftp://example.com")]
     [InlineData("not a url")]
     [InlineData("/relative")]

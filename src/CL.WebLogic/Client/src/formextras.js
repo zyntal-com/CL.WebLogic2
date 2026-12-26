@@ -7,7 +7,7 @@ import { classNames, component, formKit, kitElement } from './kit.js';
 import { bindRanges } from './range.js';
 
 const INDEX = '__index__';
-const INDEXED_ATTRIBUTES = ['name', 'id', 'for', 'data-wl-field', 'data-wl-error', 'aria-describedby', 'aria-controls'];
+const INDEXED_ATTRIBUTES = ['name', 'id', 'for', 'data-wl-field', 'data-wl-error', 'aria-describedby', 'aria-controls', 'data-wl-upload'];
 const MAX_OPTIONS = 50;
 
 /** The scope prefix of a (possibly repeated) field key: 'Items[2].Name' → 'Items[2].'. */

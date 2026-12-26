@@ -1,0 +1,37 @@
+{layout:layouts/main}
+<div class="wui-stack" data-instruments>
+<div class="wui-page-head"><h1>Common</h1></div>
+<p class="wui-muted">What fits any site: small controls and signs that are at home in a shop, an office or an app.</p>
+
+<h2>Set and press</h2>
+<div class="wui-grid" id="i-controls">
+<div class="wui-card"><div class="wui-card-body"><h3>A knob without an end</h3><input type="number" data-wui="knob" name="level" aria-label="Level" value="12" id="i-knob"></div></div>
+<div class="wui-card"><div class="wui-card-body wui-stack"><h3>A few steps</h3><input type="range" data-wui="bars" name="fan" aria-label="Fan" min="0" max="4" value="2" data-words="Off,Low,Medium,High,Full" id="i-bars"><input type="range" data-wui="bars" name="speed" aria-label="Speed" min="0" max="8" value="5"></div></div>
+<div class="wui-card"><div class="wui-card-body"><h3>A code</h3><input type="password" data-wui="keypad" data-length="4" data-wui-send="play:" name="code" aria-label="Code" id="i-keypad"><p class="wui-help">Try 1234, and something else.</p></div></div>
+<div class="wui-card"><div class="wui-card-body"><h3>Colour from its parts</h3><div data-wui="mixer" id="i-mixer"><input type="color" class="wui-input" value="#d06a28" aria-label="Colour"><input type="range" data-channel="red" aria-label="Red" value="70"><input type="range" data-channel="green" aria-label="Green" value="30"><input type="range" data-channel="blue" aria-label="Blue" value="10"><input type="range" data-channel="warm" aria-label="Warm" value="0"><input type="range" data-channel="cold" aria-label="Cold" value="0"></div></div></div>
+<div class="wui-card"><div class="wui-card-body wui-stack"><h3>How it was pressed</h3><p class="wui-muted">Once, twice, three times, or held. The second one runs only while you hold it.</p><div class="wui-row"><button class="wui-button" type="button" data-wui="press" data-name="Button" id="i-press">Press me</button><button class="wui-button wui-line" type="button" data-wui="run" data-name="Motor" id="i-run">Hold to run</button></div><div data-wui="transport" data-name="Player" data-value="true" aria-label="Player"></div></div></div>
+<div class="wui-card"><div class="wui-card-body"><h3>A countdown</h3><output data-wui="countdown" data-seconds="30" data-control data-name="Timer" id="i-countdown">Eggs</output></div></div>
+</div>
+
+<h2>Colour by value</h2>
+<div class="wui-grid" id="colours">
+<div class="wui-card"><div class="wui-card-body"><input type="range" min="10" max="30" step="0.5" value="21" data-wui="dial" data-unit="°" data-wui-colors="heat" aria-label="Heating" id="c-dial"></div></div>
+<div class="wui-card"><div class="wui-card-body wui-stack"><input type="range" min="10" max="30" step="0.5" value="21" data-wui="fader" data-unit="°" data-wui-colors="heat" aria-label="Radiator" id="c-fader"><label class="wui-stack">Floor<input class="wui-range" type="range" min="10" max="30" value="24" data-wui-colors="heat" id="c-range"></label><input type="range" data-wui="bars" min="0" max="8" value="6" aria-label="Signal strength" data-wui-colors="good" id="c-bars"></div></div>
+<div class="wui-card"><div class="wui-card-body wui-stack"><meter data-wui="gauge" min="0" max="100" value="82" data-unit="%" aria-label="Disk" data-wui-colors="load" id="c-gauge"></meter><p><span class="wui-badge" data-wui-colors="load" data-value="35" id="c-badge">35 % used</span> <output data-wui-colors="spectrum" data-min="0" data-max="10" data-value="7">7 of 10</output></p></div></div>
+</div>
+<div class="wui-grid charts-grid">
+<div class="wui-card"><div class="wui-card-body wui-scroll" tabindex="0" role="group" aria-label="Temperatures, scrolls sideways"><table class="wui-table" data-wui-colors="heat" data-items="td[data-value]" data-min="10" data-max="30" id="c-table"><caption>Temperatures through the day</caption><thead><tr><th>Room</th><th>7:00</th><th>10:00</th><th>13:00</th><th>16:00</th></tr></thead><tbody><tr><th>Office</th><td data-value="19">19°</td><td data-value="21">21°</td><td data-value="23">23°</td><td data-value="24">24°</td></tr><tr><th>Shop</th><td data-value="17">17°</td><td data-value="20">20°</td><td data-value="22">22°</td><td data-value="25">25°</td></tr><tr><th>Store</th><td data-value="12">12°</td><td data-value="13">13°</td><td data-value="15">15°</td><td data-value="16">16°</td></tr></tbody></table></div></div>
+<div class="wui-card"><div class="wui-card-body"><figure data-wui="chart" data-type="bar" data-wui-colors="heat" data-min="-5" data-max="25" data-unit="°" id="c-chart"><figcaption>Average temperature</figcaption><table><thead><tr><th>Month</th><th>Degrees</th></tr></thead><tbody><tr><td>Jan</td><td>1</td></tr><tr><td>Feb</td><td>1</td></tr><tr><td>Mar</td><td>3</td></tr><tr><td>Apr</td><td>8</td></tr><tr><td>May</td><td>12</td></tr><tr><td>Jun</td><td>16</td></tr><tr><td>Jul</td><td>18</td></tr><tr><td>Aug</td><td>18</td></tr><tr><td>Sep</td><td>14</td></tr><tr><td>Oct</td><td>10</td></tr><tr><td>Nov</td><td>5</td></tr><tr><td>Dec</td><td>2</td></tr></tbody></table></figure></div></div>
+</div>
+
+<h2>Show</h2>
+<div class="wui-grid" id="i-show">
+<div class="wui-card"><div class="wui-card-body"><h3>What was done</h3><ul data-wui="feed" data-live="play.events" data-from="press run key turn stop ended code" data-keep="8" id="i-feed"></ul></div></div>
+<div class="wui-card"><div class="wui-card-body wui-stack"><h3>Battery and signal</h3><div class="wui-row"><meter data-wui="battery" max="100" value="82" aria-label="Battery"></meter><meter data-wui="battery" max="100" value="12" low="20" aria-label="Battery"></meter><meter data-wui="battery" max="100" value="55" data-charging aria-label="Battery"></meter></div><div class="wui-row"><meter data-wui="signal" max="100" value="90" aria-label="Signal"></meter><meter data-wui="signal" max="100" value="45" aria-label="Signal"></meter><meter data-wui="signal" max="100" value="10" low="20" aria-label="Signal"></meter></div><p class="wui-muted">Seen <time data-wui="ago" datetime="2026-12-26T09:00:00Z">this morning</time>.</p></div></div>
+</div>
+
+<h2>On a picture</h2>
+<div class="wui-card"><div class="wui-card-body"><p class="wui-muted">Any element can stand on a plan or a photo. Here they can be pulled to another place.</p>
+<div data-wui="pins" data-edit id="i-pins"><svg viewBox="0 0 800 300" role="img" aria-label="A floor plan with four rooms" fill="none" stroke="currentColor" stroke-width="5"><path d="M10 10H790V290H10ZM300 10V120M300 180V290M560 10V90M560 150V290M300 230H420M480 230H560"/></svg>
+<button class="wui-button wui-small wui-icon-bulb" type="button" data-id="lamp" data-x="18" data-y="45">Lamp</button><button class="wui-button wui-small wui-icon-thermometer wui-info" type="button" data-id="heat" data-x="53" data-y="35">21.5°</button><button class="wui-button wui-small wui-icon-camera wui-neutral" type="button" data-id="cam" data-x="84" data-y="60">Camera</button></div></div></div>
+</div>

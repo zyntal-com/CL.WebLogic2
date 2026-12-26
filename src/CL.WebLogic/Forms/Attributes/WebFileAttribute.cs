@@ -16,6 +16,14 @@ public sealed class WebFileAttribute : Attribute
     /// <summary>Maximum bytes of all files of the field together (0 = no limit beyond the request's body limit).</summary>
     public long MaxTotalBytes { get; set; }
 
+    /// <summary>
+    /// Let the client send large files in parts before the form is sent: progress, pausing, and going on after a lost
+    /// connection. The upload addresses do not know the page's access rules: anyone who knows the form's id can leave a file
+    /// waiting on the server (within <c>Forms.PartUploadMaxWaitingBytes</c>), so it is off unless a field asks for it. All
+    /// other rules stay the same.
+    /// </summary>
+    public bool InParts { get; set; }
+
     /// <summary>Only images (checked by content).</summary>
     public bool ImagesOnly { get; set; }
 

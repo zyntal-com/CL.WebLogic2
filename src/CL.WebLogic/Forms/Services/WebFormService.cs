@@ -72,9 +72,10 @@ public sealed partial class WebFormService
         var visible = WebFormVisibility.For(definition, values);
         var fields = lastStep ? definition.Fields : [.. definition.FieldsOf(steps[stepIndex].Name)];
 
+        var files = await WithPartsAsync(request, definition, form, back, errors, cancellationToken).ConfigureAwait(false);
         // Repeater items keep their posted indexes everywhere (binding, files, rules, errors); an item that
         // only posted a file still counts as an item.
-        var bound = WithFileKeys(values, form.Files);
+        var bound = WithFileKeys(values, files);
         var model = (TModel)_binder.Bind(definition, definition.Fields, bound, visible, errors);
         WebFormSubmission<TModel> submission;
         if (back)
@@ -85,8 +86,8 @@ public sealed partial class WebFormService
         else
         {
             var stepFields = definition.FieldsOf(steps.Count == 0 ? null : steps[stepIndex].Name).ToList();
-            if (form.Files.Count > 0)
-                await BindFilesAsync(request, definition.Id, stepFields, "", form.Files, model!, visible, bound, errors, cancellationToken).ConfigureAwait(false);
+            if (files.Count > 0)
+                await BindFilesAsync(request, definition.Id, stepFields, "", files, model!, visible, bound, errors, cancellationToken).ConfigureAwait(false);
             // Files are not carried between wizard steps: a file field is checked on its own step only.
             var checkVisible = steps.Count == 0 ? visible : OnStepOrNotFile(definition, stepFields, visible);
             _validator.Validate(definition, fields, model!, checkVisible, errors, bound);

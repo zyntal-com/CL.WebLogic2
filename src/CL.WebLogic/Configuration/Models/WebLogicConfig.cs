@@ -216,6 +216,7 @@ public sealed class WebLogicConfig : ConfigModelBase
         if (Theme.Source == ThemeSourceKind.Storage && string.IsNullOrWhiteSpace(Theme.StorageConnectionId))
             errors.Add("Theme.StorageConnectionId is required when Theme.Source is Storage");
 
+        errors.AddRange(Forms.Validate());
         errors.AddRange(Localization.Validate());
 
         return errors.Count == 0 ? ConfigValidationResult.Valid() : ConfigValidationResult.Invalid(errors);

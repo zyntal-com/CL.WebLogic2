@@ -8,6 +8,9 @@ framework, or its next version, is another file and no code.
 - [`samples/ui-kits`](https://github.com/zyntal-com/CL.WebLogic2/tree/main/samples/ui-kits) has ready kits, listed below. Copy
   the one you need into your project and change it as you like.
 
+Want a look of its own instead of another framework? [WebLogic.UIKit](web-ui-kit.md) is our own web UI kit, with its
+stylesheet, script and kit file.
+
 ## Ready kits
 
 | Kit | Made for | Good to know |

@@ -17,6 +17,23 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
+## 5.2.34-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="rn-date">26 December 2026 · <code>weblogic-preview-v34</code></span>
+</div>
+
+#### ✨ What's new
+
+- **[Large files in parts](guides/forms.md#large-files-in-parts)**: mark a file field with `[WebFile(InParts = true)]` and a
+  client can send it before the form, with progress, pausing and going on after a lost connection. The upload rules are the
+  same. It is off unless a field asks for it, and what one visitor can leave waiting is limited. With more than one server, set `forms.partUploadFolder` to a shared folder.
+- **Showcase sample** (`samples/Showcase`): an order desk built with [WebLogic.UIKit](https://zyntal-com.github.io/WebLogic.UIKit/).
+- **[WebLogic.UIKit guide](guides/web-ui-kit.md)**: how to add our own web UI kit to a site.
+
+---
+
 ## 5.2.33-preview
 
 <div class="rn-meta">
