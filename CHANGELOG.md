@@ -1,6 +1,6 @@
 # Changelog
 
-## 5.2.34-preview (2026-12-26)
+## 5.2.35-preview (2026-12-26)
 
 ### Added
 

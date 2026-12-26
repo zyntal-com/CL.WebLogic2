@@ -114,7 +114,7 @@ files and switches get the kit's controls. More in the
 
 ### Uploads in parts
 
-Needs CL.WebLogic 5.2.34-preview or newer.
+Needs CL.WebLogic 5.2.35-preview or newer.
 
 ```csharp
 [WebFile(InParts = true, Extensions = ".pdf,.mp4", MaxBytes = 200_000_000, MaxFiles = 3)]

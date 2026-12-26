@@ -17,11 +17,11 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
-## 5.2.34-preview
+## 5.2.35-preview
 
 <div class="rn-meta">
 <span class="badge rounded-pill text-bg-warning">Preview</span>
-<span class="rn-date">26 December 2026 · <code>weblogic-preview-v34</code></span>
+<span class="rn-date">26 December 2026 · <code>weblogic-preview-v35</code></span>
 </div>
 
 #### ✨ What's new

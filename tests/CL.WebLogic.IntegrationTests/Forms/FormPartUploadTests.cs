@@ -659,7 +659,9 @@ public sealed class FormPartUploadTests : IDisposable
         Assert.Equal(0, stream.Read([], 0, 0));
         Assert.Equal(0, stream.Read(Span<byte>.Empty));
         Assert.Equal(0, await stream.ReadAsync(Memory<byte>.Empty));
+#pragma warning disable CA1835 // the array overload is a path of its own and must answer 0 too
         Assert.Equal(0, await stream.ReadAsync([], 0, 0));
+#pragma warning restore CA1835
         Assert.Equal(5, await stream.ReadAsync(new byte[10]));
     }
 
