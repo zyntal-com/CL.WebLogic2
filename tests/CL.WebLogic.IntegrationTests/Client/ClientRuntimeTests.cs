@@ -151,7 +151,7 @@ public sealed partial class ClientRuntimeTests
                 RedirectStandardError = true,
                 UseShellExecute = false
             };
-            foreach (var argument in (string[])["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--user-data-dir=" + profile,
+            foreach (var argument in (string[])["--headless=new", "--mute-audio", "--disable-gpu", "--no-sandbox", "--no-first-run", "--user-data-dir=" + profile,
                          "--virtual-time-budget=15000", "--dump-dom", new Uri(host.BaseAddress, "/_weblogic/tests").ToString()])
                 start.ArgumentList.Add(argument);
 

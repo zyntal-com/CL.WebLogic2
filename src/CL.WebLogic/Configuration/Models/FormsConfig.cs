@@ -54,7 +54,7 @@ public sealed class FormsConfig
     [ConfigField(Label = "Part Upload Lifetime (min)", Min = 5, Max = 10080, Group = "Forms", Order = 13, Collapsed = true)]
     public int PartUploadLifetimeMinutes { get; set; } = 720;
 
-    /// <summary>The most bytes all waiting uploads may take together; more is refused until some are finished or expired.</summary>
+    /// <summary>The most bytes the waiting uploads of everybody may hold on disk together; more is refused until some are finished or expired.</summary>
     [ConfigField(Label = "Part Uploads Waiting (bytes)", Min = 1048576, Group = "Forms", Order = 14, Collapsed = true)]
     public long PartUploadMaxWaitingBytes { get; set; } = 5L * 1024 * 1024 * 1024;
 

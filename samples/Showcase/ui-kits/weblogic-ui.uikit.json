@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/zyntal-com/CL.WebLogic2/main/src/CL.WebLogic/UiKits/uikit.schema.json",
   "schemaVersion": 1,
   "name": "weblogic-ui",
-  "description": "WebLogic.UIKit 0.2.0. Needs CodeLogic.WebLogic 5.2.35-preview or later.",
+  "description": "WebLogic.UIKit 0.3.0. Needs CodeLogic.WebLogic 5.2.35-preview or later.",
   "form": {
     "invalid": "wui-invalid",
     "checkLabelPosition": "after",
@@ -107,7 +107,7 @@
     "dashboardZone": "wui-stack"
   },
   "assets": {
-    "styles": ["wui/0.2.0/wui.min.css"],
-    "scripts": [{ "path": "wui/0.2.0/wui.min.js", "type": "module" }]
+    "styles": ["wui/0.3.0/wui.min.css"],
+    "scripts": [{ "path": "wui/0.3.0/wui.min.js", "type": "module" }]
   }
 }

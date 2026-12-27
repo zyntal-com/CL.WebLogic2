@@ -1,12 +1,46 @@
 # Changelog
 
+## 5.2.36-preview (2026-12-27)
+
+Changes since the 5.2.35 preview. The sample site `samples/Showcase` now carries WebLogic.UIKit 0.3.0. Coming from 5.1,
+read `docs/guides/upgrading-ui-kits.md` first.
+
+### Changed
+
+- **An upload in parts starts only with the grant of a rendered form** (breaking for clients of 5.2.35-preview that build
+  the address themselves). `data-wl-upload` now ends in `?grant=...`, and `POST /_weblogic/forms/{form}/upload/{field}`
+  answers 403 without a valid one. So a field on a page for signed-in users or administrators no longer takes anonymous
+  uploads; public forms work as before, and WebLogic.UIKit needs no change. A client that does not render the form gets
+  the address from `request.Forms.UploadAddress<TForm>(field)`. A page left open longer than
+  `forms.partUploadLifetimeMinutes` (720) has to be reloaded before it can upload.
+- `forms.partUploadMaxWaitingBytes` counts the bytes that are waiting, no longer the announced size of every started
+  upload. A part is refused with 503 while there is no room, and can be sent again. The limits per visitor still count the
+  full size.
+
+### Fixed
+
+- Setup guides: `docs/getting-started.md` publishes the theme's pages and styles; it and `docs/guides/web-ui-kit.md` say
+  which `codelogic` folder the application reads and copy the settings file from the project there;
+  `web-ui-kit.md` says how to install a version that has UI kits.
+
+### Security
+
+- Starting uploads without sending anything could use up the room for uploads in parts and block everybody else's.
+
+### Correction
+
+- The 5.2.35-preview notes said that upload tickets are bound to the visitor. They are bound to the form and field, and to
+  the user and tenant when somebody is signed in. Visitors who are not signed in are not told apart: whoever holds such a
+  ticket can use it.
+
 ## 5.2.35-preview (2026-12-26)
 
 ### Added
 
 - **Uploads in parts**: `[WebFile(InParts = true)]` (`WebFileRules.InParts`) lets a client send large files in parts before the
   form: `/_weblogic/forms/{form}/upload/{field}` and `/_weblogic/forms/upload-parts`. Tickets are DataProtection-protected and
-  bound to the visitor, form and field; parts are kept on disk, so no server state is needed. The upload checks are the same
+  bound to form and field, and to user and tenant when signed in (visitors who are not signed in are not told apart;
+  corrected in 5.2.36-preview); parts are kept on disk, so no server state is needed. The upload checks are the same
   as for posted files, and also run on the name and size and on the first part. A form takes an upload for itself before the
   checks, so it cannot be exchanged afterwards or used by two forms, and gives it back when the form is refused. New settings:
   `forms.uploadPartBytes`, `partUploadFolder`, `partUploadLifetimeMinutes`, `partUploadIdleMinutes`,

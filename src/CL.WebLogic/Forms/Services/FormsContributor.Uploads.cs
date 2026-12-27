@@ -39,6 +39,9 @@ public sealed partial class FormsContributor
         var key = request.GetRouteValue("field");
         if (Target(formId, key) is not { } field)
             return WebResult.Problem(StatusCodes.Status404NotFound, "Unknown form or field");
+        // The access rule of the page with the form: only somebody who got the form from it may start.
+        if (!request.GetRequiredService<WebPartUploads>().MayStart(request, formId!, request.GetQuery("grant")))
+            return WebResult.Problem(StatusCodes.Status403Forbidden, "Reload the page and choose the file again.");
         var body = await request.BindJsonAsync<UploadStart>(cancellationToken).ConfigureAwait(false);
         if (!body.IsValid)
             return body.ToProblem();
@@ -63,21 +66,24 @@ public sealed partial class FormsContributor
             return Over();
         var index = int.TryParse(request.GetRouteValue("index"), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : -1;
         var had = uploads.Has(upload, index);
-        var (kept, progressed) = (false, false);
+        var (outcome, progressed) = (WebPartOutcome.NotKept, false);
         IFormCollection posted;
         var arrival = uploads.Arriving(upload, index);
         try
         {
             posted = await request.ReadFormAsync(cancellationToken).ConfigureAwait(false);
-            kept = posted.Files.Count == 1 && await uploads.KeepAsync(upload, index, posted.Files[0], cancellationToken).ConfigureAwait(false);
-            progressed = kept && !had;
+            if (posted.Files.Count == 1)
+                outcome = await uploads.KeepAsync(upload, index, posted.Files[0], cancellationToken).ConfigureAwait(false);
+            progressed = outcome == WebPartOutcome.Kept && !had;
         }
         finally
         {
             // A rejected, broken or repeated part must not hold the reserved room any longer.
             uploads.Arrived(upload, arrival, progressed);
         }
-        if (!kept)
+        if (outcome == WebPartOutcome.NoRoom)
+            return WebResult.Problem(StatusCodes.Status503ServiceUnavailable, "Too many uploads are waiting. Try again later.");
+        if (outcome != WebPartOutcome.Kept)
             return uploads.Read(request, request.GetHeader(TicketHeader)) is null ? Over() : WebResult.Problem(StatusCodes.Status400BadRequest, "That is not a part of this upload");
 
         // The first part shows what the file really is: a wrong one is refused now, not after the last part.

@@ -49,7 +49,7 @@ internal sealed class ChromeDevTools : IAsyncDisposable
         var profile = Path.Combine(Path.GetTempPath(), "wl-cdp-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(profile);
         var start = new ProcessStartInfo(browser) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
-        foreach (var argument in (string[])["--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
+        foreach (var argument in (string[])["--headless=new", "--mute-audio", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
                      "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank"])
             start.ArgumentList.Add(argument);
         var process = Process.Start(start)!;

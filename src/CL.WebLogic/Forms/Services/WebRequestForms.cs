@@ -1,5 +1,6 @@
 using CL.WebLogic.Forms.Models;
 using CL.WebLogic.Forms.Rendering;
+using CL.WebLogic.Forms.Uploads.Parts;
 using CL.WebLogic.Templates.Escaping;
 
 namespace CL.WebLogic.Forms.Services;
@@ -32,6 +33,20 @@ public sealed class WebRequestForms
     /// <summary>Renders the form (for page models; templates can use <c>{form:id}</c> instead).</summary>
     public async Task<WebHtml> RenderAsync<TModel>(WebFormRenderOptions? options = null, CancellationToken cancellationToken = default) =>
         new(await _service.RenderAsync(_request, _service.Definitions.Get<TModel>(), null, options, Token(cancellationToken)).ConfigureAwait(false));
+
+    /// <summary>
+    /// Where uploads of an <c>[WebFile(InParts = true)]</c> field start, for this visitor: the same address the rendered form
+    /// carries, for a client that does not render the form. Whoever gets it may upload to the field, so hand it out only from
+    /// a route with the form's own access rule.
+    /// </summary>
+    public string UploadAddress<TModel>(string field)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(field);
+        var definition = _service.Definitions.Get<TModel>();
+        if (definition.FileField(field) is null)
+            throw new ArgumentException($"'{field}' of form '{definition.Id}' is not a file field that takes uploads in parts.", nameof(field));
+        return _request.GetRequiredService<WebPartUploads>().Address(_request.HttpContext, definition.Id, field);
+    }
 
     private CancellationToken Token(CancellationToken cancellationToken) =>
         cancellationToken.CanBeCanceled ? cancellationToken : _request.HttpContext.RequestAborted;

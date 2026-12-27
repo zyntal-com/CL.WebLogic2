@@ -50,7 +50,9 @@ return 0;
 ```
 
 WebLogic's settings live in `codelogic/Libraries/CL.WebLogic/config.weblogic.json`, created on first
-run with every default. See [Configuration](guides/configuration.md).
+run with every default. The `codelogic` folder is next to the built application, not in the project folder:
+`bin/Debug/net11.0/codelogic` under `dotnet run`. To keep your settings with the project, put a file of the same path in
+the project folder; the lines in [step 5](#5-the-theme) copy it there. See [Configuration](guides/configuration.md).
 
 ## 3. A contributor
 
@@ -123,6 +125,17 @@ theme/
   templates/contact.html
   templates/members.html
   assets/site.css
+```
+
+A build does not publish HTML or CSS from this folder by itself. Add this to the `.csproj`, or the published site has no
+pages and no styles. The last line copies your settings file from the project folder, if you have one:
+
+```xml
+<ItemGroup>
+  <None Update="theme\**\*" CopyToPublishDirectory="PreserveNewest" />
+  <Content Update="theme\**\*" CopyToPublishDirectory="PreserveNewest" />
+  <Content Update="codelogic\Libraries\**\config.*.json" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+</ItemGroup>
 ```
 
 `theme/layouts/main.html`:

@@ -1,4 +1,4 @@
-/*! WebLogic.UIKit 0.2.0 | MIT | Copyright (c) 2026 Zyntal.com */
+/*! WebLogic.UIKit 0.3.0 | MIT | Copyright (c) 2026 Zyntal.com */
 (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropNames = Object.getOwnPropertyNames;
@@ -14,6 +14,185 @@
     for (var name in all3)
       __defProp(target2, name, { get: all3[name], enumerable: true });
   };
+
+  // src/js/shared/component.js
+  function keep(element, kind, instance) {
+    if (!made.has(element)) made.set(element, /* @__PURE__ */ new Map());
+    made.get(element).set(kind, instance);
+    return instance;
+  }
+  function find(target2) {
+    if (typeof target2 !== "string") return target2 ?? null;
+    return document.getElementById(target2.replace(/^#/, "")) ?? document.querySelector(target2);
+  }
+  function targets(trigger) {
+    const selector = trigger.dataset.wuiTarget || trigger.localName === "a" && trigger.hash || "";
+    try {
+      return selector ? [...document.querySelectorAll(selector)] : [];
+    } catch {
+      console.warn(`wui: "${selector}" is not a selector.`, trigger);
+      return [];
+    }
+  }
+  var made, got, forget, fire, settled;
+  var init_component = __esm({
+    "src/js/shared/component.js"() {
+      made = /* @__PURE__ */ new WeakMap();
+      got = (element, kind) => made.get(element)?.get(kind) ?? null;
+      forget = (element, kind) => made.get(element)?.delete(kind);
+      fire = (element, name, detail, cancelable = false) => element.dispatchEvent(new CustomEvent(`wui:${name}`, { bubbles: true, cancelable, detail }));
+      settled = (element) => Promise.all(element.getAnimations().filter((one3) => one3.effect?.getComputedTiming().iterations !== Infinity).map((one3) => one3.finished.catch(() => {
+      }))).then(() => {
+      });
+    }
+  });
+
+  // src/js/shared/accordion.js
+  function accordion(element) {
+    const had = got(element, "accordion");
+    if (had) return had;
+    const parts2 = () => [...element.querySelectorAll("details")];
+    const stop = new AbortController();
+    const detail = { kind: "accordion" };
+    element.addEventListener("click", (event) => {
+      const summary = event.target.closest("summary");
+      const part = summary?.parentElement;
+      if (!part || event.defaultPrevented || !element.contains(part)) return;
+      if (!fire(part, part.open ? "hide" : "show", detail, true)) event.preventDefault();
+    }, { signal: stop.signal });
+    element.addEventListener("toggle", (event) => {
+      const part = event.target;
+      if (part.localName !== "details") return;
+      const open2 = part.open;
+      requestAnimationFrame(() => settled(part).then(() => part.open === open2 && fire(part, open2 ? "shown" : "hidden", detail)));
+    }, { capture: true, signal: stop.signal });
+    function set2(open2) {
+      let changed3 = false;
+      for (const part of parts2()) {
+        if (part.open === open2 || !fire(part, open2 ? "show" : "hide", detail, true)) continue;
+        if (open2 && part.name) {
+          part.dataset.wuiName = part.name;
+          part.removeAttribute("name");
+        }
+        part.open = open2;
+        if (!open2 && part.dataset.wuiName) part.name = part.dataset.wuiName;
+        changed3 = true;
+      }
+      return new Promise((resolve) => requestAnimationFrame(() => Promise.all(parts2().map(settled)).then(() => resolve(changed3))));
+    }
+    const shown = () => parts2().length > 0 && parts2().every((part) => part.open);
+    return keep(element, "accordion", {
+      element,
+      get isShown() {
+        return shown();
+      },
+      show: () => set2(true),
+      hide: () => set2(false),
+      toggle: () => set2(!shown()),
+      dispose() {
+        stop.abort();
+        forget(element, "accordion");
+      }
+    });
+  }
+  var init_accordion = __esm({
+    "src/js/shared/accordion.js"() {
+      init_component();
+    }
+  });
+
+  // src/js/behaviours/accordion.js
+  var accordion_exports = {};
+  __export(accordion_exports, {
+    start: () => start
+  });
+  function start(element) {
+    const made3 = accordion(element);
+    return () => made3.dispose();
+  }
+  var init_accordion2 = __esm({
+    "src/js/behaviours/accordion.js"() {
+      init_accordion();
+    }
+  });
+
+  // src/js/shared/alert.js
+  function heir(element) {
+    const all3 = [...document.querySelectorAll(FOCUSABLE)].filter((one3) => !element.contains(one3) && one3.checkVisibility());
+    return all3.find((one3) => element.compareDocumentPosition(one3) & Node.DOCUMENT_POSITION_FOLLOWING) ?? all3.at(-1) ?? null;
+  }
+  function alert(element, options = {}) {
+    const had = got(element, "alert");
+    if (had) return had;
+    const stays = () => options.keep ?? element.hasAttribute("data-wui-keep");
+    let going2 = false;
+    const shown = () => !going2 && element.isConnected && !element.hidden;
+    const kind = element.classList.contains("wui-chip") ? "chip" : "alert";
+    function hide2() {
+      if (!shown() || !fire(element, "hide", { kind }, true)) return Promise.resolve(false);
+      going2 = true;
+      const next2 = element.contains(document.activeElement) ? heir(element) : null;
+      next2?.focus();
+      element.classList.add("wui-leaving");
+      return settled(element).then(() => {
+        going2 = false;
+        if (stays()) {
+          element.hidden = true;
+          element.classList.remove("wui-leaving");
+          fire(element, "hidden", { kind });
+        } else {
+          fire(element, "hidden", { kind });
+          element.remove();
+          forget(element, "alert");
+        }
+        return true;
+      });
+    }
+    function show2() {
+      if (shown() || !element.isConnected || !fire(element, "show", { kind }, true)) return Promise.resolve(false);
+      element.hidden = false;
+      fire(element, "shown", { kind });
+      return Promise.resolve(true);
+    }
+    return keep(element, "alert", {
+      element,
+      get isShown() {
+        return shown();
+      },
+      show: show2,
+      hide: hide2,
+      toggle: () => shown() ? hide2() : show2(),
+      dispose: () => forget(element, "alert")
+    });
+  }
+  var FOCUSABLE;
+  var init_alert = __esm({
+    "src/js/shared/alert.js"() {
+      init_component();
+      FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+    }
+  });
+
+  // src/js/behaviours/dismiss.js
+  var dismiss_exports = {};
+  __export(dismiss_exports, {
+    start: () => start2
+  });
+  function start2(button2) {
+    const stop = new AbortController();
+    button2.addEventListener("click", (event) => {
+      event.preventDefault();
+      const list5 = button2.dataset.wuiTarget ? targets(button2) : [button2.closest(".wui-alert, .wui-chip")];
+      list5.filter((one3) => one3 && !one3.matches("html, head, body, main, script, style, link, meta") && !one3.querySelector("main")).forEach((one3) => alert(one3).hide());
+    }, { signal: stop.signal });
+    return () => stop.abort();
+  }
+  var init_dismiss = __esm({
+    "src/js/behaviours/dismiss.js"() {
+      init_alert();
+      init_component();
+    }
+  });
 
   // src/js/shared/dom.js
   function h(tag, attributes2 = {}, ...children) {
@@ -37,15 +216,15 @@
     };
     const name = button2.style.getPropertyValue("anchor-name") || "--" + id("anchor");
     button2.style.setProperty("anchor-name", name);
-    const place2 = () => panel.style.setProperty("position-anchor", name);
-    place2();
-    return place2;
+    const place3 = () => panel.style.setProperty("position-anchor", name);
+    place3();
+    return place3;
   }
-  function noteSide(list4, parent) {
-    const [here, there] = [list4.getBoundingClientRect(), parent.getBoundingClientRect()];
+  function noteSide(list5, parent) {
+    const [here, there] = [list5.getBoundingClientRect(), parent.getBoundingClientRect()];
     const left = here.x + here.width / 2 < there.x + there.width / 2;
-    if (left !== (getComputedStyle(list4).direction === "rtl")) list4.dataset.side = "start";
-    else delete list4.dataset.side;
+    if (left !== (getComputedStyle(list5).direction === "rtl")) list5.dataset.side = "start";
+    else delete list5.dataset.side;
   }
   function follow(visit) {
     let last4 = null;
@@ -104,12 +283,905 @@
     }
   });
 
+  // src/js/behaviours/expand.js
+  var expand_exports = {};
+  __export(expand_exports, {
+    start: () => start3
+  });
+  function start3(button2) {
+    const list5 = () => targets(button2);
+    const all3 = () => list5().length > 0 && list5().every((one3) => accordion(one3).isShown);
+    const stop = new AbortController();
+    const mark3 = () => button2.setAttribute("aria-expanded", String(all3()));
+    button2.setAttribute("aria-controls", list5().map((one3) => one3.id ||= id("accordion")).join(" "));
+    mark3();
+    list5().forEach((one3) => {
+      accordion(one3);
+      one3.addEventListener("toggle", mark3, { capture: true, signal: stop.signal });
+    });
+    button2.addEventListener("click", () => {
+      const open2 = !all3();
+      list5().forEach((one3) => accordion(one3)[open2 ? "show" : "hide"]().then(mark3));
+    }, { signal: stop.signal });
+    return () => {
+      stop.abort();
+      button2.removeAttribute("aria-expanded");
+      button2.removeAttribute("aria-controls");
+    };
+  }
+  var init_expand = __esm({
+    "src/js/behaviours/expand.js"() {
+      init_accordion();
+      init_component();
+      init_dom();
+    }
+  });
+
+  // src/js/shared/collapse.js
+  function mark(triggers = document.querySelectorAll(TRIGGERS)) {
+    for (const trigger of triggers) {
+      const panels = targets(trigger).filter((one3) => one3.matches(".wui-collapse"));
+      if (!panels.length) continue;
+      panels.forEach((panel) => {
+        panel.id ||= id("collapse");
+      });
+      trigger.setAttribute("aria-controls", panels.map((panel) => panel.id).join(" "));
+      trigger.setAttribute("aria-expanded", String(panels.some((panel) => got(panel, "collapse")?.isShown ?? panel.classList.contains("wui-open"))));
+    }
+  }
+  function collapse(panel, options = {}) {
+    const had = got(panel, "collapse");
+    if (had) return had;
+    let open2 = panel.classList.contains("wui-open");
+    let moving = null;
+    function move(show2) {
+      const side2 = panel.classList.contains("wui-across") ? "width" : "height";
+      const now = panel.classList.contains("wui-open") ? panel.getBoundingClientRect()[side2] : 0;
+      moving?.cancel();
+      panel.classList.add("wui-open");
+      const full = panel.getBoundingClientRect()[side2];
+      const instant = still.matches || panel.classList.contains("wui-instant") || !panel.getClientRects().length;
+      const end2 = () => {
+        panel.classList.remove("wui-moving");
+        if (!show2) panel.classList.remove("wui-open");
+        fire(panel, show2 ? "shown" : "hidden", { kind: "collapse" });
+        return true;
+      };
+      if (instant) {
+        moving = null;
+        return Promise.resolve(end2());
+      }
+      panel.classList.add("wui-moving");
+      const run = panel.animate({ [side2]: [`${now}px`, `${show2 ? full : 0}px`] }, { duration: 220, easing: "ease", fill: "forwards" });
+      moving = run;
+      return run.finished.then(() => {
+        moving = null;
+        const done = end2();
+        run.cancel();
+        return done;
+      }, () => false);
+    }
+    function set2(show2) {
+      if (open2 === show2 || !fire(panel, show2 ? "show" : "hide", { kind: "collapse" }, true)) return Promise.resolve(false);
+      const group3 = show2 && (options.group ?? panel.dataset.wuiGroup);
+      if (group3) {
+        for (const other2 of document.querySelector(group3)?.querySelectorAll(".wui-collapse.wui-open") ?? []) {
+          if (other2 !== panel && !other2.contains(panel) && !panel.contains(other2) && other2.dataset.wuiGroup === panel.dataset.wuiGroup) collapse(other2).hide();
+        }
+      }
+      open2 = show2;
+      const done = move(show2);
+      mark();
+      return done;
+    }
+    return keep(panel, "collapse", {
+      element: panel,
+      get isShown() {
+        return open2;
+      },
+      show: () => set2(true),
+      hide: () => set2(false),
+      toggle: () => set2(!open2),
+      dispose() {
+        moving?.cancel();
+        panel.classList.remove("wui-moving");
+        panel.classList.toggle("wui-open", open2);
+        forget(panel, "collapse");
+      }
+    });
+  }
+  function fromAddress() {
+    const at = document.getElementById(location.hash.slice(1));
+    const panel = at?.closest(".wui-collapse[data-wui-hash]");
+    if (panel) collapse(panel).show();
+  }
+  var still, TRIGGERS;
+  var init_collapse = __esm({
+    "src/js/shared/collapse.js"() {
+      init_component();
+      init_dom();
+      still = matchMedia("(prefers-reduced-motion: reduce)");
+      TRIGGERS = '[data-wui="collapse"]';
+      addEventListener("hashchange", fromAddress);
+      document.addEventListener("wui:ready", fromAddress);
+    }
+  });
+
+  // src/js/behaviours/collapse.js
+  var collapse_exports = {};
+  __export(collapse_exports, {
+    start: () => start4
+  });
+  function start4(trigger) {
+    if (trigger.localName === "a") trigger.setAttribute("role", "button");
+    mark([trigger]);
+    const stop = new AbortController();
+    trigger.addEventListener("click", (event) => {
+      event.preventDefault();
+      const panels = targets(trigger).filter((one3) => one3.matches(".wui-collapse"));
+      const show2 = !panels.some((panel) => collapse(panel).isShown);
+      panels.forEach((panel) => collapse(panel)[show2 ? "show" : "hide"]());
+    }, { signal: stop.signal });
+    if (trigger.localName === "a") trigger.addEventListener("keydown", (event) => {
+      if (event.key !== " ") return;
+      event.preventDefault();
+      trigger.click();
+    }, { signal: stop.signal });
+    return () => {
+      stop.abort();
+      for (const name of ["aria-controls", "aria-expanded", ...trigger.localName === "a" ? ["role"] : []]) trigger.removeAttribute(name);
+    };
+  }
+  var init_collapse2 = __esm({
+    "src/js/behaviours/collapse.js"() {
+      init_collapse();
+      init_component();
+    }
+  });
+
+  // src/js/shared/overlay.js
+  function nudge(dialog) {
+    if (!("wuiStatic" in dialog.dataset) && dialog.getAttribute("closedby") !== "none") return;
+    dialog.classList.remove("wui-nudge");
+    dialog.getBoundingClientRect();
+    dialog.classList.add("wui-nudge");
+  }
+  function refused(dialog, by) {
+    fire(dialog, "hide-prevented", { kind: kindOf(dialog), by });
+    nudge(dialog);
+  }
+  function overlay(dialog) {
+    const had = got(dialog, kindOf(dialog));
+    if (had) return had;
+    const kind = kindOf(dialog);
+    function show2(trigger = null) {
+      if (dialog.open || !dialog.isConnected || !fire(dialog, "show", { kind, trigger }, true)) return Promise.resolve(false);
+      const root = document.documentElement;
+      const bar2 = innerWidth > root.clientWidth;
+      showing.add(dialog);
+      const before2 = trigger ?? document.activeElement;
+      openers.set(dialog, before2);
+      if (kind === "drawer" && modalOf(dialog)) {
+        for (const other2 of document.querySelectorAll(`${OURS}.wui-drawer:modal`)) if (other2 !== dialog && !other2.contains(dialog) && !(trigger && other2.contains(trigger))) overlay(other2).hide();
+      }
+      if (modalOf(dialog)) {
+        if (bar2 && !("wuiScroll" in dialog.dataset)) root.style.setProperty("scrollbar-gutter", "stable");
+        dialog.showModal();
+      } else dialog.show();
+      return settled(dialog).then(() => {
+        showing.delete(dialog);
+        fire(dialog, "shown", { kind, trigger });
+        return true;
+      });
+    }
+    function hide2(value) {
+      if (!dialog.open || !fire(dialog, "hide", { kind }, true)) return Promise.resolve(false);
+      closing.add(dialog);
+      const inside = dialog.contains(document.activeElement);
+      dialog.close(value);
+      const opener = openers.get(dialog);
+      if (inside && opener?.isConnected && opener.checkVisibility()) opener.focus({ preventScroll: true });
+      return settled(dialog).then(() => {
+        fire(dialog, "hidden", { kind });
+        return true;
+      });
+    }
+    return keep(dialog, kind, {
+      element: dialog,
+      get isShown() {
+        return dialog.open;
+      },
+      show: show2,
+      hide: hide2,
+      toggle: (trigger) => dialog.open ? hide2() : show2(trigger),
+      dispose: () => forget(dialog, kind),
+      openedBy: (opener) => openers.set(dialog, opener),
+      opener: () => openers.get(dialog)
+    });
+  }
+  var OURS, showing, closing, openers, kindOf, modalOf, outside, pressed, dialogs;
+  var init_overlay = __esm({
+    "src/js/shared/overlay.js"() {
+      init_component();
+      OURS = "dialog.wui-dialog";
+      showing = /* @__PURE__ */ new WeakSet();
+      closing = /* @__PURE__ */ new WeakSet();
+      openers = /* @__PURE__ */ new WeakMap();
+      kindOf = (dialog) => dialog.classList.contains("wui-drawer") ? "drawer" : "dialog";
+      modalOf = (dialog) => dialog.dataset.wuiModal !== "false";
+      document.addEventListener("click", (event) => {
+        const button2 = event.target.closest?.("button[commandfor]");
+        if (!button2 || event.defaultPrevented || button2.disabled) return;
+        const dialog = document.getElementById(button2.getAttribute("commandfor"));
+        if (!dialog?.matches(OURS)) return;
+        const command = button2.getAttribute("command");
+        const known3 = { "show-modal": "show", "--show": "show", close: "hide", "request-close": "hide", "--hide": "hide", "--toggle": "toggle" };
+        if (!Object.hasOwn(known3, command)) return;
+        const does = known3[command];
+        event.preventDefault();
+        const one3 = overlay(dialog);
+        if (does === "hide") return void one3.hide(button2.value || void 0);
+        const from2 = button2.closest(OURS);
+        const drawers = from2 && kindOf(from2) === "drawer" && kindOf(dialog) === "drawer";
+        const swap = does === "show" && ("wuiSwap" in button2.dataset || drawers) && from2?.open && from2 !== dialog;
+        if (!swap) return void one3[does](button2);
+        const back = overlay(from2).opener();
+        one3.show(button2);
+        if (dialog.open) {
+          one3.openedBy(back);
+          overlay(from2).hide();
+        }
+      });
+      document.addEventListener("submit", (event) => {
+        const form = event.target;
+        const dialog = form.closest?.(OURS);
+        if (!dialog || (event.submitter?.getAttribute("formmethod") || form.method) !== "dialog" || event.defaultPrevented) return;
+        if (!fire(dialog, "hide", { kind: kindOf(dialog) }, true)) event.preventDefault();
+      });
+      document.addEventListener("cancel", (event) => {
+        const dialog = event.target;
+        if (!(dialog instanceof HTMLDialogElement) || !dialog.matches(OURS) || event.defaultPrevented) return;
+        if (dialog.getAttribute("closedby") === "none") {
+          event.preventDefault();
+          refused(dialog, "keyboard");
+        } else if (!fire(dialog, "hide", { kind: kindOf(dialog) }, true)) event.preventDefault();
+      }, true);
+      document.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        const dialog = event.target.closest?.(OURS) ?? [...document.querySelectorAll(`${OURS}:modal`)].at(-1);
+        if (!dialog?.open || dialog.querySelector(":popover-open")) return;
+        if (dialog.getAttribute("closedby") === "none") {
+          event.preventDefault();
+          refused(dialog, "keyboard");
+        } else if (!dialog.matches(":modal") && !modalOf(dialog)) {
+          event.preventDefault();
+          overlay(dialog).hide();
+        }
+      });
+      outside = (dialog, { clientX: x, clientY: y }) => {
+        const box = dialog.getBoundingClientRect();
+        return x < box.left || x > box.right || y < box.top || y > box.bottom;
+      };
+      pressed = null;
+      document.addEventListener("pointerdown", (event) => {
+        const dialog = event.target;
+        pressed = dialog instanceof HTMLDialogElement && dialog.matches(`${OURS}:modal`) && outside(dialog, event) ? dialog : null;
+      }, true);
+      document.addEventListener("click", (event) => {
+        const dialog = pressed;
+        pressed = null;
+        if (!dialog || event.target !== dialog || !outside(dialog, event)) return;
+        if (dialog.getAttribute("closedby") !== "any") refused(dialog, "backdrop");
+        else if (!("closedBy" in dialog)) overlay(dialog).hide();
+      });
+      document.addEventListener("close", (event) => {
+        const dialog = event.target;
+        if (!(dialog instanceof HTMLDialogElement) || !dialog.matches(OURS)) return;
+        if (!document.querySelector("dialog:modal")) document.documentElement.style.removeProperty("scrollbar-gutter");
+        dialog.classList.remove("wui-nudge");
+        if (closing.delete(dialog)) return;
+        const opener = openers.get(dialog);
+        const at = document.activeElement;
+        if ((at === document.body || dialog.contains(at) || !at.checkVisibility({ visibilityProperty: true })) && opener?.isConnected && opener.checkVisibility()) opener.focus({ preventScroll: true });
+        settled(dialog).then(() => fire(dialog, "hidden", { kind: kindOf(dialog) }));
+      }, true);
+      document.addEventListener("toggle", (event) => {
+        const dialog = event.target;
+        if (!(dialog instanceof HTMLDialogElement) || !dialog.matches(OURS) || event.newState !== "open" || showing.has(dialog)) return;
+        settled(dialog).then(() => fire(dialog, "shown", { kind: kindOf(dialog), trigger: null }));
+      }, true);
+      document.addEventListener("pointerdown", (event) => {
+        const head = event.target.closest?.(".wui-drawer .wui-dialog-head");
+        const drawer = head?.closest(".wui-drawer");
+        if (!drawer?.open || event.button !== 0 || drawer.dataset.wuiSwipe === "false" || drawer.matches(".wui-sheet, .wui-drawer-full") || event.target.closest("button, a, input, select, textarea")) return;
+        const rtl2 = getComputedStyle(drawer).direction === "rtl";
+        const down2 = drawer.matches(".wui-drawer-top, .wui-drawer-bottom");
+        const away = drawer.matches(".wui-drawer-top") ? -1 : drawer.matches(".wui-drawer-bottom") ? 1 : (drawer.matches(".wui-drawer-start") ? -1 : 1) * (rtl2 ? -1 : 1);
+        const at = (e) => down2 ? e.clientY : e.clientX;
+        const from2 = at(event);
+        let far = 0;
+        const stop = new AbortController();
+        head.setPointerCapture(event.pointerId);
+        head.addEventListener("pointermove", (e) => {
+          far = Math.max(0, (at(e) - from2) * away);
+          drawer.style.setProperty("translate", down2 ? `0 ${far * away}px` : `${far * away}px 0`);
+        }, { signal: stop.signal });
+        for (const type of ["pointerup", "pointercancel"]) head.addEventListener(type, () => {
+          stop.abort();
+          const enough = type === "pointerup" && far > (down2 ? drawer.offsetHeight : drawer.offsetWidth) * 0.3;
+          drawer.style.removeProperty("translate");
+          if (enough) overlay(drawer).hide();
+        }, { signal: stop.signal });
+      });
+      dialogs = Object.freeze({
+        open(target2) {
+          const dialog = find(target2);
+          if (dialog) overlay(dialog).show();
+          return dialog;
+        },
+        close: (target2, value) => {
+          const dialog = find(target2);
+          if (dialog) overlay(dialog).hide(value);
+        }
+      });
+    }
+  });
+
+  // src/js/behaviours/drawer.js
+  var drawer_exports = {};
+  __export(drawer_exports, {
+    start: () => start5
+  });
+  function start5(dialog) {
+    const at = Object.keys(WIDTHS).find((name) => dialog.classList.contains(`wui-drawer-${name}`));
+    if (!at) return;
+    const wide = matchMedia(`(width >= ${WIDTHS[at]})`);
+    const role = dialog.getAttribute("role");
+    const set2 = () => {
+      if (wide.matches && dialog.open) overlay(dialog).hide();
+      if (wide.matches && !dialog.open) dialog.setAttribute("role", "group");
+      else if (role === null) dialog.removeAttribute("role");
+      else dialog.setAttribute("role", role);
+    };
+    set2();
+    const stop = new AbortController();
+    const own5 = dialog.classList.contains("wui-instant");
+    wide.addEventListener("change", () => {
+      dialog.classList.add("wui-instant");
+      set2();
+      requestAnimationFrame(() => requestAnimationFrame(() => dialog.classList.toggle("wui-instant", own5)));
+    }, { signal: stop.signal });
+    return () => stop.abort();
+  }
+  var WIDTHS;
+  var init_drawer = __esm({
+    "src/js/behaviours/drawer.js"() {
+      init_overlay();
+      WIDTHS = { sm: "36rem", md: "48rem", lg: "64rem", xl: "80rem", "2xl": "96rem" };
+    }
+  });
+
+  // src/js/shared/place.js
+  function place(panel, { placement, offset }) {
+    let chosen3 = "";
+    let best = -1;
+    for (const word5 of String(placement ?? "").split(/\s+/).filter(Boolean)) {
+      const [at, value] = word5.includes(":") ? word5.split(":") : ["", word5];
+      const rank = at ? Object.keys(WIDTHS2).indexOf(at) + 1 : 0;
+      if (rank >= best && (!at || Object.hasOwn(WIDTHS2, at) && matchMedia(`(width >= ${WIDTHS2[at]})`).matches)) {
+        chosen3 = value;
+        best = rank;
+      }
+    }
+    if (chosen3) panel.dataset.wuiPlace = chosen3;
+    else delete panel.dataset.wuiPlace;
+    if (offset !== null && offset !== void 0 && offset !== "") {
+      const [away, along = 0] = String(offset).split(",").map(Number);
+      panel.style.setProperty("--wui-offset", `${away || 0}px`);
+      panel.style.setProperty("--wui-skid", `${along || 0}px`);
+    }
+  }
+  function keepInView(panel, button2) {
+    panel.classList.remove("wui-overflows");
+    const by = button2?.getBoundingClientRect();
+    if (by && (by.bottom < 0 || by.top > innerHeight)) return;
+    const box = panel.getBoundingClientRect();
+    if (box.height && (box.top < -1 || box.bottom > innerHeight + 1 || box.left < -1 || box.right > document.documentElement.clientWidth + 1)) panel.classList.add("wui-overflows");
+  }
+  function noteWhere(panel, button2) {
+    const [a, b] = [panel.getBoundingClientRect(), button2.getBoundingClientRect()];
+    const side2 = a.top >= b.bottom - 1 ? "bottom" : a.bottom <= b.top + 1 ? "top" : a.right <= b.left + 1 ? "left" : a.left >= b.right - 1 ? "right" : "";
+    if (!side2) return void delete panel.dataset.wuiSide;
+    panel.dataset.wuiSide = side2;
+    const across = side2 === "top" || side2 === "bottom";
+    const middle = across ? b.left + b.width / 2 - a.left : b.top + b.height / 2 - a.top;
+    panel.style.setProperty("--wui-arrow-at", `${Math.round(Math.min(Math.max(middle, 14), (across ? a.width : a.height) - 14))}px`);
+  }
+  var WIDTHS2;
+  var init_place = __esm({
+    "src/js/shared/place.js"() {
+      WIDTHS2 = { sm: "36rem", md: "48rem", lg: "64rem", xl: "80rem", "2xl": "96rem" };
+    }
+  });
+
+  // src/js/shared/floating.js
+  function floating(button2, panel, { kind, placement = null, offset = null, autoClose = "true", expanded = true, onShow, onHide }) {
+    const before2 = panel.getAttribute("popover");
+    panel.popover = "manual";
+    const at = anchor(button2, panel);
+    let shown = false;
+    let watch2 = null;
+    const detail = () => ({ kind, trigger: button2, panel });
+    const closesOutside = () => autoClose === "true" || autoClose === "outside";
+    const within2 = (node2) => panel.contains(node2) || button2.contains(node2) || open.some((other2) => other2.panel !== panel && panel.contains(other2.button) && other2.panel.contains(node2));
+    const self = {
+      button: button2,
+      panel,
+      get isShown() {
+        return shown;
+      },
+      show() {
+        if (shown || !panel.isConnected || !fire(button2, "show", detail(), true)) return Promise.resolve(false);
+        place(panel, { placement, offset });
+        at();
+        if (!panel.matches(":popover-open")) panel.showPopover();
+        shown = true;
+        open.push(self);
+        if (expanded) button2.setAttribute("aria-expanded", "true");
+        panel.classList.remove("wui-overflows");
+        noteWhere(panel, button2);
+        listen();
+        onShow?.();
+        return settled(panel).then(() => {
+          if (shown) {
+            keepInView(panel, button2);
+            noteWhere(panel, button2);
+          }
+          fire(button2, "shown", detail());
+          return true;
+        });
+      },
+      hide() {
+        if (!shown || !fire(button2, "hide", detail(), true)) return Promise.resolve(false);
+        const inside = panel.contains(document.activeElement);
+        down2();
+        if (panel.matches(":popover-open")) panel.hidePopover();
+        if (inside) button2.focus({ preventScroll: true });
+        return settled(panel).then(() => {
+          fire(button2, "hidden", detail());
+          return true;
+        });
+      },
+      toggle: () => shown ? self.hide() : self.show(),
+      update() {
+        if (!shown) return;
+        place(panel, { placement, offset });
+        noteWhere(panel, button2);
+      },
+      destroy() {
+        down2();
+        if (panel.matches(":popover-open")) panel.hidePopover();
+        panel.removeEventListener("toggle", gone);
+        if (before2 === null) panel.removeAttribute("popover");
+        else panel.setAttribute("popover", before2);
+        delete panel.dataset.wuiPlace;
+        delete panel.dataset.wuiSide;
+      }
+    };
+    function down2() {
+      if (!shown) return;
+      shown = false;
+      open.splice(open.indexOf(self), 1);
+      watch2?.abort();
+      if (expanded) button2.setAttribute("aria-expanded", "false");
+      onHide?.();
+    }
+    function gone(event) {
+      if (event.target !== panel || event.newState !== "closed" || !shown || panel.matches(":popover-open")) return;
+      down2();
+      fire(button2, "hidden", detail());
+    }
+    panel.addEventListener("toggle", gone);
+    function listen() {
+      watch2 = new AbortController();
+      const { signal } = watch2;
+      const outside2 = (event) => closesOutside() && !within2(event.target) && self.hide();
+      document.addEventListener("pointerdown", outside2, { capture: true, signal });
+      document.addEventListener("focusin", outside2, { signal });
+      document.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || open.at(-1) !== self) return;
+        if (panel.querySelector(":popover-open") && panel.contains(event.target) && event.target.closest("[popover]") !== panel) return;
+        event.preventDefault();
+        self.hide();
+      }, { capture: true, signal });
+      let frame4 = 0;
+      const move = () => {
+        cancelAnimationFrame(frame4);
+        frame4 = requestAnimationFrame(() => {
+          frame4 = requestAnimationFrame(() => shown && self.update());
+        });
+      };
+      addEventListener("resize", move, { signal });
+      addEventListener("scroll", move, { capture: true, passive: true, signal });
+    }
+    return self;
+  }
+  var open;
+  var init_floating = __esm({
+    "src/js/shared/floating.js"() {
+      init_component();
+      init_dom();
+      init_place();
+      open = [];
+    }
+  });
+
+  // src/js/shared/popover.js
+  function options_(button2, kind, given) {
+    const data2 = button2.dataset;
+    const delay = given.delay ?? data2.wuiDelay ?? (kind === "tooltip" ? "300,200" : "0,150");
+    const [show2, hide2 = show2] = typeof delay === "object" ? [delay.show ?? 0, delay.hide ?? 0] : String(delay).split(",").map(Number);
+    return {
+      title: given.title ?? data2.wuiTitle ?? (kind === "tooltip" ? button2.getAttribute("title") : null),
+      content: given.content ?? data2.wuiContent ?? null,
+      template: given.template ?? data2.wuiTemplate ?? null,
+      placement: given.placement ?? data2.wuiPlacement ?? (kind === "tooltip" ? "top" : "bottom"),
+      offset: given.offset ?? data2.wuiOffset ?? (kind === "tooltip" ? 6 : 10),
+      custom: given.custom ?? data2.wuiCustom ?? "",
+      triggers: new Set(String(given.trigger ?? data2.wuiTrigger ?? (kind === "tooltip" ? "hover focus" : "click")).split(/\s+/)),
+      show: show2 || 0,
+      hide: hide2 || 0
+    };
+  }
+  function hint(button2, kind, given = {}) {
+    const had = got(button2, kind);
+    if (had) return had;
+    const options = options_(button2, kind, given);
+    const { triggers } = options;
+    const tip = kind === "tooltip";
+    const title = button2.getAttribute("title");
+    const own5 = !tip && button2.getAttribute("popovertarget");
+    const existing = own5 ? document.getElementById(own5) : null;
+    const panel = existing ?? h("div", { id: id(tip ? "tip" : "popover"), class: tip ? "wui-tip" : "wui-popover wui-pointed", popover: "manual" });
+    const head = tip || existing ? null : h("h3", { class: "wui-popover-head", id: `${panel.id}-head` });
+    const body = tip || existing ? panel : h("div", { class: "wui-popover-body" });
+    if (head) panel.append(head, body);
+    if (options.custom) panel.classList.add(...options.custom.split(/\s+/).filter(Boolean));
+    const value = (one3) => typeof one3 === "function" ? one3.call(button2, button2) : one3;
+    const template = () => {
+      try {
+        return find(options.template);
+      } catch {
+        console.warn(`wui: "${options.template}" is not a selector.`, button2);
+        return null;
+      }
+    };
+    const source = options.content === null && options.template ? template() : null;
+    let parts2 = { title: options.title, content: options.content ?? source };
+    const node2 = (one3) => {
+      const made3 = value(one3);
+      if (made3 === null || made3 === void 0 || made3 === "") return [];
+      if (made3 instanceof HTMLTemplateElement) return [made3.content.cloneNode(true)];
+      if (made3 === source && made3 instanceof Element) return [...made3.cloneNode(true).childNodes];
+      return [made3 instanceof Node ? made3 : String(made3)];
+    };
+    let empty2 = false;
+    function draw4() {
+      if (existing) return;
+      const [name, content2] = [node2(parts2.title), node2(parts2.content)];
+      if (tip) {
+        body.replaceChildren(...content2.length ? content2 : name);
+        empty2 = !content2.length && !name.length;
+      } else {
+        head.replaceChildren(...name);
+        head.hidden = !name.length;
+        body.replaceChildren(...content2);
+        empty2 = !name.length && !content2.length;
+        if (name.length) panel.setAttribute("aria-labelledby", head.id);
+        else panel.setAttribute("aria-label", button2.getAttribute("aria-label") || button2.textContent.trim());
+      }
+    }
+    draw4();
+    const before2 = ["aria-describedby", "aria-haspopup", "aria-controls", "aria-expanded"].map((name) => [name, button2.getAttribute(name)]);
+    if (title !== null && tip) button2.removeAttribute("title");
+    if (tip) {
+      panel.setAttribute("role", "tooltip");
+      button2.setAttribute("aria-describedby", `${button2.getAttribute("aria-describedby") || ""} ${panel.id}`.trim());
+    } else {
+      panel.setAttribute("role", "dialog");
+      button2.setAttribute("aria-haspopup", "dialog");
+      button2.setAttribute("aria-controls", panel.id);
+      button2.setAttribute("aria-expanded", "false");
+    }
+    if (!existing) button2.after(panel);
+    let enabled = true;
+    let inserted = false;
+    let timer2 = 0;
+    const float = floating(button2, panel, { kind, placement: options.placement, offset: options.offset, autoClose: "true", expanded: !tip });
+    const show2 = () => {
+      clearTimeout(timer2);
+      if (!enabled || empty2) return Promise.resolve(false);
+      if (!inserted) {
+        inserted = true;
+        fire(button2, "inserted", { kind, trigger: button2, panel });
+      }
+      return float.show();
+    };
+    const hide2 = () => {
+      clearTimeout(timer2);
+      return float.hide();
+    };
+    const later3 = (does, wait2) => {
+      clearTimeout(timer2);
+      timer2 = setTimeout(does, wait2);
+    };
+    const stop = new AbortController();
+    const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal: stop.signal });
+    if (triggers.has("click")) {
+      on2(button2, "click", (event) => {
+        event.preventDefault();
+        if (float.isShown) hide2();
+        else show2();
+      });
+    } else {
+      on2(button2, "click", (event) => {
+        if (existing) event.preventDefault();
+        if (triggers.has("focus") && !triggers.has("hover")) {
+          button2.focus({ preventScroll: true });
+          show2();
+        } else if (tip) hide2();
+      });
+    }
+    if (triggers.has("hover")) {
+      on2(button2, "pointerenter", (event) => event.pointerType !== "touch" && later3(show2, options.show));
+      on2(button2, "pointerleave", () => later3(hide2, options.hide));
+      on2(panel, "pointerenter", () => clearTimeout(timer2));
+      on2(panel, "pointerleave", () => later3(hide2, options.hide));
+    }
+    if (triggers.has("focus") || triggers.has("hover")) {
+      on2(button2, "focus", () => button2.matches(":focus-visible") && show2());
+      on2(button2, "blur", (event) => !panel.contains(event.relatedTarget) && hide2());
+    }
+    return keep(button2, kind, {
+      element: button2,
+      panel,
+      get isShown() {
+        return float.isShown;
+      },
+      show: show2,
+      hide: hide2,
+      toggle: () => float.isShown ? hide2() : show2(),
+      update: () => float.update(),
+      enable: () => {
+        enabled = true;
+      },
+      disable: () => {
+        enabled = false;
+        hide2();
+      },
+      toggleEnabled: () => {
+        enabled = !enabled;
+        if (!enabled) hide2();
+      },
+      setContent(next2) {
+        parts2 = { ...parts2, ...next2 };
+        draw4();
+        if (empty2) hide2();
+        else float.update();
+      },
+      dispose() {
+        clearTimeout(timer2);
+        stop.abort();
+        float.destroy();
+        if (!existing) panel.remove();
+        if (title !== null && tip) button2.setAttribute("title", title);
+        for (const [name, was] of before2) {
+          if (was === null) button2.removeAttribute(name);
+          else button2.setAttribute(name, was);
+        }
+        forget(button2, kind);
+      }
+    });
+  }
+  var popover, tooltip;
+  var init_popover = __esm({
+    "src/js/shared/popover.js"() {
+      init_component();
+      init_dom();
+      init_floating();
+      popover = (button2, options) => hint(button2, "popover", options);
+      tooltip = (button2, options) => hint(button2, "tooltip", options);
+    }
+  });
+
+  // src/js/behaviours/popover.js
+  var popover_exports = {};
+  __export(popover_exports, {
+    start: () => start6
+  });
+  function start6(button2) {
+    const made3 = popover(button2);
+    return () => made3.dispose();
+  }
+  var init_popover2 = __esm({
+    "src/js/behaviours/popover.js"() {
+      init_popover();
+    }
+  });
+
+  // src/js/shared/toast.js
+  function toast(element, options = {}) {
+    const had = got(element, "toast");
+    if (had) return had;
+    const autohide = options.autohide ?? element.dataset.wuiAutohide !== "false";
+    const delay = Number(options.delay ?? element.dataset.wuiDelay ?? 6e3);
+    let shown = element.classList.contains("wui-shown");
+    let timer2 = 0;
+    let before2 = null;
+    const wait2 = () => {
+      clearTimeout(timer2);
+      if (shown && autohide && delay > 0) timer2 = setTimeout(() => element.matches(":hover, :focus-within") ? wait2() : hide2(), delay);
+    };
+    function show2() {
+      if (shown || !fire(element, "show", { kind: "toast" }, true)) return Promise.resolve(false);
+      const home = element.closest(".wui-toasts");
+      if (home && !home.hasAttribute("role")) {
+        home.setAttribute("role", "status");
+        home.setAttribute("aria-live", "polite");
+      }
+      element.hidden = false;
+      element.getBoundingClientRect();
+      element.classList.add("wui-shown");
+      shown = true;
+      wait2();
+      return settled(element).then(() => {
+        fire(element, "shown", { kind: "toast" });
+        return true;
+      });
+    }
+    function hide2() {
+      if (!shown || !fire(element, "hide", { kind: "toast" }, true)) return Promise.resolve(false);
+      clearTimeout(timer2);
+      shown = false;
+      if (element.contains(document.activeElement)) (before2?.isConnected ? before2 : document.querySelector("main a[href], main button"))?.focus();
+      element.classList.remove("wui-shown");
+      return settled(element).then(() => {
+        if (shown) return false;
+        fire(element, "hidden", { kind: "toast" });
+        if (options.remove) element.remove();
+        else element.hidden = true;
+        return true;
+      });
+    }
+    const stop = new AbortController();
+    const on2 = (type, handler) => element.addEventListener(type, handler, { signal: stop.signal });
+    on2("focusin", ({ relatedTarget }) => {
+      if (relatedTarget && !element.contains(relatedTarget)) before2 = relatedTarget;
+    });
+    for (const type of ["pointerenter", "focusin"]) on2(type, () => clearTimeout(timer2));
+    for (const type of ["pointerleave", "focusout"]) on2(type, wait2);
+    on2("click", (event) => event.target.closest(".wui-close, [data-wui-dismiss]") && hide2());
+    return keep(element, "toast", {
+      element,
+      get isShown() {
+        return shown;
+      },
+      show: show2,
+      hide: hide2,
+      toggle: () => shown ? hide2() : show2(),
+      dispose() {
+        clearTimeout(timer2);
+        stop.abort();
+        if (shown) {
+          shown = false;
+          element.classList.remove("wui-shown");
+          if (options.remove) element.remove();
+          else element.hidden = true;
+        }
+        forget(element, "toast");
+      }
+    });
+  }
+  var init_toast = __esm({
+    "src/js/shared/toast.js"() {
+      init_component();
+    }
+  });
+
+  // src/js/behaviours/toast.js
+  var toast_exports = {};
+  __export(toast_exports, {
+    start: () => start7
+  });
+  function start7(button2) {
+    const stop = new AbortController();
+    button2.addEventListener("click", () => targets(button2).forEach((one3) => toast(one3).show()), { signal: stop.signal });
+    return () => stop.abort();
+  }
+  var init_toast2 = __esm({
+    "src/js/behaviours/toast.js"() {
+      init_component();
+      init_toast();
+    }
+  });
+
+  // src/js/shared/toggler.js
+  function toggler(trigger, options = {}) {
+    const had = got(trigger, "toggler");
+    if (had) return had;
+    const attribute = (options.attribute ?? trigger.dataset.wuiAttribute ?? "class").toLowerCase();
+    const value = options.value ?? trigger.dataset.wuiValue ?? (attribute === "class" ? trigger.dataset.wuiClass : null) ?? null;
+    const all3 = () => trigger.dataset.wuiTarget ? targets(trigger) : [trigger];
+    const names = () => String(value ?? "").split(/\s+/).filter(Boolean);
+    const flips = attribute.startsWith("aria-") && value === null;
+    const isOn = (one3) => {
+      if (attribute === "class") return names().length > 0 && names().every((name) => one3.classList.contains(name));
+      return flips ? one3.getAttribute(attribute) === "true" : one3.hasAttribute(attribute);
+    };
+    const pressed2 = trigger.hasAttribute("aria-pressed");
+    function mark3() {
+      const list5 = all3();
+      if (trigger.dataset.wuiTarget && list5.length) trigger.setAttribute("aria-controls", list5.map((one3) => one3.id ||= id("toggled")).join(" "));
+      if (pressed2 && list5.length) trigger.setAttribute("aria-pressed", String(isOn(list5[0])));
+    }
+    function toggle(force) {
+      if (!ALLOWED.test(attribute)) {
+        console.warn(`wui: a toggler never switches "${attribute}".`, trigger);
+        return false;
+      }
+      if (attribute === "class" && !names().length) return false;
+      const list5 = all3();
+      const detail = { kind: "toggler", targets: list5, attribute, value };
+      if (!list5.length || !fire(trigger, "toggle", detail, true)) return false;
+      for (const one3 of list5) {
+        const on2 = force ?? !isOn(one3);
+        if (attribute === "class") names().forEach((name) => one3.classList.toggle(name, on2));
+        else if (flips) one3.setAttribute(attribute, String(on2));
+        else if (on2) one3.setAttribute(attribute, value ?? "");
+        else one3.removeAttribute(attribute);
+      }
+      mark3();
+      fire(trigger, "toggled", detail);
+      return true;
+    }
+    mark3();
+    return keep(trigger, "toggler", { element: trigger, toggle, dispose: () => forget(trigger, "toggler") });
+  }
+  var ALLOWED;
+  var init_toggler = __esm({
+    "src/js/shared/toggler.js"() {
+      init_component();
+      init_dom();
+      ALLOWED = /^(class|hidden|disabled|open|inert|readonly|aria-[a-z]+|data-(?!wui)[\w.-]+)$/;
+    }
+  });
+
+  // src/js/behaviours/toggler.js
+  var toggler_exports = {};
+  __export(toggler_exports, {
+    start: () => start8
+  });
+  function start8(trigger) {
+    const made3 = toggler(trigger);
+    const stop = new AbortController();
+    trigger.addEventListener("click", () => made3.toggle(), { signal: stop.signal });
+    return () => {
+      stop.abort();
+      made3.dispose();
+    };
+  }
+  var init_toggler2 = __esm({
+    "src/js/behaviours/toggler.js"() {
+      init_toggler();
+    }
+  });
+
   // src/js/behaviours/between.js
   var between_exports = {};
   __export(between_exports, {
-    start: () => start
+    start: () => start9
   });
-  function start(holder) {
+  function start9(holder) {
     const [from2, to] = holder.querySelectorAll('input[type="range"]');
     if (!to) return;
     const inside = holder.querySelectorAll("output");
@@ -140,7 +1212,7 @@
   });
 
   // src/js/shared/ask.js
-  async function askServer(address2, values2, { signal, keep: keep2 = 0, html = false } = {}) {
+  async function askServer(address2, values2, { signal, keep: keep3 = 0, html = false } = {}) {
     const url = new URL(address2, document.baseURI);
     if (url.origin !== location.origin && location.origin !== "null") throw new Error("wui: questions go to this site only.");
     for (const [name, value] of Object.entries(values2)) url.searchParams.set(name, value);
@@ -149,7 +1221,7 @@
     const answer = await (ways.get(url.pathname) || fetch)(url, { signal, headers: { Accept: html ? "application/json, text/html;q=0.9" : "application/json", "X-Requested-With": "WebLogic" } });
     if (!answer.ok) throw Object.assign(new Error(String(answer.status)), { status: answer.status });
     const data2 = html && /text\/html/.test(answer.headers.get("content-type") || "") ? { html: await answer.text() } : await answer.json();
-    if (keep2) kept.set(url.href, { data: data2, until: Date.now() + keep2 * 1e3 });
+    if (keep3) kept.set(url.href, { data: data2, until: Date.now() + keep3 * 1e3 });
     if (kept.size > 200) kept.delete(kept.keys().next().value);
     return data2;
   }
@@ -190,7 +1262,7 @@
     let tries = 0;
     let timer2 = 0;
     let closed = false;
-    function open() {
+    function open2() {
       socket = new WebSocket(url);
       socket.onopen = () => {
         tries = 0;
@@ -204,18 +1276,18 @@
           return console.warn("wui: a message could not be read.", error);
         }
         if (!message2 || typeof message2 !== "object") return;
-        const waiting3 = message2.id !== void 0 && asked.get(message2.id);
-        if (waiting3) {
+        const waiting4 = message2.id !== void 0 && asked.get(message2.id);
+        if (waiting4) {
           asked.delete(message2.id);
-          if (message2.ok === false) waiting3.reject(Object.assign(new Error(message2.message || ""), { answer: message2 }));
-          else waiting3.resolve(message2);
+          if (message2.ok === false) waiting4.reject(Object.assign(new Error(message2.message || ""), { answer: message2 }));
+          else waiting4.resolve(message2);
         } else if (message2.id === void 0) listeners2.forEach((listener) => listener(message2));
       };
       socket.onclose = () => {
-        if (!closed) timer2 = setTimeout(open, Math.min(3e4, 500 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
+        if (!closed) timer2 = setTimeout(open2, Math.min(3e4, 500 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
       };
     }
-    open();
+    open2();
     const self = Object.freeze({
       /** Asks for changes; resolves with the answer. A signal that aborts forgets the question. */
       ask(changes, { signal } = {}) {
@@ -262,8 +1334,8 @@
   var init_text = __esm({
     "src/js/shared/text.js"() {
       WORDS = {
-        en: { queued: "Waits its turn", noRoom: "Waits for room: send the form or remove a file", filesLeft: "Some files have no room yet and are not sent. Send again to go on without them; they are uploaded afterwards.", close: "Close", open: "Choose a date", previous: "Previous month", next: "Next month", search: "Search", nothing: "Nothing found", found: "found", selected: "selected", choose: "Choose…", show: "Show the password", weak: "Easy to guess", fair: "Could be stronger", good: "Good", strong: "Strong", sure: "Press again to confirm", remove: "Remove", less: "Less", plus: "More", back: "Previous", forward: "Next", more: "More", fold: "Fold", unfold: "Unfold", wide: "Make wider", narrow: "Make narrower", full: "Full screen", leaveFull: "Leave full screen", move: "Move", closed: "closed", undo: "Undo", copied: "Copied", notCopied: "Could not copy", notMoved: "It could not be moved", pickedUp: "picked up. Arrows move it, Space lets go, Escape puts it back", putBack: "Put back", dragHelp: "Space picks it up", menu: "Menu", noAnswer: "No answer. It may not have happened", notDone: "It did not work", again: "Try again", loading: "Loading…", notLoaded: "It could not be loaded.", times: "Free times", free: "free", full_: "nothing free", chooseDay: "Choose a day to see the free times.", noTimes: "No free times on this day.", timeGone: "That time has just been taken. Choose another one.", yes: "Yes", no: "No", allRight: "Is everything right?", howFar: "How far you are", goBack: "Back", goNext: "Next", enterHint: "or press Enter", startOver: "Start over", begin: "Begin", sendIt: "Send", change: "Change", checking: "Checking…", needed: "we need this one", others: "Others", series: "Series", asTable: "Show as table", asChart: "Show as chart", chart: "chart", noData: "No data yet", noChart: "The data could not be loaded", total: "Total", count: "Count", span: "Range", chartHelp: "Arrow keys go through the values.", fileType: "This type of file is not allowed", fileSize: "Larger than", fileEmpty: "The file is empty", fileContent: "The content does not match the name", fileCount: "At most", fileTotal: "Together larger than", pictureSize: "The picture is larger than", pause: "Pause", goOn: "Go on", paused: "Paused", offline: "Waiting for the connection…", ready: "Ready", notSent: "Could not be sent", formWaits: "The form is sent when the files have arrived", openIt: "Open", stopIt: "Stop", closeIt: "Close", opening: "Opening", closing: "Closing", sMotion: "Motion", sQuiet: "Quiet", sOpen: "Open", sClosed: "Closed", sWet: "Water", sDry: "Dry", sSmoke: "Smoke", sClear: "Clear", sGas: "Gas", sTampered: "Tampered with", sNormal: "Normal", sVibration: "Vibration", sTilted: "Tilted", sUpright: "Not tilted", sOccupied: "Occupied", sEmpty: "Empty", sOn: "On", sOff: "Off", sLocked: "Locked", sUnlocked: "Unlocked", sAlarm: "Alarm", sCalm: "Calm", sJammed: "Jammed", sOnline: "Online", sOffline: "Offline", sPressed: "Pressed", sReleased: "Released", unknown: "Unknown", rising: "rising", falling: "falling", steady: "steady", unit: "Change the unit", compass: "N NE E SE S SW W NW", charging: "charging", batteryLow: "nearly empty", signalWeak: "weak", deleteLast: "Delete the last one", ok: "OK", play: "Play", previousOne: "Previous", nextOne: "Next", upKey: "Up", downKey: "Down", leftKey: "Left", rightKey: "Right", key_back: "Back", key_home: "Home", key_menu: "Menu", key_power: "Power", key_mute: "Mute", key_play: "Play", key_pause: "Pause", key_next: "Next", key_previous: "Previous", key_search: "Search", key_settings: "Settings", wholeDay: "the whole day", nothingYet: "Nothing yet", pictureChange: "Change the picture", pictureSaved: "Your picture is saved.", settingsName: "Settings", settingsSaved: "Your settings are saved.", settingsUnsaved: "You have changes that are not saved.", settingsAsk: "Save them, or press close once more to drop them.", settingsDiscard: "Drop the changes", notes: "Notifications", noteNew: "new", noteAll: "Mark all as read", noteNone: "Nothing new", noteEvery: "Show all", layoutEdit: "Edit layout", layoutSave: "Save", layoutCancel: "Cancel", layoutDefault: "Default", layoutAdd: "Add a group", layoutGroup: "New group", layoutName: "Name of the group", layoutUp: "Move the group up", layoutDown: "Move the group down", layoutRemove: "Remove the group", layoutSaved: "The layout is saved.", layoutEmpty: "Pull something here", logLevels: "Levels", logError: "Error", logWarning: "Warning", logInfo: "Info", logDebug: "Debug", logWaits: "waiting", logNew: "new", logEnd: "To the end", logCopy: "Copy the lines", ipStates: "States", ipUsed: "In use", ipFree: "Free", ipReserved: "Reserved", ipConflict: "Conflict", ipNet: "Network address", ipAll: "Broadcast address", ipNext: "First free", ipAddress: "Address", ipState: "State", ipName: "Name", wifiQuiet: "Least crowded", wifiYours: "Yours", wifiChannel: "channel", wifiNetworks: "networks", netUp: "Up", netSlow: "Slow", netDown: "Down", netLoad: "load", netDevices: "devices", netAlso: "also linked to", netZoomIn: "Zoom in", netZoomOut: "Zoom out", netFit: "Show everything", netAsList: "Show as list", netAsMap: "Show as map", port: "Port", pUp: "Connected", pDown: "No cable", pOff: "Switched off", pError: "Error", pWarning: "Unstable", rUp: "Running", rWarning: "Needs a look", rDown: "No reply", choosePort: "Choose a port to see more.", chooseDevice: "Choose a device to see more.", speed: "Speed", load: "Load", overCable: "Power over the cable", temperature: "Temperature", value: "Value", height: "Height", unitAt: "unit", devices: "devices", warmest: "Warmest", warm: "Warm", hot: "Hot", flowDown: "Down", flowUp: "Up", flowPeak: "peak", flowNow: "now", flowFine: "No interruption", flowOut: "Out", flowOutFor: "out for", flowUnknown: "Not measured", flowLastOutage: "Last outage", flowNoOutage: "No outages", flowLowest: "Lowest", flowAverage: "Average", flowHighest: "Highest", flowJitter: "Jitter", flowLost: "Lost", flowNoAnswer: "No answer", flowNewest: "The latest", flowBefore: "{n} before the latest", shown: "shown", ed_name: "Picture editor", ed_picture: "Picture. Arrows move around it", ed_tools: "Tools", ed_redo: "Redo", ed_compare: "Hold to see the original", ed_reset: "Start again", ed_use: "Use picture", ed_edit: "Edit picture", ed_saved: "The picture is saved.", ed_crop: "Crop", ed_turn: "Rotate", ed_light: "Light", ed_looks: "Looks", ed_draw: "Draw", ed_size: "Size", ed_shape: "Shape", ed_free: "Free", ed_circle: "Circle", ed_tall: "Upright", ed_cutMove: "The cut. Arrows move it, Shift moves further", ed_cutEdge: "Cut: handle", ed_cutHint: "Drag the corners. With the keyboard: Tab to a handle and use the arrows.", ed_at_n: "top", ed_at_s: "bottom", ed_at_w: "left side", ed_at_e: "right side", ed_at_nw: "top left", ed_at_ne: "top right", ed_at_sw: "bottom left", ed_at_se: "bottom right", ed_straighten: "Straighten", ed_left: "Turn left", ed_right: "Turn right", ed_mirror: "Mirror", ed_upside: "Upside down", ed_contrast: "Contrast", ed_colour: "Colour", ed_warmth: "Warmth", ed_twice: "Press a slider twice to set it back.", ed_look_plain: "As it is", ed_look_quay: "Quay", ed_look_early: "Early", ed_look_salt: "Sea salt", ed_look_dusk: "Dusk", ed_look_market: "Market day", ed_look_ledger: "Old ledger", ed_look_charcoal: "Charcoal", ed_look_tar: "Tar", ed_pen: "Pen", ed_arrow: "Arrow", ed_box: "Box", ed_text: "Text", ed_blur: "Blur", ed_pixel: "Pixelate", ed_ink: "Colour of the mark", ed_weight: "Line", ed_thin: "Thin", ed_medium: "Medium", ed_thick: "Thick", ed_red: "Red", ed_yellow: "Yellow", ed_green: "Green", ed_blue: "Blue", ed_white: "White", ed_black: "Black", ed_words: "Words to put on the picture", ed_clear: "Remove all marks", ed_drawHint: "Draw on the picture. Keyboard: focus the picture, Enter starts and ends, arrows draw.", ed_textHint: "Write the words, then press on the picture where they belong.", ed_hideHint: "Drag over a face or a number plate. It is burned into the saved picture.", ed_started: "Started", ed_added: "added", ed_before: "The original", ed_after: "Edited", ed_full: "Full", ed_about: "about", ed_private: "Saving writes a new picture, without where and when it was taken.", ed_unreadable: "This picture cannot be read here.", ed_pictures: "pictures", ed_picture1: "picture", ed_choose: "Choose pictures", ed_camera: "Take a photo", ed_paste: "Paste", ed_dropHint: "Drop, paste or choose.", ed_removeAll: "Remove all", ed_sent: "The pictures are sent.", ed_earlier: "Earlier", ed_later: "Later", ed_main: "Main", ed_pasted: "pasted", ed_noPaste: "There is no picture to paste.", ed_discard: "Press Cancel once more to drop your changes.", ed_drop: "Drop your pictures here", fmFiles: "Files", fmFolders: "Folders", fmUp: "Up one folder", fmWhere: "You are here", fmNewFolder: "New folder", fmUpload: "Upload", fmUploads: "Uploads", fmSortBy: "Sort by", fmSort_name: "Name", fmSort_modified: "Changed", fmSort_size: "Size", fmSort_kind: "Type", fmAscending: "smallest first", fmDescending: "Reverse the order", fmPictureSize: "Picture size", fmGrid: "Grid", fmList: "List", fmView: "View", fmDetails: "Details", fmSelection: "Selected items", fmClear: "Clear the selection", fmPicked: "{n} selected", fmDownload: "Download", fmRename: "Rename", fmMoveTo: "Move to…", fmDelete: "Delete", fmDropHere: "Drop to upload", fmSearchIn: "Search in {name}", fmNoMatch: "Nothing here matches “{name}”.", fmClearSearch: "Clear the search", fmEmpty: "This folder is empty.", fmEmptyHint: "Drop files here, or press Upload.", fmOneFolder: "{n} folder", fmManyFolders: "{n} folders", fmOneFile: "{n} file", fmManyFiles: "{n} files", fmPickToSee: "Pick a file to see it here.", fmPixels: "Pixels", fmNewTab: "Open in a new tab", fmCreate: "Create", fmTaken: "That name is already in use here.", fmBadName: "A name cannot be empty or hold / or \\.", fmDeleteOne: "Delete “{name}”? This cannot be undone.", fmDeleteMany: "Delete these {n} items? This cannot be undone.", fmDeleteFolders: "Folders go with everything in them.", fmDeleted: "Deleted", fmMoved: "Moved {n} to {name}", fmCannotMove: "It cannot be moved there.", fmCopyLink: "Copy the link", fmCut: "Cut", fmCutDone: "{n} cut. Open a folder and paste.", fmPaste: "Paste", fmPasteInto: "Paste into this folder", fmSelectAll: "Select all", fmRefresh: "Refresh", fmGone: "That folder is not there any more.", fmKind_folder: "Folder", fmKind_image: "Picture", fmKind_text: "Text", fmKind_audio: "Sound", fmKind_video: "Video", fmKind_pdf: "PDF", fmKind_archive: "Archive", fmKind_sheet: "Spreadsheet", fmKind_document: "Document", fmKind_other: "File", picFrame: "Photo frame", picNone: "No picture", picStack: "Memories", picStackHelp: "Arrow keys turn the cards", picLive: "Live", picOld: "Not live", picOff: "Off", picSince: "No new picture since", picLarger: "Show larger", picSmaller: "Show smaller", picLoupe: "Magnifier", picLoupeHelp: "Arrows move it, plus and minus zoom, Escape puts it away", picTurn: "Turn it round", picTurnHelp: "Arrow keys turn it", picturesName: "Pictures", picPeople: "People", picEveryone: "Show everyone", viewPicture: "Picture", viewStrip: "All pictures", viewSlideshow: "Slideshow", viewDownload: "Download", viewTurn: "Turn", viewSelect: "Select", viewAll: "Select all", viewDone: "Done", viewMore: "Show more", viewCarousel: "carousel", viewSlide: "slide", albumName: "Album", albumEmpty: "No pictures yet", albumOf: "of", albumNoPicture: "The picture could not be shown", talkComments: "Comments", talkOne: "comment", talkMany: "comments", talkNone: "No comments yet", talkWrite: "Write a comment", talkSend: "Send", talkReply: "Reply", talkReplyTo: "Reply to", talkEdit: "Edit", talkEditing: "Edit your comment", talkSave: "Save", talkCancel: "Cancel", talkDelete: "Delete", talkGone: "This comment was deleted", talkEdited: "edited", talkNew: "New", talkArrived: "New comment from", talkReact: "Add a reaction", talkLike: "Like", talkLove: "Love", talkSmile: "Funny", talkParty: "Hooray", talkSad: "Sad", talkYours: "you reacted", talkNames: "Names", talkSignIn: "Sign in to comment.", talkClosed: "Comments are closed.", talkSpot: "Point at the picture", talkSpotted: "Spot chosen", talkSpotHelp: "Click the picture, or move with the arrows and press Enter", talkNoSpot: "Remove the spot", talkShowSpot: "Spot", codeQr: "QR code", codeBar: "Bar code", codeEmpty: "There is nothing to put in the code yet.", codeTooLong: "Too long for a QR code.", codeNotLink: "That kind of address is not put into a code.", codeBadEan: "An EAN-13 number is 12 digits, or 13 with the right check digit.", codeBadChars: "A bar code takes up to 80 letters, digits and signs without accents.", codeSave: "Download", scan: "Scan with the camera", scanStop: "Stop the camera", scanPicture: "Read from a picture", scanPreview: "What the camera sees", scanOpening: "Starting the camera…", scanLooking: "Hold the code inside the frame.", scanReading: "Reading the picture…", scanFound: "Read:", scanNothing: "No code was found in the picture.", scanNoReader: "This browser cannot read codes itself. Type the code in the field.", scanServerReads: "This browser cannot read codes itself. Type the code, or send a picture of it.", scanNoCamera: "No camera was found. Type the code, or use a picture.", scanBlocked: "This page does not allow the camera. Type the code, or use a picture.", scanInsecure: "The camera only works on a secure (https) address. Type the code, or use a picture.", scanDenied: "The camera was not allowed. Allow it in the browser's settings, or type the code.", scanBusy: "The camera stopped or is used by something else. Try again, or type the code.", pdfDownload: "Download", pdfNoViewer: "This browser cannot show a PDF inside the page. Open it or download it.", pdfNoFrame: "The page is not allowed to show the file here. Open it or download it.", pdfMissing: "The file could not be reached.", pdfNotPdf: "This address does not give a PDF.", pdfElsewhere: "The file is on another site. It opens there.", mdContents: "Contents", mdTools: "Formatting", mdView: "View", mdWrite: "Write", mdPreview: "Preview", mdBoth: "Both", mdEmpty: "Nothing to show yet", mdHeading: "Heading", mdBold: "Bold", mdItalic: "Italic", mdStrike: "Struck out", mdList: "Bulleted list", mdNumbered: "Numbered list", mdTasks: "Task list", mdQuote: "Quote", mdLink: "Link", mdCode: "Code", mdTable: "Table", mdText: "text", mdColumn: "Column", mdCopy: "Copy the code", mdDone: "Done", mdNotDone: "Not done", sigName: "Signature", sigHow: "How to sign", sigDraw: "Draw", sigType: "Type name", sigClear: "Clear", sigHere: "Sign here", sigPad: "empty. Sign with a mouse, finger or pen, or press Enter to type your name", sigSigned: "signed. Delete takes back the last line", sigPlaceholder: "Your full name", sigPreview: "Your name appears here", sigUndone: "Last line taken back", sigCleared: "Cleared", sigFull: "There is no room for more lines", videoPlayer: "Video player", audioPlayer: "Audio player", seek: "Position in the recording", of: "of", mute: "Sound off", unmute: "Sound on", volume: "Volume", playSpeed: "Speed of playing", chapters: "Chapters", subtitles: "Subtitles", subtitlesOff: "No subtitles", pip: "Picture in picture", download: "Download the file", mediaFailed: "It cannot be played here.", mediaOutside: "This page may not play files from that address.", recorder: "Sound recorder", recTime: "Length", recStart: "Record", recStop: "Stop", recListen: "Listen", recAgain: "Record again", recChoose: "Choose a file instead", recReload: "Load the page again", recAsking: "Asking for the microphone…", recOn: "Recording", recStarted: "Recording has started", recReady: "Recording ready, length", recInForm: "It is sent with the form", recRemoved: "The recording is removed", recSent: "The recording is sent.", recMax: "The longest length is reached.", recSilent: "No sound is coming from the microphone.", recEmpty: "Nothing was recorded.", recNoPlayback: "It is recorded, but this browser cannot play it back here.", recInsecure: "Recording needs a secure address (https).", recNoSupport: "This browser cannot record sound here.", recPolicy: "This page is not allowed to use the microphone.", recDenied: "The microphone was not allowed. You can change that in the browser, at the address bar.", recNoMic: "No microphone was found.", recBusy: "The microphone is busy. Another program may be using it.", recFailed: "Recording did not work.", recLost: "The microphone went away. What was recorded is kept.", gridFirst: "First page", gridPrevious: "Previous page", gridNext: "Next page", gridLast: "Last page", gridPage: "Page {n}", gridPages: "Pages", gridPerPage: "Rows per page", gridAll: "All", gridRange: "{from}–{to} of {total}", gridShown: "{to} of {total} shown", gridMore: "Load more", gridSort: "Sort", gridSortNone: "Clear sorting", gridAscending: "ascending", gridDescending: "descending", gridSortRank: "sort level {n}", gridSelect: "Select {name}", gridSelectPage: "Select all on this page", gridSelected: "{n} selected", gridSelectAll: "Select all {n}", gridClear: "Clear selection", gridActions: "Actions", gridDetails: "Details", gridClearSearch: "Clear the search", gridTable: "Table" },
-        da: { queued: "Venter på tur", noRoom: "Venter på plads: send formularen eller fjern en fil", filesLeft: "Nogle filer har ikke plads endnu og er ikke sendt. Send igen for at fortsætte uden dem; de uploades bagefter.", close: "Luk", open: "Vælg en dato", previous: "Forrige måned", next: "Næste måned", search: "Søg", nothing: "Ingen resultater", found: "fundet", selected: "valgt", choose: "Vælg…", show: "Vis adgangskoden", weak: "Let at gætte", fair: "Kunne være stærkere", good: "God", strong: "Stærk", sure: "Tryk igen for at bekræfte", remove: "Fjern", less: "Mindre", plus: "Mere", back: "Forrige", forward: "Næste", more: "Mere", fold: "Fold sammen", unfold: "Fold ud", wide: "Gør bredere", narrow: "Gør smallere", full: "Fuld skærm", leaveFull: "Forlad fuld skærm", move: "Flyt", closed: "lukket", undo: "Fortryd", copied: "Kopieret", notCopied: "Kunne ikke kopieres", notMoved: "Den kunne ikke flyttes", pickedUp: "løftet. Piletaster flytter, mellemrum slipper, Escape lægger tilbage", putBack: "Lagt tilbage", dragHelp: "Mellemrum løfter den", menu: "Menu", noAnswer: "Intet svar. Det er måske ikke sket", notDone: "Det lykkedes ikke", again: "Prøv igen", loading: "Henter…", notLoaded: "Det kunne ikke hentes.", times: "Ledige tider", free: "ledige", full_: "intet ledigt", chooseDay: "Vælg en dag for at se de ledige tider.", noTimes: "Ingen ledige tider den dag.", timeGone: "Tiden er netop blevet taget. Vælg en anden.", yes: "Ja", no: "Nej", allRight: "Er alt rigtigt?", howFar: "Hvor langt du er", goBack: "Tilbage", goNext: "Næste", enterHint: "eller tryk Enter", startOver: "Begynd forfra", begin: "Begynd", sendIt: "Send", change: "Ret", checking: "Tjekker…", needed: "den har vi brug for", others: "Andre", series: "Serier", asTable: "Vis som tabel", asChart: "Vis som diagram", chart: "diagram", noData: "Ingen data endnu", noChart: "Data kunne ikke hentes", total: "I alt", count: "Antal", span: "Spænd", chartHelp: "Piletaster går gennem værdierne.", fileType: "Den filtype er ikke tilladt", fileSize: "Større end", fileEmpty: "Filen er tom", fileContent: "Indholdet passer ikke til navnet", fileCount: "Højst", fileTotal: "Tilsammen større end", pictureSize: "Billedet er større end", pause: "Pause", goOn: "Fortsæt", paused: "På pause", offline: "Venter på forbindelsen…", ready: "Klar", notSent: "Kunne ikke sendes", formWaits: "Formularen sendes, når filerne er fremme", openIt: "Åbn", stopIt: "Stop", closeIt: "Luk", opening: "Åbner", closing: "Lukker", sMotion: "Bevægelse", sQuiet: "Roligt", sOpen: "Åben", sClosed: "Lukket", sWet: "Vand", sDry: "Tør", sSmoke: "Røg", sClear: "Fri", sGas: "Gas", sTampered: "Pillet ved", sNormal: "Normal", sVibration: "Vibration", sTilted: "Vippet", sUpright: "Ikke vippet", sOccupied: "Optaget", sEmpty: "Tom", sOn: "Tændt", sOff: "Slukket", sLocked: "Låst", sUnlocked: "Låst op", sAlarm: "Alarm", sCalm: "Rolig", sJammed: "Sidder fast", sOnline: "Online", sOffline: "Offline", sPressed: "Trykket", sReleased: "Sluppet", unknown: "Ukendt", rising: "stiger", falling: "falder", steady: "uændret", unit: "Skift enhed", compass: "N NØ Ø SØ S SV V NV", charging: "oplader", batteryLow: "næsten tomt", signalWeak: "svagt", deleteLast: "Slet den sidste", ok: "OK", play: "Afspil", previousOne: "Forrige", nextOne: "Næste", upKey: "Op", downKey: "Ned", leftKey: "Venstre", rightKey: "Højre", key_back: "Tilbage", key_home: "Hjem", key_menu: "Menu", key_power: "Tænd og sluk", key_mute: "Lyd fra", key_play: "Afspil", key_pause: "Pause", key_next: "Næste", key_previous: "Forrige", key_search: "Søg", key_settings: "Indstillinger", wholeDay: "hele dagen", nothingYet: "Intet endnu", pictureChange: "Skift billede", pictureSaved: "Dit billede er gemt.", settingsName: "Indstillinger", settingsSaved: "Dine indstillinger er gemt.", settingsUnsaved: "Du har ændringer, der ikke er gemt.", settingsAsk: "Gem dem, eller tryk luk en gang til for at droppe dem.", settingsDiscard: "Drop ændringerne", notes: "Notifikationer", noteNew: "nye", noteAll: "Markér alle som læst", noteNone: "Intet nyt", noteEvery: "Vis alle", layoutEdit: "Ret layout", layoutSave: "Gem", layoutCancel: "Annuller", layoutDefault: "Standard", layoutAdd: "Tilføj en gruppe", layoutGroup: "Ny gruppe", layoutName: "Gruppens navn", layoutUp: "Flyt gruppen op", layoutDown: "Flyt gruppen ned", layoutRemove: "Fjern gruppen", layoutSaved: "Layoutet er gemt.", layoutEmpty: "Træk noget herhen", logLevels: "Niveauer", logError: "Fejl", logWarning: "Advarsel", logInfo: "Info", logDebug: "Debug", logWaits: "venter", logNew: "nye", logEnd: "Til slutningen", logCopy: "Kopiér linjerne", ipStates: "Tilstande", ipUsed: "I brug", ipFree: "Ledig", ipReserved: "Reserveret", ipConflict: "Konflikt", ipNet: "Netværksadresse", ipAll: "Broadcastadresse", ipNext: "Første ledige", ipAddress: "Adresse", ipState: "Tilstand", ipName: "Navn", wifiQuiet: "Mindst trængsel", wifiYours: "Dit", wifiChannel: "kanal", wifiNetworks: "netværk", netUp: "Kører", netSlow: "Langsom", netDown: "Nede", netLoad: "belastning", netDevices: "enheder", netAlso: "også forbundet med", netZoomIn: "Zoom ind", netZoomOut: "Zoom ud", netFit: "Vis det hele", netAsList: "Vis som liste", netAsMap: "Vis som kort", port: "Port", pUp: "Forbundet", pDown: "Intet kabel", pOff: "Slået fra", pError: "Fejl", pWarning: "Ustabil", rUp: "Kører", rWarning: "Skal ses efter", rDown: "Svarer ikke", choosePort: "Vælg en port for at se mere.", chooseDevice: "Vælg en enhed for at se mere.", speed: "Hastighed", load: "Belastning", overCable: "Strøm gennem kablet", temperature: "Temperatur", value: "Værdi", height: "Højde", unitAt: "plads", devices: "enheder", warmest: "Varmest", warm: "Varm", hot: "For varm", flowDown: "Ned", flowUp: "Op", flowPeak: "højest", flowNow: "nu", flowFine: "Ingen afbrydelse", flowOut: "Nede", flowOutFor: "nede i", flowUnknown: "Ikke målt", flowLastOutage: "Seneste udfald", flowNoOutage: "Ingen udfald", flowLowest: "Laveste", flowAverage: "Gennemsnit", flowHighest: "Højeste", flowJitter: "Udsving", flowLost: "Tabt", flowNoAnswer: "Intet svar", flowNewest: "Det seneste", flowBefore: "{n} før det seneste", shown: "vises", ed_name: "Billedredigering", ed_picture: "Billede. Piletaster flytter rundt", ed_tools: "Værktøjer", ed_redo: "Gentag", ed_compare: "Hold for at se originalen", ed_reset: "Begynd forfra", ed_use: "Brug billedet", ed_edit: "Ret billedet", ed_saved: "Billedet er gemt.", ed_crop: "Beskær", ed_turn: "Rotér", ed_light: "Lys", ed_looks: "Stemninger", ed_draw: "Tegn", ed_size: "Størrelse", ed_shape: "Form", ed_free: "Fri", ed_circle: "Cirkel", ed_tall: "Højformat", ed_cutMove: "Udsnittet. Piletaster flytter det, Shift flytter længere", ed_cutEdge: "Udsnit: håndtag", ed_cutHint: "Træk i hjørnerne. Med tastaturet: Tab til et håndtag og brug piletasterne.", ed_at_n: "øverst", ed_at_s: "nederst", ed_at_w: "venstre side", ed_at_e: "højre side", ed_at_nw: "øverst til venstre", ed_at_ne: "øverst til højre", ed_at_sw: "nederst til venstre", ed_at_se: "nederst til højre", ed_straighten: "Ret op", ed_left: "Drej til venstre", ed_right: "Drej til højre", ed_mirror: "Spejlvend", ed_upside: "Vend på hovedet", ed_contrast: "Kontrast", ed_colour: "Farve", ed_warmth: "Varme", ed_twice: "Tryk to gange på en skyder for at nulstille den.", ed_look_plain: "Som det er", ed_look_quay: "Kajen", ed_look_early: "Morgen", ed_look_salt: "Havsalt", ed_look_dusk: "Skumring", ed_look_market: "Torvedag", ed_look_ledger: "Gammel protokol", ed_look_charcoal: "Trækul", ed_look_tar: "Tjære", ed_pen: "Pen", ed_arrow: "Pil", ed_box: "Boks", ed_text: "Tekst", ed_blur: "Slør", ed_pixel: "Pixelér", ed_ink: "Mærkets farve", ed_weight: "Streg", ed_thin: "Tynd", ed_medium: "Mellem", ed_thick: "Tyk", ed_red: "Rød", ed_yellow: "Gul", ed_green: "Grøn", ed_blue: "Blå", ed_white: "Hvid", ed_black: "Sort", ed_words: "Tekst til billedet", ed_clear: "Fjern alle mærker", ed_drawHint: "Tegn på billedet. Tastatur: fokus på billedet, Enter begynder og slutter, piletaster tegner.", ed_textHint: "Skriv teksten, og tryk så på billedet, hvor den skal stå.", ed_hideHint: "Træk hen over et ansigt eller en nummerplade. Det brændes ind i det gemte billede.", ed_started: "Begyndt", ed_added: "tilføjet", ed_before: "Originalen", ed_after: "Rettet", ed_full: "Fuld", ed_about: "ca.", ed_private: "Når der gemmes, skrives et nyt billede uden hvor og hvornår det er taget.", ed_unreadable: "Billedet kan ikke læses her.", ed_pictures: "billeder", ed_picture1: "billede", ed_choose: "Vælg billeder", ed_camera: "Tag et foto", ed_paste: "Indsæt", ed_dropHint: "Træk hertil, indsæt eller vælg.", ed_removeAll: "Fjern alle", ed_sent: "Billederne er sendt.", ed_earlier: "Tidligere", ed_later: "Senere", ed_main: "Forside", ed_pasted: "indsat", ed_noPaste: "Der er intet billede at indsætte.", ed_discard: "Tryk Annuller en gang til for at droppe ændringerne.", ed_drop: "Slip dine billeder her", fmFiles: "Filer", fmFolders: "Mapper", fmUp: "En mappe op", fmWhere: "Du er her", fmNewFolder: "Ny mappe", fmUpload: "Læg op", fmUploads: "Filer på vej", fmSortBy: "Sortér efter", fmSort_name: "Navn", fmSort_modified: "Ændret", fmSort_size: "Størrelse", fmSort_kind: "Type", fmAscending: "mindste først", fmDescending: "Omvendt rækkefølge", fmPictureSize: "Billedstørrelse", fmGrid: "Gitter", fmList: "Liste", fmView: "Visning", fmDetails: "Detaljer", fmSelection: "Valgte", fmClear: "Fravælg alle", fmPicked: "{n} valgt", fmDownload: "Hent ned", fmRename: "Omdøb", fmMoveTo: "Flyt til…", fmDelete: "Slet", fmDropHere: "Slip for at lægge op", fmSearchIn: "Søg i {name}", fmNoMatch: "Intet her matcher “{name}”.", fmClearSearch: "Ryd søgningen", fmEmpty: "Mappen er tom.", fmEmptyHint: "Slip filer her, eller tryk Læg op.", fmOneFolder: "{n} mappe", fmManyFolders: "{n} mapper", fmOneFile: "{n} fil", fmManyFiles: "{n} filer", fmPickToSee: "Vælg en fil for at se den her.", fmPixels: "Pixels", fmNewTab: "Åbn i en ny fane", fmCreate: "Opret", fmTaken: "Navnet er allerede brugt her.", fmBadName: "Et navn må ikke være tomt eller indeholde / eller \\.", fmDeleteOne: "Slet “{name}”? Det kan ikke fortrydes.", fmDeleteMany: "Slet disse {n}? Det kan ikke fortrydes.", fmDeleteFolders: "Mapper slettes med alt indhold.", fmDeleted: "Slettet", fmMoved: "Flyttede {n} til {name}", fmCannotMove: "Det kan ikke flyttes dertil.", fmCopyLink: "Kopiér linket", fmCut: "Klip", fmCutDone: "{n} klippet. Åbn en mappe og sæt ind.", fmPaste: "Sæt ind", fmPasteInto: "Sæt ind i mappen", fmSelectAll: "Markér alle", fmRefresh: "Opdatér", fmGone: "Mappen findes ikke længere.", fmKind_folder: "Mappe", fmKind_image: "Billede", fmKind_text: "Tekst", fmKind_audio: "Lyd", fmKind_video: "Video", fmKind_pdf: "PDF", fmKind_archive: "Arkiv", fmKind_sheet: "Regneark", fmKind_document: "Dokument", fmKind_other: "Fil", picFrame: "Fotoramme", picNone: "Intet billede", picStack: "Minder", picStackHelp: "Piletaster bladrer i kortene", picLive: "Live", picOld: "Ikke live", picOff: "Slukket", picSince: "Intet nyt billede siden", picLarger: "Vis større", picSmaller: "Vis mindre", picLoupe: "Lup", picLoupeHelp: "Piletaster flytter, plus og minus zoomer, Escape lægger den væk", picTurn: "Drej den rundt", picTurnHelp: "Piletaster drejer den", picturesName: "Billeder", picPeople: "Personer", picEveryone: "Vis alle", viewPicture: "Billede", viewStrip: "Alle billeder", viewSlideshow: "Diasshow", viewDownload: "Hent", viewTurn: "Drej", viewSelect: "Vælg", viewAll: "Vælg alle", viewDone: "Færdig", viewMore: "Vis flere", viewCarousel: "karrusel", viewSlide: "dias", albumName: "Album", albumEmpty: "Ingen billeder endnu", albumOf: "af", albumNoPicture: "Billedet kunne ikke vises", talkComments: "Kommentarer", talkOne: "kommentar", talkMany: "kommentarer", talkNone: "Ingen kommentarer endnu", talkWrite: "Skriv en kommentar", talkSend: "Send", talkReply: "Svar", talkReplyTo: "Svar til", talkEdit: "Ret", talkEditing: "Ret din kommentar", talkSave: "Gem", talkCancel: "Annuller", talkDelete: "Slet", talkGone: "Kommentaren er slettet", talkEdited: "rettet", talkNew: "Ny", talkArrived: "Ny kommentar fra", talkReact: "Tilføj en reaktion", talkLike: "Synes godt om", talkLove: "Elsker", talkSmile: "Sjovt", talkParty: "Hurra", talkSad: "Trist", talkYours: "du har reageret", talkNames: "Navne", talkSignIn: "Log ind for at kommentere.", talkClosed: "Der kan ikke kommenteres.", talkSpot: "Peg på billedet", talkSpotted: "Sted valgt", talkSpotHelp: "Klik på billedet, eller flyt med piletasterne og tryk Enter", talkNoSpot: "Fjern stedet", talkShowSpot: "Sted", codeQr: "QR-kode", codeBar: "Stregkode", codeEmpty: "Der er ikke noget at lægge i koden endnu.", codeTooLong: "For langt til en QR-kode.", codeNotLink: "Den slags adresse lægges ikke i en kode.", codeBadEan: "Et EAN-13-nummer er 12 cifre, eller 13 med det rigtige kontrolciffer.", codeBadChars: "En stregkode kan rumme op til 80 bogstaver, tal og tegn uden accenter.", codeSave: "Hent", scan: "Scan med kameraet", scanStop: "Stop kameraet", scanPicture: "Læs fra et billede", scanPreview: "Det, kameraet ser", scanOpening: "Starter kameraet…", scanLooking: "Hold koden inden for rammen.", scanReading: "Læser billedet…", scanFound: "Læst:", scanNothing: "Der blev ikke fundet en kode i billedet.", scanNoReader: "Denne browser kan ikke selv læse koder. Skriv koden i feltet.", scanServerReads: "Denne browser kan ikke selv læse koder. Skriv koden, eller send et billede af den.", scanNoCamera: "Der blev ikke fundet et kamera. Skriv koden, eller brug et billede.", scanBlocked: "Siden tillader ikke kameraet. Skriv koden, eller brug et billede.", scanInsecure: "Kameraet virker kun på en sikker (https) adresse. Skriv koden, eller brug et billede.", scanDenied: "Kameraet blev ikke tilladt. Tillad det i browserens indstillinger, eller skriv koden.", scanBusy: "Kameraet stoppede eller bruges af noget andet. Prøv igen, eller skriv koden.", pdfDownload: "Hent", pdfNoViewer: "Denne browser kan ikke vise en PDF inde på siden. Åbn den, eller hent den.", pdfNoFrame: "Siden må ikke vise filen her. Åbn den, eller hent den.", pdfMissing: "Filen kunne ikke hentes.", pdfNotPdf: "Adressen giver ikke en PDF.", pdfElsewhere: "Filen ligger på et andet websted. Den åbnes dér.", mdContents: "Indhold", mdTools: "Formatering", mdView: "Visning", mdWrite: "Skriv", mdPreview: "Forhåndsvis", mdBoth: "Begge", mdEmpty: "Intet at vise endnu", mdHeading: "Overskrift", mdBold: "Fed", mdItalic: "Kursiv", mdStrike: "Gennemstreget", mdList: "Punktliste", mdNumbered: "Nummereret liste", mdTasks: "Opgaveliste", mdQuote: "Citat", mdLink: "Link", mdCode: "Kode", mdTable: "Tabel", mdText: "tekst", mdColumn: "Kolonne", mdCopy: "Kopiér koden", mdDone: "Udført", mdNotDone: "Ikke udført", sigName: "Underskrift", sigHow: "Sådan underskriver du", sigDraw: "Tegn", sigType: "Skriv navn", sigClear: "Ryd", sigHere: "Skriv under her", sigPad: "tom. Skriv under med mus, finger eller pen, eller tryk Enter for at skrive dit navn", sigSigned: "underskrevet. Delete fjerner den sidste streg", sigPlaceholder: "Dit fulde navn", sigPreview: "Dit navn vises her", sigUndone: "Sidste streg fjernet", sigCleared: "Ryddet", sigFull: "Der er ikke plads til flere streger", videoPlayer: "Videoafspiller", audioPlayer: "Lydafspiller", seek: "Sted i optagelsen", of: "af", mute: "Slå lyden fra", unmute: "Slå lyden til", volume: "Lydstyrke", playSpeed: "Afspilningshastighed", chapters: "Kapitler", subtitles: "Undertekster", subtitlesOff: "Ingen undertekster", pip: "Billede i billede", download: "Hent filen", mediaFailed: "Den kan ikke afspilles her.", mediaOutside: "Siden må ikke afspille filer fra den adresse.", recorder: "Lydoptager", recTime: "Længde", recStart: "Optag", recStop: "Stop", recListen: "Aflyt", recAgain: "Optag igen", recChoose: "Vælg en fil i stedet", recReload: "Hent siden igen", recAsking: "Beder om mikrofonen…", recOn: "Optager", recStarted: "Optagelsen er begyndt", recReady: "Optagelsen er klar, længde", recInForm: "Den sendes med formularen", recRemoved: "Optagelsen er fjernet", recSent: "Optagelsen er sendt.", recMax: "Den længste varighed er nået.", recSilent: "Der kommer ingen lyd fra mikrofonen.", recEmpty: "Der blev ikke optaget noget.", recNoPlayback: "Den er optaget, men browseren kan ikke afspille den her.", recInsecure: "Optagelse kræver en sikker adresse (https).", recNoSupport: "Browseren kan ikke optage lyd her.", recPolicy: "Siden må ikke bruge mikrofonen.", recDenied: "Mikrofonen blev ikke tilladt. Det kan ændres i browseren ved adresselinjen.", recNoMic: "Der blev ikke fundet en mikrofon.", recBusy: "Mikrofonen er optaget. Et andet program bruger den måske.", recFailed: "Optagelsen virkede ikke.", recLost: "Mikrofonen forsvandt. Det optagne er gemt.", gridFirst: "Første side", gridPrevious: "Forrige side", gridNext: "Næste side", gridLast: "Sidste side", gridPage: "Side {n}", gridPages: "Sider", gridPerPage: "Rækker pr. side", gridAll: "Alle", gridRange: "{from}–{to} af {total}", gridShown: "{to} af {total} vist", gridMore: "Hent flere", gridSort: "Sortér", gridSortNone: "Ryd sortering", gridAscending: "stigende", gridDescending: "faldende", gridSortRank: "sorteringsniveau {n}", gridSelect: "Vælg {name}", gridSelectPage: "Vælg alle på siden", gridSelected: "{n} valgt", gridSelectAll: "Vælg alle {n}", gridClear: "Ryd valget", gridActions: "Handlinger", gridDetails: "Detaljer", gridClearSearch: "Ryd søgningen", gridTable: "Tabel" }
+        en: { month: "Month", year: "Year", today: "Today", clear: "Clear", chooseEnd: "Now choose the last day", endFirst: "The last day is before the first", dayOff: "This day cannot be chosen", chosen: "Chosen", addNew: "Add “{}”", atMost: "No more than {} can be chosen", tooShort: "At least {} characters", ruleLength: "{} characters or more", ruleCase: "Small and capital letters", ruleNumber: "A number", ruleSymbol: "A sign such as ! or ?", met: "met", notMet: "not yet met", queued: "Waits its turn", noRoom: "Waits for room: send the form or remove a file", filesLeft: "Some files have no room yet and are not sent. Send again to go on without them; they are uploaded afterwards.", close: "Close", slide: "Slide", open: "Choose a date", previous: "Previous month", next: "Next month", search: "Search", nothing: "Nothing found", found: "found", selected: "selected", choose: "Choose…", show: "Show the password", weak: "Easy to guess", fair: "Could be stronger", good: "Good", strong: "Strong", sure: "Press again to confirm", remove: "Remove", less: "Less", plus: "More", back: "Previous", forward: "Next", more: "More", fold: "Fold", unfold: "Unfold", wide: "Make wider", narrow: "Make narrower", full: "Full screen", leaveFull: "Leave full screen", move: "Move", closed: "closed", undo: "Undo", copied: "Copied", notCopied: "Could not copy", notMoved: "It could not be moved", pickedUp: "picked up. Arrows move it, Space lets go, Escape puts it back", putBack: "Put back", dragHelp: "Space picks it up", menu: "Menu", noAnswer: "No answer. It may not have happened", notDone: "It did not work", again: "Try again", loading: "Loading…", notLoaded: "It could not be loaded.", times: "Free times", free: "free", full_: "nothing free", chooseDay: "Choose a day to see the free times.", noTimes: "No free times on this day.", timeGone: "That time has just been taken. Choose another one.", yes: "Yes", no: "No", allRight: "Is everything right?", howFar: "How far you are", goBack: "Back", goNext: "Next", enterHint: "or press Enter", startOver: "Start over", begin: "Begin", sendIt: "Send", change: "Change", checking: "Checking…", needed: "we need this one", others: "Others", series: "Series", asTable: "Show as table", asChart: "Show as chart", chart: "chart", noData: "No data yet", noChart: "The data could not be loaded", total: "Total", count: "Count", span: "Range", chartHelp: "Arrow keys go through the values.", fileType: "This type of file is not allowed", fileSize: "Larger than", fileEmpty: "The file is empty", fileContent: "The content does not match the name", fileCount: "At most", fileTotal: "Together larger than", pictureSize: "The picture is larger than", pause: "Pause", goOn: "Go on", paused: "Paused", offline: "Waiting for the connection…", ready: "Ready", notSent: "Could not be sent", formWaits: "The form is sent when the files have arrived", openIt: "Open", stopIt: "Stop", closeIt: "Close", opening: "Opening", closing: "Closing", sMotion: "Motion", sQuiet: "Quiet", sOpen: "Open", sClosed: "Closed", sWet: "Water", sDry: "Dry", sSmoke: "Smoke", sClear: "Clear", sGas: "Gas", sTampered: "Tampered with", sNormal: "Normal", sVibration: "Vibration", sTilted: "Tilted", sUpright: "Not tilted", sOccupied: "Occupied", sEmpty: "Empty", sOn: "On", sOff: "Off", sLocked: "Locked", sUnlocked: "Unlocked", sAlarm: "Alarm", sCalm: "Calm", sJammed: "Jammed", sOnline: "Online", sOffline: "Offline", sPressed: "Pressed", sReleased: "Released", unknown: "Unknown", rising: "rising", falling: "falling", steady: "steady", unit: "Change the unit", compass: "N NE E SE S SW W NW", charging: "charging", batteryLow: "nearly empty", signalWeak: "weak", deleteLast: "Delete the last one", ok: "OK", play: "Play", previousOne: "Previous", nextOne: "Next", upKey: "Up", downKey: "Down", leftKey: "Left", rightKey: "Right", key_back: "Back", key_home: "Home", key_menu: "Menu", key_power: "Power", key_mute: "Mute", key_play: "Play", key_pause: "Pause", key_next: "Next", key_previous: "Previous", key_search: "Search", key_settings: "Settings", wholeDay: "the whole day", nothingYet: "Nothing yet", pictureChange: "Change the picture", pictureSaved: "Your picture is saved.", settingsName: "Settings", settingsSaved: "Your settings are saved.", settingsUnsaved: "You have changes that are not saved.", settingsAsk: "Save them, or press close once more to drop them.", settingsDiscard: "Drop the changes", notes: "Notifications", noteNew: "new", noteAll: "Mark all as read", noteNone: "Nothing new", noteEvery: "Show all", layoutEdit: "Edit layout", layoutSave: "Save", layoutCancel: "Cancel", layoutDefault: "Default", layoutAdd: "Add a group", layoutGroup: "New group", layoutName: "Name of the group", layoutUp: "Move the group up", layoutDown: "Move the group down", layoutRemove: "Remove the group", layoutSaved: "The layout is saved.", layoutEmpty: "Pull something here", logLevels: "Levels", logError: "Error", logWarning: "Warning", logInfo: "Info", logDebug: "Debug", logWaits: "waiting", logNew: "new", logEnd: "To the end", logCopy: "Copy the lines", ipStates: "States", ipUsed: "In use", ipFree: "Free", ipReserved: "Reserved", ipConflict: "Conflict", ipNet: "Network address", ipAll: "Broadcast address", ipNext: "First free", ipAddress: "Address", ipState: "State", ipName: "Name", wifiQuiet: "Least crowded", wifiYours: "Yours", wifiChannel: "channel", wifiNetworks: "networks", netUp: "Up", netSlow: "Slow", netDown: "Down", netLoad: "load", netDevices: "devices", netAlso: "also linked to", netZoomIn: "Zoom in", netZoomOut: "Zoom out", netFit: "Show everything", netAsList: "Show as list", netAsMap: "Show as map", port: "Port", pUp: "Connected", pDown: "No cable", pOff: "Switched off", pError: "Error", pWarning: "Unstable", rUp: "Running", rWarning: "Needs a look", rDown: "No reply", choosePort: "Choose a port to see more.", chooseDevice: "Choose a device to see more.", speed: "Speed", load: "Load", overCable: "Power over the cable", temperature: "Temperature", value: "Value", height: "Height", unitAt: "unit", devices: "devices", warmest: "Warmest", warm: "Warm", hot: "Hot", flowDown: "Down", flowUp: "Up", flowPeak: "peak", flowNow: "now", flowFine: "No interruption", flowOut: "Out", flowOutFor: "out for", flowUnknown: "Not measured", flowLastOutage: "Last outage", flowNoOutage: "No outages", flowLowest: "Lowest", flowAverage: "Average", flowHighest: "Highest", flowJitter: "Jitter", flowLost: "Lost", flowNoAnswer: "No answer", flowNewest: "The latest", flowBefore: "{n} before the latest", shown: "shown", ed_name: "Picture editor", ed_picture: "Picture. Arrows move around it", ed_tools: "Tools", ed_redo: "Redo", ed_compare: "Hold to see the original", ed_reset: "Start again", ed_use: "Use picture", ed_edit: "Edit picture", ed_saved: "The picture is saved.", ed_crop: "Crop", ed_turn: "Rotate", ed_light: "Light", ed_looks: "Looks", ed_draw: "Draw", ed_size: "Size", ed_shape: "Shape", ed_free: "Free", ed_circle: "Circle", ed_tall: "Upright", ed_cutMove: "The cut. Arrows move it, Shift moves further", ed_cutEdge: "Cut: handle", ed_cutHint: "Drag the corners. With the keyboard: Tab to a handle and use the arrows.", ed_at_n: "top", ed_at_s: "bottom", ed_at_w: "left side", ed_at_e: "right side", ed_at_nw: "top left", ed_at_ne: "top right", ed_at_sw: "bottom left", ed_at_se: "bottom right", ed_straighten: "Straighten", ed_left: "Turn left", ed_right: "Turn right", ed_mirror: "Mirror", ed_upside: "Upside down", ed_contrast: "Contrast", ed_colour: "Colour", ed_warmth: "Warmth", ed_twice: "Press a slider twice to set it back.", ed_look_plain: "As it is", ed_look_quay: "Quay", ed_look_early: "Early", ed_look_salt: "Sea salt", ed_look_dusk: "Dusk", ed_look_market: "Market day", ed_look_ledger: "Old ledger", ed_look_charcoal: "Charcoal", ed_look_tar: "Tar", ed_pen: "Pen", ed_arrow: "Arrow", ed_box: "Box", ed_text: "Text", ed_blur: "Blur", ed_pixel: "Pixelate", ed_ink: "Colour of the mark", ed_weight: "Line", ed_thin: "Thin", ed_medium: "Medium", ed_thick: "Thick", ed_red: "Red", ed_yellow: "Yellow", ed_green: "Green", ed_blue: "Blue", ed_white: "White", ed_black: "Black", ed_words: "Words to put on the picture", ed_clear: "Remove all marks", ed_drawHint: "Draw on the picture. Keyboard: focus the picture, Enter starts and ends, arrows draw.", ed_textHint: "Write the words, then press on the picture where they belong.", ed_hideHint: "Drag over a face or a number plate. It is burned into the saved picture.", ed_started: "Started", ed_added: "added", ed_before: "The original", ed_after: "Edited", ed_full: "Full", ed_about: "about", ed_private: "Saving writes a new picture, without where and when it was taken.", ed_unreadable: "This picture cannot be read here.", ed_pictures: "pictures", ed_picture1: "picture", ed_choose: "Choose pictures", ed_camera: "Take a photo", ed_paste: "Paste", ed_dropHint: "Drop, paste or choose.", ed_removeAll: "Remove all", ed_sent: "The pictures are sent.", ed_earlier: "Earlier", ed_later: "Later", ed_main: "Main", ed_pasted: "pasted", ed_noPaste: "There is no picture to paste.", ed_discard: "Press Cancel once more to drop your changes.", ed_drop: "Drop your pictures here", fmFiles: "Files", fmFolders: "Folders", fmUp: "Up one folder", fmWhere: "You are here", fmNewFolder: "New folder", fmUpload: "Upload", fmUploads: "Uploads", fmSortBy: "Sort by", fmSort_name: "Name", fmSort_modified: "Changed", fmSort_size: "Size", fmSort_kind: "Type", fmAscending: "smallest first", fmDescending: "Reverse the order", fmPictureSize: "Picture size", fmGrid: "Grid", fmList: "List", fmView: "View", fmDetails: "Details", fmSelection: "Selected items", fmClear: "Clear the selection", fmPicked: "{n} selected", fmDownload: "Download", fmRename: "Rename", fmMoveTo: "Move to…", fmDelete: "Delete", fmDropHere: "Drop to upload", fmSearchIn: "Search in {name}", fmNoMatch: "Nothing here matches “{name}”.", fmClearSearch: "Clear the search", fmEmpty: "This folder is empty.", fmEmptyHint: "Drop files here, or press Upload.", fmOneFolder: "{n} folder", fmManyFolders: "{n} folders", fmOneFile: "{n} file", fmManyFiles: "{n} files", fmPickToSee: "Pick a file to see it here.", fmPixels: "Pixels", fmNewTab: "Open in a new tab", fmCreate: "Create", fmTaken: "That name is already in use here.", fmBadName: "A name cannot be empty or hold / or \\.", fmDeleteOne: "Delete “{name}”? This cannot be undone.", fmDeleteMany: "Delete these {n} items? This cannot be undone.", fmDeleteFolders: "Folders go with everything in them.", fmDeleted: "Deleted", fmMoved: "Moved {n} to {name}", fmCannotMove: "It cannot be moved there.", fmCopyLink: "Copy the link", fmCut: "Cut", fmCutDone: "{n} cut. Open a folder and paste.", fmPaste: "Paste", fmPasteInto: "Paste into this folder", fmSelectAll: "Select all", fmRefresh: "Refresh", fmGone: "That folder is not there any more.", fmKind_folder: "Folder", fmKind_image: "Picture", fmKind_text: "Text", fmKind_audio: "Sound", fmKind_video: "Video", fmKind_pdf: "PDF", fmKind_archive: "Archive", fmKind_sheet: "Spreadsheet", fmKind_document: "Document", fmKind_other: "File", picFrame: "Photo frame", picNone: "No picture", picStack: "Memories", picStackHelp: "Arrow keys turn the cards", picLive: "Live", picOld: "Not live", picOff: "Off", picSince: "No new picture since", picLarger: "Show larger", picSmaller: "Show smaller", picLoupe: "Magnifier", picLoupeHelp: "Arrows move it, plus and minus zoom, Escape puts it away", picTurn: "Turn it round", picTurnHelp: "Arrow keys turn it", picturesName: "Pictures", picPeople: "People", picEveryone: "Show everyone", viewPicture: "Picture", viewStrip: "All pictures", viewSlideshow: "Slideshow", viewDownload: "Download", viewTurn: "Turn", viewSelect: "Select", viewAll: "Select all", viewDone: "Done", viewMore: "Show more", viewCarousel: "carousel", viewSlide: "slide", albumName: "Album", albumEmpty: "No pictures yet", albumOf: "of", albumNoPicture: "The picture could not be shown", talkComments: "Comments", talkOne: "comment", talkMany: "comments", talkNone: "No comments yet", talkWrite: "Write a comment", talkSend: "Send", talkReply: "Reply", talkReplyTo: "Reply to", talkEdit: "Edit", talkEditing: "Edit your comment", talkSave: "Save", talkCancel: "Cancel", talkDelete: "Delete", talkGone: "This comment was deleted", talkEdited: "edited", talkNew: "New", talkArrived: "New comment from", talkReact: "Add a reaction", talkLike: "Like", talkLove: "Love", talkSmile: "Funny", talkParty: "Hooray", talkSad: "Sad", talkYours: "you reacted", talkNames: "Names", talkSignIn: "Sign in to comment.", talkClosed: "Comments are closed.", talkSpot: "Point at the picture", talkSpotted: "Spot chosen", talkSpotHelp: "Click the picture, or move with the arrows and press Enter", talkNoSpot: "Remove the spot", talkShowSpot: "Spot", codeQr: "QR code", codeBar: "Bar code", codeEmpty: "There is nothing to put in the code yet.", codeTooLong: "Too long for a QR code.", codeNotLink: "That kind of address is not put into a code.", codeBadEan: "An EAN-13 number is 12 digits, or 13 with the right check digit.", codeBadChars: "A bar code takes up to 80 letters, digits and signs without accents.", codeSave: "Download", scan: "Scan with the camera", scanStop: "Stop the camera", scanPicture: "Read from a picture", scanPreview: "What the camera sees", scanOpening: "Starting the camera…", scanLooking: "Hold the code inside the frame.", scanReading: "Reading the picture…", scanFound: "Read:", scanNothing: "No code was found in the picture.", scanNoReader: "This browser cannot read codes itself. Type the code in the field.", scanServerReads: "This browser cannot read codes itself. Type the code, or send a picture of it.", scanNoCamera: "No camera was found. Type the code, or use a picture.", scanBlocked: "This page does not allow the camera. Type the code, or use a picture.", scanInsecure: "The camera only works on a secure (https) address. Type the code, or use a picture.", scanDenied: "The camera was not allowed. Allow it in the browser's settings, or type the code.", scanBusy: "The camera stopped or is used by something else. Try again, or type the code.", pdfDownload: "Download", pdfNoViewer: "This browser cannot show a PDF inside the page. Open it or download it.", pdfNoFrame: "The page is not allowed to show the file here. Open it or download it.", pdfMissing: "The file could not be reached.", pdfNotPdf: "This address does not give a PDF.", pdfElsewhere: "The file is on another site. It opens there.", mdContents: "Contents", mdTools: "Formatting", mdView: "View", mdWrite: "Write", mdPreview: "Preview", mdBoth: "Both", mdEmpty: "Nothing to show yet", mdHeading: "Heading", mdBold: "Bold", mdItalic: "Italic", mdStrike: "Struck out", mdList: "Bulleted list", mdNumbered: "Numbered list", mdTasks: "Task list", mdQuote: "Quote", mdLink: "Link", mdCode: "Code", mdTable: "Table", mdText: "text", mdColumn: "Column", mdCopy: "Copy the code", mdDone: "Done", mdNotDone: "Not done", sigName: "Signature", sigHow: "How to sign", sigDraw: "Draw", sigType: "Type name", sigClear: "Clear", sigHere: "Sign here", sigPad: "empty. Sign with a mouse, finger or pen, or press Enter to type your name", sigSigned: "signed. Delete takes back the last line", sigPlaceholder: "Your full name", sigPreview: "Your name appears here", sigUndone: "Last line taken back", sigCleared: "Cleared", sigFull: "There is no room for more lines", videoPlayer: "Video player", audioPlayer: "Audio player", seek: "Position in the recording", of: "of", mute: "Sound off", unmute: "Sound on", volume: "Volume", playSpeed: "Speed of playing", chapters: "Chapters", subtitles: "Subtitles", subtitlesOff: "No subtitles", pip: "Picture in picture", download: "Download the file", mediaFailed: "It cannot be played here.", mediaOutside: "This page may not play files from that address.", recorder: "Sound recorder", recTime: "Length", recStart: "Record", recStop: "Stop", recListen: "Listen", recAgain: "Record again", recChoose: "Choose a file instead", recReload: "Load the page again", recAsking: "Asking for the microphone…", recOn: "Recording", recStarted: "Recording has started", recReady: "Recording ready, length", recInForm: "It is sent with the form", recRemoved: "The recording is removed", recSent: "The recording is sent.", recMax: "The longest length is reached.", recSilent: "No sound is coming from the microphone.", recEmpty: "Nothing was recorded.", recNoPlayback: "It is recorded, but this browser cannot play it back here.", recInsecure: "Recording needs a secure address (https).", recNoSupport: "This browser cannot record sound here.", recPolicy: "This page is not allowed to use the microphone.", recDenied: "The microphone was not allowed. You can change that in the browser, at the address bar.", recNoMic: "No microphone was found.", recBusy: "The microphone is busy. Another program may be using it.", recFailed: "Recording did not work.", recLost: "The microphone went away. What was recorded is kept.", gridFirst: "First page", gridPrevious: "Previous page", gridNext: "Next page", gridLast: "Last page", gridPage: "Page {n}", gridPages: "Pages", gridPerPage: "Rows per page", gridAll: "All", gridRange: "{from}–{to} of {total}", gridShown: "{to} of {total} shown", gridMore: "Load more", gridSort: "Sort", gridSortNone: "Clear sorting", gridAscending: "ascending", gridDescending: "descending", gridSortRank: "sort level {n}", gridSelect: "Select {name}", gridSelectPage: "Select all on this page", gridSelected: "{n} selected", gridSelectAll: "Select all {n}", gridClear: "Clear selection", gridActions: "Actions", gridDetails: "Details", gridClearSearch: "Clear the search", gridTable: "Table" },
+        da: { month: "Måned", year: "År", today: "I dag", clear: "Ryd", chooseEnd: "Vælg nu den sidste dag", endFirst: "Den sidste dag ligger før den første", dayOff: "Den dag kan ikke vælges", chosen: "Valgt", addNew: "Tilføj “{}”", atMost: "Der kan højst vælges {}", tooShort: "Mindst {} tegn", ruleLength: "{} tegn eller flere", ruleCase: "Små og store bogstaver", ruleNumber: "Et tal", ruleSymbol: "Et tegn som ! eller ?", met: "opfyldt", notMet: "ikke opfyldt endnu", queued: "Venter på tur", noRoom: "Venter på plads: send formularen eller fjern en fil", filesLeft: "Nogle filer har ikke plads endnu og er ikke sendt. Send igen for at fortsætte uden dem; de uploades bagefter.", close: "Luk", slide: "Billede", open: "Vælg en dato", previous: "Forrige måned", next: "Næste måned", search: "Søg", nothing: "Ingen resultater", found: "fundet", selected: "valgt", choose: "Vælg…", show: "Vis adgangskoden", weak: "Let at gætte", fair: "Kunne være stærkere", good: "God", strong: "Stærk", sure: "Tryk igen for at bekræfte", remove: "Fjern", less: "Mindre", plus: "Mere", back: "Forrige", forward: "Næste", more: "Mere", fold: "Fold sammen", unfold: "Fold ud", wide: "Gør bredere", narrow: "Gør smallere", full: "Fuld skærm", leaveFull: "Forlad fuld skærm", move: "Flyt", closed: "lukket", undo: "Fortryd", copied: "Kopieret", notCopied: "Kunne ikke kopieres", notMoved: "Den kunne ikke flyttes", pickedUp: "løftet. Piletaster flytter, mellemrum slipper, Escape lægger tilbage", putBack: "Lagt tilbage", dragHelp: "Mellemrum løfter den", menu: "Menu", noAnswer: "Intet svar. Det er måske ikke sket", notDone: "Det lykkedes ikke", again: "Prøv igen", loading: "Henter…", notLoaded: "Det kunne ikke hentes.", times: "Ledige tider", free: "ledige", full_: "intet ledigt", chooseDay: "Vælg en dag for at se de ledige tider.", noTimes: "Ingen ledige tider den dag.", timeGone: "Tiden er netop blevet taget. Vælg en anden.", yes: "Ja", no: "Nej", allRight: "Er alt rigtigt?", howFar: "Hvor langt du er", goBack: "Tilbage", goNext: "Næste", enterHint: "eller tryk Enter", startOver: "Begynd forfra", begin: "Begynd", sendIt: "Send", change: "Ret", checking: "Tjekker…", needed: "den har vi brug for", others: "Andre", series: "Serier", asTable: "Vis som tabel", asChart: "Vis som diagram", chart: "diagram", noData: "Ingen data endnu", noChart: "Data kunne ikke hentes", total: "I alt", count: "Antal", span: "Spænd", chartHelp: "Piletaster går gennem værdierne.", fileType: "Den filtype er ikke tilladt", fileSize: "Større end", fileEmpty: "Filen er tom", fileContent: "Indholdet passer ikke til navnet", fileCount: "Højst", fileTotal: "Tilsammen større end", pictureSize: "Billedet er større end", pause: "Pause", goOn: "Fortsæt", paused: "På pause", offline: "Venter på forbindelsen…", ready: "Klar", notSent: "Kunne ikke sendes", formWaits: "Formularen sendes, når filerne er fremme", openIt: "Åbn", stopIt: "Stop", closeIt: "Luk", opening: "Åbner", closing: "Lukker", sMotion: "Bevægelse", sQuiet: "Roligt", sOpen: "Åben", sClosed: "Lukket", sWet: "Vand", sDry: "Tør", sSmoke: "Røg", sClear: "Fri", sGas: "Gas", sTampered: "Pillet ved", sNormal: "Normal", sVibration: "Vibration", sTilted: "Vippet", sUpright: "Ikke vippet", sOccupied: "Optaget", sEmpty: "Tom", sOn: "Tændt", sOff: "Slukket", sLocked: "Låst", sUnlocked: "Låst op", sAlarm: "Alarm", sCalm: "Rolig", sJammed: "Sidder fast", sOnline: "Online", sOffline: "Offline", sPressed: "Trykket", sReleased: "Sluppet", unknown: "Ukendt", rising: "stiger", falling: "falder", steady: "uændret", unit: "Skift enhed", compass: "N NØ Ø SØ S SV V NV", charging: "oplader", batteryLow: "næsten tomt", signalWeak: "svagt", deleteLast: "Slet den sidste", ok: "OK", play: "Afspil", previousOne: "Forrige", nextOne: "Næste", upKey: "Op", downKey: "Ned", leftKey: "Venstre", rightKey: "Højre", key_back: "Tilbage", key_home: "Hjem", key_menu: "Menu", key_power: "Tænd og sluk", key_mute: "Lyd fra", key_play: "Afspil", key_pause: "Pause", key_next: "Næste", key_previous: "Forrige", key_search: "Søg", key_settings: "Indstillinger", wholeDay: "hele dagen", nothingYet: "Intet endnu", pictureChange: "Skift billede", pictureSaved: "Dit billede er gemt.", settingsName: "Indstillinger", settingsSaved: "Dine indstillinger er gemt.", settingsUnsaved: "Du har ændringer, der ikke er gemt.", settingsAsk: "Gem dem, eller tryk luk en gang til for at droppe dem.", settingsDiscard: "Drop ændringerne", notes: "Notifikationer", noteNew: "nye", noteAll: "Markér alle som læst", noteNone: "Intet nyt", noteEvery: "Vis alle", layoutEdit: "Ret layout", layoutSave: "Gem", layoutCancel: "Annuller", layoutDefault: "Standard", layoutAdd: "Tilføj en gruppe", layoutGroup: "Ny gruppe", layoutName: "Gruppens navn", layoutUp: "Flyt gruppen op", layoutDown: "Flyt gruppen ned", layoutRemove: "Fjern gruppen", layoutSaved: "Layoutet er gemt.", layoutEmpty: "Træk noget herhen", logLevels: "Niveauer", logError: "Fejl", logWarning: "Advarsel", logInfo: "Info", logDebug: "Debug", logWaits: "venter", logNew: "nye", logEnd: "Til slutningen", logCopy: "Kopiér linjerne", ipStates: "Tilstande", ipUsed: "I brug", ipFree: "Ledig", ipReserved: "Reserveret", ipConflict: "Konflikt", ipNet: "Netværksadresse", ipAll: "Broadcastadresse", ipNext: "Første ledige", ipAddress: "Adresse", ipState: "Tilstand", ipName: "Navn", wifiQuiet: "Mindst trængsel", wifiYours: "Dit", wifiChannel: "kanal", wifiNetworks: "netværk", netUp: "Kører", netSlow: "Langsom", netDown: "Nede", netLoad: "belastning", netDevices: "enheder", netAlso: "også forbundet med", netZoomIn: "Zoom ind", netZoomOut: "Zoom ud", netFit: "Vis det hele", netAsList: "Vis som liste", netAsMap: "Vis som kort", port: "Port", pUp: "Forbundet", pDown: "Intet kabel", pOff: "Slået fra", pError: "Fejl", pWarning: "Ustabil", rUp: "Kører", rWarning: "Skal ses efter", rDown: "Svarer ikke", choosePort: "Vælg en port for at se mere.", chooseDevice: "Vælg en enhed for at se mere.", speed: "Hastighed", load: "Belastning", overCable: "Strøm gennem kablet", temperature: "Temperatur", value: "Værdi", height: "Højde", unitAt: "plads", devices: "enheder", warmest: "Varmest", warm: "Varm", hot: "For varm", flowDown: "Ned", flowUp: "Op", flowPeak: "højest", flowNow: "nu", flowFine: "Ingen afbrydelse", flowOut: "Nede", flowOutFor: "nede i", flowUnknown: "Ikke målt", flowLastOutage: "Seneste udfald", flowNoOutage: "Ingen udfald", flowLowest: "Laveste", flowAverage: "Gennemsnit", flowHighest: "Højeste", flowJitter: "Udsving", flowLost: "Tabt", flowNoAnswer: "Intet svar", flowNewest: "Det seneste", flowBefore: "{n} før det seneste", shown: "vises", ed_name: "Billedredigering", ed_picture: "Billede. Piletaster flytter rundt", ed_tools: "Værktøjer", ed_redo: "Gentag", ed_compare: "Hold for at se originalen", ed_reset: "Begynd forfra", ed_use: "Brug billedet", ed_edit: "Ret billedet", ed_saved: "Billedet er gemt.", ed_crop: "Beskær", ed_turn: "Rotér", ed_light: "Lys", ed_looks: "Stemninger", ed_draw: "Tegn", ed_size: "Størrelse", ed_shape: "Form", ed_free: "Fri", ed_circle: "Cirkel", ed_tall: "Højformat", ed_cutMove: "Udsnittet. Piletaster flytter det, Shift flytter længere", ed_cutEdge: "Udsnit: håndtag", ed_cutHint: "Træk i hjørnerne. Med tastaturet: Tab til et håndtag og brug piletasterne.", ed_at_n: "øverst", ed_at_s: "nederst", ed_at_w: "venstre side", ed_at_e: "højre side", ed_at_nw: "øverst til venstre", ed_at_ne: "øverst til højre", ed_at_sw: "nederst til venstre", ed_at_se: "nederst til højre", ed_straighten: "Ret op", ed_left: "Drej til venstre", ed_right: "Drej til højre", ed_mirror: "Spejlvend", ed_upside: "Vend på hovedet", ed_contrast: "Kontrast", ed_colour: "Farve", ed_warmth: "Varme", ed_twice: "Tryk to gange på en skyder for at nulstille den.", ed_look_plain: "Som det er", ed_look_quay: "Kajen", ed_look_early: "Morgen", ed_look_salt: "Havsalt", ed_look_dusk: "Skumring", ed_look_market: "Torvedag", ed_look_ledger: "Gammel protokol", ed_look_charcoal: "Trækul", ed_look_tar: "Tjære", ed_pen: "Pen", ed_arrow: "Pil", ed_box: "Boks", ed_text: "Tekst", ed_blur: "Slør", ed_pixel: "Pixelér", ed_ink: "Mærkets farve", ed_weight: "Streg", ed_thin: "Tynd", ed_medium: "Mellem", ed_thick: "Tyk", ed_red: "Rød", ed_yellow: "Gul", ed_green: "Grøn", ed_blue: "Blå", ed_white: "Hvid", ed_black: "Sort", ed_words: "Tekst til billedet", ed_clear: "Fjern alle mærker", ed_drawHint: "Tegn på billedet. Tastatur: fokus på billedet, Enter begynder og slutter, piletaster tegner.", ed_textHint: "Skriv teksten, og tryk så på billedet, hvor den skal stå.", ed_hideHint: "Træk hen over et ansigt eller en nummerplade. Det brændes ind i det gemte billede.", ed_started: "Begyndt", ed_added: "tilføjet", ed_before: "Originalen", ed_after: "Rettet", ed_full: "Fuld", ed_about: "ca.", ed_private: "Når der gemmes, skrives et nyt billede uden hvor og hvornår det er taget.", ed_unreadable: "Billedet kan ikke læses her.", ed_pictures: "billeder", ed_picture1: "billede", ed_choose: "Vælg billeder", ed_camera: "Tag et foto", ed_paste: "Indsæt", ed_dropHint: "Træk hertil, indsæt eller vælg.", ed_removeAll: "Fjern alle", ed_sent: "Billederne er sendt.", ed_earlier: "Tidligere", ed_later: "Senere", ed_main: "Forside", ed_pasted: "indsat", ed_noPaste: "Der er intet billede at indsætte.", ed_discard: "Tryk Annuller en gang til for at droppe ændringerne.", ed_drop: "Slip dine billeder her", fmFiles: "Filer", fmFolders: "Mapper", fmUp: "En mappe op", fmWhere: "Du er her", fmNewFolder: "Ny mappe", fmUpload: "Læg op", fmUploads: "Filer på vej", fmSortBy: "Sortér efter", fmSort_name: "Navn", fmSort_modified: "Ændret", fmSort_size: "Størrelse", fmSort_kind: "Type", fmAscending: "mindste først", fmDescending: "Omvendt rækkefølge", fmPictureSize: "Billedstørrelse", fmGrid: "Gitter", fmList: "Liste", fmView: "Visning", fmDetails: "Detaljer", fmSelection: "Valgte", fmClear: "Fravælg alle", fmPicked: "{n} valgt", fmDownload: "Hent ned", fmRename: "Omdøb", fmMoveTo: "Flyt til…", fmDelete: "Slet", fmDropHere: "Slip for at lægge op", fmSearchIn: "Søg i {name}", fmNoMatch: "Intet her matcher “{name}”.", fmClearSearch: "Ryd søgningen", fmEmpty: "Mappen er tom.", fmEmptyHint: "Slip filer her, eller tryk Læg op.", fmOneFolder: "{n} mappe", fmManyFolders: "{n} mapper", fmOneFile: "{n} fil", fmManyFiles: "{n} filer", fmPickToSee: "Vælg en fil for at se den her.", fmPixels: "Pixels", fmNewTab: "Åbn i en ny fane", fmCreate: "Opret", fmTaken: "Navnet er allerede brugt her.", fmBadName: "Et navn må ikke være tomt eller indeholde / eller \\.", fmDeleteOne: "Slet “{name}”? Det kan ikke fortrydes.", fmDeleteMany: "Slet disse {n}? Det kan ikke fortrydes.", fmDeleteFolders: "Mapper slettes med alt indhold.", fmDeleted: "Slettet", fmMoved: "Flyttede {n} til {name}", fmCannotMove: "Det kan ikke flyttes dertil.", fmCopyLink: "Kopiér linket", fmCut: "Klip", fmCutDone: "{n} klippet. Åbn en mappe og sæt ind.", fmPaste: "Sæt ind", fmPasteInto: "Sæt ind i mappen", fmSelectAll: "Markér alle", fmRefresh: "Opdatér", fmGone: "Mappen findes ikke længere.", fmKind_folder: "Mappe", fmKind_image: "Billede", fmKind_text: "Tekst", fmKind_audio: "Lyd", fmKind_video: "Video", fmKind_pdf: "PDF", fmKind_archive: "Arkiv", fmKind_sheet: "Regneark", fmKind_document: "Dokument", fmKind_other: "Fil", picFrame: "Fotoramme", picNone: "Intet billede", picStack: "Minder", picStackHelp: "Piletaster bladrer i kortene", picLive: "Live", picOld: "Ikke live", picOff: "Slukket", picSince: "Intet nyt billede siden", picLarger: "Vis større", picSmaller: "Vis mindre", picLoupe: "Lup", picLoupeHelp: "Piletaster flytter, plus og minus zoomer, Escape lægger den væk", picTurn: "Drej den rundt", picTurnHelp: "Piletaster drejer den", picturesName: "Billeder", picPeople: "Personer", picEveryone: "Vis alle", viewPicture: "Billede", viewStrip: "Alle billeder", viewSlideshow: "Diasshow", viewDownload: "Hent", viewTurn: "Drej", viewSelect: "Vælg", viewAll: "Vælg alle", viewDone: "Færdig", viewMore: "Vis flere", viewCarousel: "karrusel", viewSlide: "dias", albumName: "Album", albumEmpty: "Ingen billeder endnu", albumOf: "af", albumNoPicture: "Billedet kunne ikke vises", talkComments: "Kommentarer", talkOne: "kommentar", talkMany: "kommentarer", talkNone: "Ingen kommentarer endnu", talkWrite: "Skriv en kommentar", talkSend: "Send", talkReply: "Svar", talkReplyTo: "Svar til", talkEdit: "Ret", talkEditing: "Ret din kommentar", talkSave: "Gem", talkCancel: "Annuller", talkDelete: "Slet", talkGone: "Kommentaren er slettet", talkEdited: "rettet", talkNew: "Ny", talkArrived: "Ny kommentar fra", talkReact: "Tilføj en reaktion", talkLike: "Synes godt om", talkLove: "Elsker", talkSmile: "Sjovt", talkParty: "Hurra", talkSad: "Trist", talkYours: "du har reageret", talkNames: "Navne", talkSignIn: "Log ind for at kommentere.", talkClosed: "Der kan ikke kommenteres.", talkSpot: "Peg på billedet", talkSpotted: "Sted valgt", talkSpotHelp: "Klik på billedet, eller flyt med piletasterne og tryk Enter", talkNoSpot: "Fjern stedet", talkShowSpot: "Sted", codeQr: "QR-kode", codeBar: "Stregkode", codeEmpty: "Der er ikke noget at lægge i koden endnu.", codeTooLong: "For langt til en QR-kode.", codeNotLink: "Den slags adresse lægges ikke i en kode.", codeBadEan: "Et EAN-13-nummer er 12 cifre, eller 13 med det rigtige kontrolciffer.", codeBadChars: "En stregkode kan rumme op til 80 bogstaver, tal og tegn uden accenter.", codeSave: "Hent", scan: "Scan med kameraet", scanStop: "Stop kameraet", scanPicture: "Læs fra et billede", scanPreview: "Det, kameraet ser", scanOpening: "Starter kameraet…", scanLooking: "Hold koden inden for rammen.", scanReading: "Læser billedet…", scanFound: "Læst:", scanNothing: "Der blev ikke fundet en kode i billedet.", scanNoReader: "Denne browser kan ikke selv læse koder. Skriv koden i feltet.", scanServerReads: "Denne browser kan ikke selv læse koder. Skriv koden, eller send et billede af den.", scanNoCamera: "Der blev ikke fundet et kamera. Skriv koden, eller brug et billede.", scanBlocked: "Siden tillader ikke kameraet. Skriv koden, eller brug et billede.", scanInsecure: "Kameraet virker kun på en sikker (https) adresse. Skriv koden, eller brug et billede.", scanDenied: "Kameraet blev ikke tilladt. Tillad det i browserens indstillinger, eller skriv koden.", scanBusy: "Kameraet stoppede eller bruges af noget andet. Prøv igen, eller skriv koden.", pdfDownload: "Hent", pdfNoViewer: "Denne browser kan ikke vise en PDF inde på siden. Åbn den, eller hent den.", pdfNoFrame: "Siden må ikke vise filen her. Åbn den, eller hent den.", pdfMissing: "Filen kunne ikke hentes.", pdfNotPdf: "Adressen giver ikke en PDF.", pdfElsewhere: "Filen ligger på et andet websted. Den åbnes dér.", mdContents: "Indhold", mdTools: "Formatering", mdView: "Visning", mdWrite: "Skriv", mdPreview: "Forhåndsvis", mdBoth: "Begge", mdEmpty: "Intet at vise endnu", mdHeading: "Overskrift", mdBold: "Fed", mdItalic: "Kursiv", mdStrike: "Gennemstreget", mdList: "Punktliste", mdNumbered: "Nummereret liste", mdTasks: "Opgaveliste", mdQuote: "Citat", mdLink: "Link", mdCode: "Kode", mdTable: "Tabel", mdText: "tekst", mdColumn: "Kolonne", mdCopy: "Kopiér koden", mdDone: "Udført", mdNotDone: "Ikke udført", sigName: "Underskrift", sigHow: "Sådan underskriver du", sigDraw: "Tegn", sigType: "Skriv navn", sigClear: "Ryd", sigHere: "Skriv under her", sigPad: "tom. Skriv under med mus, finger eller pen, eller tryk Enter for at skrive dit navn", sigSigned: "underskrevet. Delete fjerner den sidste streg", sigPlaceholder: "Dit fulde navn", sigPreview: "Dit navn vises her", sigUndone: "Sidste streg fjernet", sigCleared: "Ryddet", sigFull: "Der er ikke plads til flere streger", videoPlayer: "Videoafspiller", audioPlayer: "Lydafspiller", seek: "Sted i optagelsen", of: "af", mute: "Slå lyden fra", unmute: "Slå lyden til", volume: "Lydstyrke", playSpeed: "Afspilningshastighed", chapters: "Kapitler", subtitles: "Undertekster", subtitlesOff: "Ingen undertekster", pip: "Billede i billede", download: "Hent filen", mediaFailed: "Den kan ikke afspilles her.", mediaOutside: "Siden må ikke afspille filer fra den adresse.", recorder: "Lydoptager", recTime: "Længde", recStart: "Optag", recStop: "Stop", recListen: "Aflyt", recAgain: "Optag igen", recChoose: "Vælg en fil i stedet", recReload: "Hent siden igen", recAsking: "Beder om mikrofonen…", recOn: "Optager", recStarted: "Optagelsen er begyndt", recReady: "Optagelsen er klar, længde", recInForm: "Den sendes med formularen", recRemoved: "Optagelsen er fjernet", recSent: "Optagelsen er sendt.", recMax: "Den længste varighed er nået.", recSilent: "Der kommer ingen lyd fra mikrofonen.", recEmpty: "Der blev ikke optaget noget.", recNoPlayback: "Den er optaget, men browseren kan ikke afspille den her.", recInsecure: "Optagelse kræver en sikker adresse (https).", recNoSupport: "Browseren kan ikke optage lyd her.", recPolicy: "Siden må ikke bruge mikrofonen.", recDenied: "Mikrofonen blev ikke tilladt. Det kan ændres i browseren ved adresselinjen.", recNoMic: "Der blev ikke fundet en mikrofon.", recBusy: "Mikrofonen er optaget. Et andet program bruger den måske.", recFailed: "Optagelsen virkede ikke.", recLost: "Mikrofonen forsvandt. Det optagne er gemt.", gridFirst: "Første side", gridPrevious: "Forrige side", gridNext: "Næste side", gridLast: "Sidste side", gridPage: "Side {n}", gridPages: "Sider", gridPerPage: "Rækker pr. side", gridAll: "Alle", gridRange: "{from}–{to} af {total}", gridShown: "{to} af {total} vist", gridMore: "Hent flere", gridSort: "Sortér", gridSortNone: "Ryd sortering", gridAscending: "stigende", gridDescending: "faldende", gridSortRank: "sorteringsniveau {n}", gridSelect: "Vælg {name}", gridSelectPage: "Vælg alle på siden", gridSelected: "{n} valgt", gridSelectAll: "Vælg alle {n}", gridClear: "Ryd valget", gridActions: "Handlinger", gridDetails: "Detaljer", gridClearSearch: "Ryd søgningen", gridTable: "Tabel" }
       };
       own = {};
       language = () => document.documentElement.lang || "en";
@@ -275,8 +1347,8 @@
   // src/js/shared/units.js
   function format(value, options) {
     const key = language() + JSON.stringify(options);
-    if (!made.has(key)) made.set(key, new Intl.NumberFormat(language(), options));
-    return made.get(key).format(value);
+    if (!made2.has(key)) made2.set(key, new Intl.NumberFormat(language(), options));
+    return made2.get(key).format(value);
   }
   function sized(value, name, trim) {
     let [step, size2] = [0, Math.abs(value)];
@@ -313,14 +1385,14 @@
     const { number: number8, unit: name } = parts(value, kind, options);
     return name ? `${number8} ${name}` : number8;
   }
-  var STEPS, UNITS, TIMES, made, unit;
+  var STEPS, UNITS, TIMES, made2, unit;
   var init_units = __esm({
     "src/js/shared/units.js"() {
       init_text();
       STEPS = ["", "k", "M", "G", "T", "P"];
       UNITS = { bits: "bit", bytes: "B", rate: "bit/s", byterate: "B/s" };
       TIMES = [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
-      made = /* @__PURE__ */ new Map();
+      made2 = /* @__PURE__ */ new Map();
       unit = (value, name, digits2 = 0) => format(value, { style: "unit", unit: name, unitDisplay: "short", maximumFractionDigits: digits2 });
     }
   });
@@ -379,7 +1451,8 @@
   });
 
   // src/js/shared/live.js
-  function set(name, value, { local = false } = {}) {
+  function set(name, value, { local = false, spare = null } = {}) {
+    if (spare) spared.add(spare);
     const several = typeof name === "object" && name !== null;
     const entries = several ? Object.entries(name) : [[name, value]];
     const here = (several ? value?.local : local) === true;
@@ -388,6 +1461,7 @@
       if (!here) {
         if (guards.get(key)?.(next2) === false) continue;
         known.set(key, next2);
+        news.set(key, (news.get(key) || 0) + 1);
         every.get(key)?.forEach((listener) => safely(() => listener(next2)));
       }
       values.set(key, next2);
@@ -409,7 +1483,9 @@
     frame = 0;
     const names = new Set(changed);
     changed.clear();
-    for (const element of document.querySelectorAll("[data-wui-live]")) if (names.has(element.dataset.wuiLive)) safely(() => show(element, values.get(element.dataset.wuiLive)));
+    const skip = new Set(spared);
+    spared.clear();
+    for (const element of document.querySelectorAll("[data-wui-live]")) if (names.has(element.dataset.wuiLive) && !skip.has(element)) safely(() => show(element, values.get(element.dataset.wuiLive)));
     for (const name of names) for (const key of [name, "*"]) listeners.get(key)?.forEach((listener) => safely(() => listener(values.get(name), name)));
   }
   function safely(run) {
@@ -449,8 +1525,8 @@
     } else if (element.matches("input, select, textarea")) element.value = value ?? "";
     else if (element.hasAttribute("aria-pressed")) element.setAttribute("aria-pressed", String(yes(value)));
     else if (element.matches('[data-wui="spark"]')) {
-      const list4 = (element.dataset.values || "").split(",").filter(Boolean);
-      element.dataset.values = [...list4, Number(value)].slice(-(Number(element.dataset.keep) || Math.max(list4.length, 20))).join(",");
+      const list5 = (element.dataset.values || "").split(",").filter(Boolean);
+      element.dataset.values = [...list5, Number(value)].slice(-(Number(element.dataset.keep) || Math.max(list5.length, 20))).join(",");
     } else return words(element, value);
     for (let box = element; box; box = box.parentElement?.closest("[data-wui-ready]")) box.dispatchEvent(new Event("wui:refresh"));
   }
@@ -473,6 +1549,7 @@
   }
   function read(element) {
     if (element.type === "checkbox") return element.checked;
+    if (element.localName === "button" && element.hasAttribute("aria-pressed")) return element.getAttribute("aria-pressed") === "true";
     if (element.matches("select[multiple]")) return [...element.selectedOptions].map((option) => option.value).join(",");
     return ["range", "number"].includes(element.type) && element.value !== "" ? Number(element.value) : element.value;
   }
@@ -484,11 +1561,45 @@
       }
     });
   }
-  function start2() {
+  function instantSaves() {
+    const sentAt = /* @__PURE__ */ new WeakMap();
+    const listen = (type, run) => document.addEventListener(type, (event) => {
+      const { target: target2, detail } = event;
+      const name = target2.dataset?.wuiLive;
+      if (name && (target2.localName !== "button" || target2.hasAttribute("aria-pressed"))) run(name, target2, detail, event);
+    });
+    const back = (name, target2, confirmed) => set(name, known.has(name) ? known.get(name) : confirmed, { spare: isText(target2) ? target2 : null });
+    listen("wl:save", (name, target2, { value, confirmed }, event) => {
+      sentAt.set(target2, news.get(name));
+      setTimeout(() => {
+        if (event.defaultPrevented) back(name, target2, confirmed);
+        else if (target2.hasAttribute("data-wl-confirm")) set(name, value, { local: true });
+      });
+    });
+    listen("wl:save-success", (name, target2, { confirmed }) => {
+      if (news.get(name) === sentAt.get(target2)) known.set(name, confirmed);
+    });
+    listen("wl:save-error", (name, target2, { confirmed }) => setTimeout(() => back(name, target2, confirmed)));
+    const asking = ({ target: target2 }) => {
+      const control = target2.closest?.("[data-wl-save][data-wl-confirm][data-wui-live]");
+      if (!control || isText(control)) return;
+      const gone = new MutationObserver((changes) => {
+        if (!changes.some((change2) => [...change2.removedNodes].some((node2) => node2.localName === "dialog"))) return;
+        gone.disconnect();
+        const name = control.dataset.wuiLive;
+        setTimeout(() => known.has(name) && control.getAttribute("aria-busy") !== "true" && set(name, known.get(name)));
+      });
+      gone.observe(document.body, { childList: true });
+    };
+    document.addEventListener("change", asking);
+    document.addEventListener("click", asking);
+  }
+  function start10() {
     for (const type of ["input", "change"]) {
       document.addEventListener(type, ({ target: target2 }) => {
         const name = target2.dataset?.wuiLive;
         if (!name || target2.type === "radio" && !target2.checked) return;
+        if (target2.matches("[data-wl-save]") && (target2.hasAttribute("data-wl-confirm") || target2.validity?.valid === false)) return;
         waiting.delete(target2);
         seen.set(target2, Date.now());
         set(name, read(target2), { local: true });
@@ -504,10 +1615,7 @@
       }, { signal: end2.signal });
     });
     for (const type of ["wui:release", "focusout"]) document.addEventListener(type, release);
-    document.addEventListener("wl:save-error", ({ target: target2 }) => setTimeout(() => {
-      const name = target2.dataset?.wuiLive;
-      if (name) set(name, read(target2));
-    }));
+    instantSaves();
     setInterval(() => {
       for (const element of document.querySelectorAll("[data-wui-stale]")) {
         if (!seen.has(element)) seen.set(element, Date.now());
@@ -556,7 +1664,7 @@
       source?.close();
     };
   }
-  var TONES, values, listeners, seen, changed, waiting, known, guards, every, frame, simple, yes, get, truth, guard, isText, inUse, pairs;
+  var TONES, values, listeners, seen, changed, waiting, known, news, spared, guards, every, frame, simple, yes, get, truth, guard, isText, inUse, pairs;
   var init_live = __esm({
     "src/js/shared/live.js"() {
       init_link();
@@ -570,6 +1678,8 @@
       changed = /* @__PURE__ */ new Set();
       waiting = /* @__PURE__ */ new Map();
       known = /* @__PURE__ */ new Map();
+      news = /* @__PURE__ */ new Map();
+      spared = /* @__PURE__ */ new Set();
       guards = /* @__PURE__ */ new Map();
       every = /* @__PURE__ */ new Map();
       frame = 0;
@@ -585,60 +1695,46 @@
   });
 
   // src/js/shared/notify.js
-  function region() {
+  function region(place3) {
     const dialog = [...document.querySelectorAll("dialog:modal")].at(-1);
     const home = dialog || document.body;
-    let node2 = [...home.children].find((child3) => child3.matches(".wui-toasts[data-wui-region]"));
+    let node2 = [...home.children].find((child3) => child3.matches(".wui-toasts[data-wui-region]") && (child3.dataset.wuiPlace || "") === place3);
     if (!node2) {
-      node2 = h("div", { class: "wui-toasts", role: "status", "aria-live": "polite", "data-wui-region": true });
+      node2 = h("div", { class: "wui-toasts", role: "status", "aria-live": "polite", "data-wui-region": true, "data-wui-place": place3 || null });
       home.append(node2);
       dialog?.addEventListener("close", () => {
         const left = [...node2.children];
         node2.remove();
-        if (left.length) region().append(...left);
+        if (left.length) region(place3).append(...left);
       }, { once: true });
     }
     return node2;
   }
-  function notify(message2, { tone: tone2 = "info", duration: duration2 = 6e3, action: action2 = null } = {}) {
-    let timer2;
-    let before2 = null;
-    const close = () => {
-      clearTimeout(timer2);
-      if (toast.contains(document.activeElement)) (before2?.isConnected ? before2 : document.querySelector("main a[href], main button"))?.focus();
-      toast.classList.remove("wui-shown");
-      setTimeout(() => toast.remove(), 300);
-    };
-    const toast = h(
+  function notify(message2, { tone: tone2 = "info", duration: duration2 = 6e3, action: action2 = null, title = "", place: place3 = "" } = {}) {
+    const text3 = h("div", {}, title && h("strong", { class: "wui-toast-title" }, String(title)), String(message2));
+    const toast2 = h(
       "div",
       { class: `wui-toast wui-${tone2 === "error" ? "danger" : TONES2.has(tone2) ? tone2 : "info"}`, "aria-atomic": "true" },
-      h("div", {}, String(message2)),
+      text3,
       action2 && h("button", { type: "button", class: "wui-button wui-small wui-line", on: { click: () => {
         action2.run?.();
-        close();
+        one3.hide();
       } } }, action2.text),
-      h("button", { type: "button", class: "wui-close", "aria-label": t("close"), on: { click: close } })
+      h("button", { type: "button", class: "wui-close", "aria-label": t("close") })
     );
-    const wait2 = () => {
-      clearTimeout(timer2);
-      if (duration2 > 0) timer2 = setTimeout(() => toast.matches(":hover, :focus-within") ? wait2() : close(), duration2);
-    };
-    toast.addEventListener("focusin", ({ relatedTarget }) => {
-      if (relatedTarget && !toast.contains(relatedTarget)) before2 = relatedTarget;
+    const one3 = toast(toast2, { delay: duration2, remove: true });
+    region(place3).append(toast2);
+    one3.show().then(() => {
     });
-    for (const type of ["pointerenter", "focusin"]) toast.addEventListener(type, () => clearTimeout(timer2));
-    for (const type of ["pointerleave", "focusout"]) toast.addEventListener(type, wait2);
-    region().append(toast);
-    toast.getBoundingClientRect();
-    toast.classList.add("wui-shown");
-    wait2();
-    return toast;
+    if (!one3.isShown) toast2.remove();
+    return toast2;
   }
   var TONES2;
   var init_notify = __esm({
     "src/js/shared/notify.js"() {
       init_dom();
       init_text();
+      init_toast();
       TONES2 = /* @__PURE__ */ new Set(["success", "info", "warning", "danger", "primary", "neutral"]);
     }
   });
@@ -646,11 +1742,11 @@
   // src/js/behaviours/booking.js
   var booking_exports = {};
   __export(booking_exports, {
-    start: () => start3
+    start: () => start11
   });
-  function start3(box) {
+  function start11(box) {
     const date3 = box.querySelector('input[type="date"]');
-    const time2 = box.querySelector('input[type="time"], select');
+    const time2 = [...box.querySelectorAll('input[type="time"], select')].find((one3) => !one3.closest(".wui-calendar"));
     const { src, hold: hold2 } = box.dataset;
     if (!date3 || !time2 || !src) return;
     const undo = classes(box, "wui-booking");
@@ -888,9 +1984,9 @@
   // src/js/behaviours/guide.js
   var guide_exports = {};
   __export(guide_exports, {
-    start: () => start4
+    start: () => start12
   });
-  function start4(box) {
+  function start12(box) {
     const form = box.querySelector("form");
     if (!form) return;
     const isWindow = box.localName === "dialog";
@@ -943,22 +2039,22 @@
       const words5 = template ? template.content.cloneNode(true) : null;
       const holder = h("div", { class: "wui-guide-fields" });
       for (const field2 of fields3) {
-        const mark2 = document.createComment("");
-        field2.before(mark2);
-        undoSteps.push(() => mark2.replaceWith(field2));
+        const mark3 = document.createComment("");
+        field2.before(mark3);
+        undoSteps.push(() => mark3.replaceWith(field2));
         holder.append(field2);
         if (words5?.querySelector("h1, h2, h3") && fields3.length === 1) field2.classList.add("wui-guide-asked");
       }
-      const section = h("section", { class: "wui-guide-step", id: id("step"), tabindex: "-1", hidden: true }, words5 && h("div", { class: "wui-guide-words" }, words5), holder, node2);
-      const heading = section.querySelector("h1, h2, h3");
+      const section2 = h("section", { class: "wui-guide-step", id: id("step"), tabindex: "-1", hidden: true }, words5 && h("div", { class: "wui-guide-words" }, words5), holder, node2);
+      const heading = section2.querySelector("h1, h2, h3");
       if (heading) {
         heading.id ||= id("question");
-        section.setAttribute("aria-labelledby", heading.id);
+        section2.setAttribute("aria-labelledby", heading.id);
       }
-      stage.append(section);
+      stage.append(section2);
       const [asked] = fields3.length === 1 && !fields3[0].matches(REPEATER) ? controls(names[0]) : [];
       if (heading && asked) asked.setAttribute("aria-describedby", `${heading.id} ${asked.getAttribute("aria-describedby") || ""}`.trim());
-      const one3 = { section, names, fields: fields3, holder, when: template?.dataset.when, ...template?.dataset };
+      const one3 = { section: section2, names, fields: fields3, holder, when: template?.dataset.when, ...template?.dataset };
       steps.push(one3);
       return one3;
     }
@@ -976,15 +2072,15 @@
     const bar2 = h("progress", { class: "wui-progress", max: "1", value: "0", "aria-label": t("howFar") });
     const back = h("button", { type: "button", class: "wui-button wui-plain wui-neutral wui-icon-left", on: { click: () => go(-1) } }, t("goBack"));
     const next2 = h("button", { type: "button", class: "wui-button", on: { click: () => go(1) } }, t("goNext"));
-    const hint = h("small", { class: "wui-muted wui-guide-hint" }, t("enterHint"));
-    const again = h("button", { type: "button", class: "wui-button wui-plain wui-neutral wui-small", hidden: true, on: { click: forget } }, t("startOver"));
+    const hint2 = h("small", { class: "wui-muted wui-guide-hint" }, t("enterHint"));
+    const again = h("button", { type: "button", class: "wui-button wui-plain wui-neutral wui-small", hidden: true, on: { click: forget2 } }, t("startOver"));
     const status2 = h("p", { class: "wui-sr", role: "status" });
-    const foot = h("div", { class: "wui-guide-foot" }, back, next2, hint, again);
+    const foot = h("div", { class: "wui-guide-foot" }, back, next2, hint2, again);
     box.prepend(bar2);
     stage.after(foot, status2);
     if (actions) actions.hidden = true;
     let at = 0;
-    function open() {
+    function open2() {
       gone = /* @__PURE__ */ new Set();
       return steps.filter((one3) => {
         const asked = !one3.when || one3.when.split("&").every(fits2);
@@ -993,7 +2089,7 @@
       });
     }
     function skip() {
-      const asked = new Set(open());
+      const asked = new Set(open2());
       for (const one3 of steps) for (const field2 of one3.fields) for (const control of field2.querySelectorAll("input, select, textarea")) {
         if (!asked.has(one3) && !control.disabled) {
           control.disabled = true;
@@ -1006,7 +2102,7 @@
     }
     function show2(index, { way: way2 = 1, quiet = false } = {}) {
       skip();
-      const all3 = open();
+      const all3 = open2();
       at = Math.min(all3.length - 1, Math.max(0, index));
       const now = all3[at];
       for (const one3 of steps) {
@@ -1024,7 +2120,7 @@
       bar2.value = all3.length > 1 ? at / (all3.length - 1) : 1;
       back.hidden = at === 0;
       next2.textContent = end2 ? box.dataset.send || actions?.querySelector('[type="submit"]')?.textContent.trim() || t("sendIt") : at === 0 && now.fields.length === 0 ? box.dataset.begin || t("begin") : t("goNext");
-      hint.hidden = end2 || now.fields.length === 0;
+      hint2.hidden = end2 || now.fields.length === 0;
       now.arrive?.();
       if (isWindow) box.setAttribute("aria-labelledby", now.section.getAttribute("aria-labelledby") || now.section.id);
       if (quiet) return;
@@ -1036,7 +2132,7 @@
       save2();
     }
     function review() {
-      answers.replaceChildren(...open().flatMap((one3, i) => one3.names.map((name) => {
+      answers.replaceChildren(...open2().flatMap((one3, i) => one3.names.map((name) => {
         const text3 = said(name);
         const field2 = fieldOf(name);
         const label3 = field2?.querySelector("label, legend")?.textContent.replace("*", "").trim() || name;
@@ -1085,15 +2181,15 @@
             if (!signal.aborted) one3.answered?.();
           }
         };
-        const later2 = calm(ask2);
+        const later3 = calm(ask2);
         one3.begin = () => {
           const value = control.value.trim();
           if (value === "" || !control.checkValidity()) {
-            later2.cancel();
+            later3.cancel();
             return tell("idle");
           }
           tell("asking", t("checking"));
-          later2(value);
+          later3(value);
         };
         control.addEventListener("input", one3.begin);
         control.addEventListener("change", () => one3.state === void 0 && one3.begin());
@@ -1136,7 +2232,7 @@
       }
     }
     async function go(way2) {
-      const all3 = open();
+      const all3 = open2();
       const now = all3[at];
       if (way2 < 0) return show2(at - 1, { way: way2 });
       if (now === last4) return form.requestSubmit(actions?.querySelector('[type="submit"]') || void 0);
@@ -1159,10 +2255,10 @@
         controls(now.names[0])[0].focus();
         return shake(now);
       }
-      if (open()[at] !== now) return;
+      if (open2()[at] !== now) return;
       if (returning) {
         returning = false;
-        const rest = open();
+        const rest = open2();
         const missing2 = rest.findIndex((one3) => Object.keys(problems(one3)).length);
         return show2(missing2 >= 0 ? missing2 : rest.length - 1);
       }
@@ -1179,22 +2275,22 @@
       go(1);
     });
     on2(form, "click", (event) => {
-      const now = open()[at];
-      if (event.detail && event.target.matches('input[type="radio"]') && now?.names.length === 1 && now.fields.length) setTimeout(() => open()[at] === now && go(1), 350);
+      const now = open2()[at];
+      if (event.detail && event.target.matches('input[type="radio"]') && now?.names.length === 1 && now.fields.length) setTimeout(() => open2()[at] === now && go(1), 350);
     });
     on2(form, "change", () => {
       skip();
       save2();
     });
-    const refused2 = new MutationObserver(() => {
+    const refused3 = new MutationObserver(() => {
       const wrong = form.querySelector('[aria-invalid="true"]');
-      const index = wrong && open().findIndex((one3) => one3.section.contains(wrong));
-      if (index >= 0 && open()[at] === last4) {
+      const index = wrong && open2().findIndex((one3) => one3.section.contains(wrong));
+      if (index >= 0 && open2()[at] === last4) {
         returning = true;
         show2(index, { way: -1 });
       }
     });
-    refused2.observe(form, { subtree: true, attributes: true, attributeFilter: ["aria-invalid"] });
+    refused3.observe(form, { subtree: true, attributes: true, attributeFilter: ["aria-invalid"] });
     let sent = false;
     on2(form, "submit", (event) => !event.defaultPrevented && !globalThis.WebLogic && forgetKept());
     on2(form, "wl:form-success", () => {
@@ -1259,7 +2355,7 @@
       } catch {
       }
     }
-    function forget() {
+    function forget2() {
       forgetKept();
       form.reset();
       steps.forEach((one3) => {
@@ -1291,7 +2387,7 @@
     show2(from2, { quiet: true });
     return () => {
       stop.abort();
-      refused2.disconnect();
+      refused3.disconnect();
       undoSteps.reverse().forEach((put3) => put3());
       if (summary) form.prepend(summary);
       for (const one3 of form.querySelectorAll("[data-skipped]")) {
@@ -1319,16 +2415,16 @@
   // src/js/behaviours/arrange.js
   var arrange_exports = {};
   __export(arrange_exports, {
-    start: () => start5
+    start: () => start13
   });
-  function start5(box) {
+  function start13(box) {
     const undoLook = classes(box, "wui-arrange");
     const { save: save2, auto, fixed } = { save: box.dataset.save, auto: "auto" in box.dataset, fixed: "fixed" in box.dataset };
     const name = box.dataset.name || box.id || "";
     const key = box.dataset.remember && `wui-arrange-${box.dataset.remember}`;
     const groups = () => [...box.children].filter((one3) => one3.matches("section[data-title]"));
     const listOf2 = (group3) => group3.querySelector(LIST);
-    const itemsOf = (list4) => [...list4.children].filter((one3) => list4.dataset.wui === "board" ? one3.dataset.wui === "widget" : one3.dataset.id !== void 0 && one3.dataset.ghost === void 0);
+    const itemsOf = (list5) => [...list5.children].filter((one3) => list5.dataset.wui === "board" ? one3.dataset.wui === "widget" : one3.dataset.id !== void 0 && one3.dataset.ghost === void 0);
     const idOf = (item) => item.id || item.dataset.id || (item.id = `widget-${(item.dataset.title || "").toLowerCase().replace(/\W+/g, "-")}`);
     const stop = new AbortController();
     const on2 = (target2, type, handler, more = {}) => target2.addEventListener(type, handler, { signal: stop.signal, ...more });
@@ -1346,14 +2442,14 @@
         used.push(group3);
         box.append(group3);
         rename(group3, String(title ?? group3.dataset.title));
-        const list4 = listOf2(group3);
+        const list5 = listOf2(group3);
         for (const { id: which, collapsed, wide, closed } of (Array.isArray(items2) ? items2 : []).filter(Boolean)) {
           const item = all3.get(which);
           if (!item || placed.has(which)) continue;
           placed.add(which);
-          if (list4.moveBefore && item.isConnected && list4.isConnected) list4.moveBefore(item, null);
-          else list4.append(item);
-          for (const [mark2, is] of [["data-collapsed", collapsed], ["data-wide", wide]]) if (is !== void 0 && is !== item.hasAttribute(mark2)) item.toggleAttribute(mark2, is === true);
+          if (list5.moveBefore && item.isConnected && list5.isConnected) list5.moveBefore(item, null);
+          else list5.append(item);
+          for (const [mark3, is] of [["data-collapsed", collapsed], ["data-wide", wide]]) if (is !== void 0 && is !== item.hasAttribute(mark3)) item.toggleAttribute(mark3, is === true);
           if (closed !== void 0) item.hidden = closed === true;
         }
       }
@@ -1372,8 +2468,8 @@
     let editing = false;
     function make2(id2) {
       const like = listOf2(groups()[0] || kept2.values().next().value);
-      const list4 = h(like.localName, { "data-wui": like.dataset.wui, class: [...like.classList].filter((one3) => one3 !== "wui-board" && one3 !== "wui-drag").join(" ") || null, "data-group": like.dataset.group, "data-list": id2, "data-handle": like.dataset.handle });
-      const group3 = h("section", { id: id2, "data-title": t("layoutGroup") }, list4);
+      const list5 = h(like.localName, { "data-wui": like.dataset.wui, class: [...like.classList].filter((one3) => one3 !== "wui-board" && one3 !== "wui-drag").join(" ") || null, "data-group": like.dataset.group, "data-list": id2, "data-handle": like.dataset.handle });
+      const group3 = h("section", { id: id2, "data-title": t("layoutGroup") }, list5);
       dress(group3);
       return group3;
     }
@@ -1382,10 +2478,10 @@
       if (heads.has(group3)) return;
       group3.id ||= `group-${kept2.size + 1}`;
       kept2.set(group3.id, group3);
-      const list4 = listOf2(group3);
-      if (list4.dataset.wui === "drag") {
-        list4.dataset.group ||= box.id || name || "arrange";
-        list4.dataset.list ||= group3.id;
+      const list5 = listOf2(group3);
+      if (list5.dataset.wui === "drag") {
+        list5.dataset.group ||= box.id || name || "arrange";
+        list5.dataset.list ||= group3.id;
       }
       const heading = h("h2", { id: `${group3.id}-name` }, group3.dataset.title);
       const field2 = h("input", { class: "wui-input", value: group3.dataset.title, maxlength: "60", "aria-label": t("layoutName") });
@@ -1455,7 +2551,7 @@
       draw4();
       if (!auto) return;
       clearTimeout(timer2);
-      timer2 = setTimeout(keep2, 400);
+      timer2 = setTimeout(keep3, 400);
     }
     function undo() {
       if (steps.length < 2) return;
@@ -1463,11 +2559,11 @@
       apply(steps.at(-1));
       draw4();
     }
-    async function keep2() {
+    async function keep3() {
       const layout = read6();
       if (busy) {
         clearTimeout(timer2);
-        if (auto) timer2 = setTimeout(keep2, 300);
+        if (auto) timer2 = setTimeout(keep3, 300);
         return;
       }
       busy = true;
@@ -1504,7 +2600,7 @@
     const button2 = (look2, icon3, text3, run) => h("button", { type: "button", class: `wui-button wui-small ${look2} wui-icon-${icon3}`, on: { click: run } }, text3);
     const buttons = {
       edit: button2("wui-line", "grid", t("layoutEdit"), () => edit(true)),
-      keep: button2("", "save", t("layoutSave"), keep2),
+      keep: button2("", "save", t("layoutSave"), keep3),
       undo: button2("wui-line", "undo", t("undo"), undo),
       add: button2("wui-line", "plus", t("layoutAdd"), add),
       first: button2("wui-line", "history", t("layoutDefault"), () => {
@@ -1519,11 +2615,11 @@
     };
     const shelf = h("div", { class: "wui-arrange-shelf" });
     const bar2 = h("div", { class: "wui-arrange-bar", role: "group", "aria-label": t("layoutEdit") }, h("div", { class: "wui-row" }, Object.values(buttons)), shelf);
-    const place2 = box.id && document.querySelector(`[data-wui-arrange-tools="${CSS.escape(box.id)}"]`);
-    if (place2) place2.append(bar2);
+    const place3 = box.id && document.querySelector(`[data-wui-arrange-tools="${CSS.escape(box.id)}"]`);
+    if (place3) place3.append(bar2);
     else box.prepend(bar2);
     function draw4() {
-      const open = editing || auto;
+      const open2 = editing || auto;
       box.toggleAttribute("data-editing", editing);
       bar2.hidden = auto;
       for (const [which, one3] of Object.entries(buttons)) one3.hidden = which === "edit" ? editing : !editing || which === "add" && fixed;
@@ -1532,16 +2628,16 @@
       const all3 = groups();
       all3.forEach((group3, i) => {
         const { heading, edit: tools } = heads.get(group3);
-        const list4 = listOf2(group3);
-        list4.toggleAttribute("data-locked", !open);
-        list4.dataset.empty = t("layoutEmpty");
+        const list5 = listOf2(group3);
+        list5.toggleAttribute("data-locked", !open2);
+        list5.dataset.empty = t("layoutEmpty");
         heading.classList.toggle("wui-sr", editing && !fixed);
         tools.hidden = !editing || fixed;
         const [, up, down2, away] = tools.children;
         up.disabled = i === 0;
         down2.disabled = i === all3.length - 1;
         away.disabled = all3.length === 1;
-        if (list4.dataset.wui === "board") for (const item of itemsOf(list4)) item.querySelector(":scope > .wui-card-body")?.toggleAttribute("inert", editing);
+        if (list5.dataset.wui === "board") for (const item of itemsOf(list5)) item.querySelector(":scope > .wui-card-body")?.toggleAttribute("inert", editing);
       });
       const closed = editing ? all3.flatMap((group3) => itemsOf(listOf2(group3))).filter((item) => item.hidden) : [];
       shelf.replaceChildren(...closed.map((item) => h("button", { type: "button", class: "wui-chip wui-icon-plus", on: { click: () => item.dispatchEvent(new Event("wui:open")) } }, item.dataset.title || idOf(item))));
@@ -1573,8 +2669,8 @@
       clearTimeout(timer2);
       for (const [group3, { head }] of heads) {
         head.remove();
-        const list4 = listOf2(group3);
-        list4?.removeAttribute("data-locked");
+        const list5 = listOf2(group3);
+        list5?.removeAttribute("data-locked");
         group3.querySelectorAll("[inert]").forEach((one3) => one3.removeAttribute("inert"));
       }
       bar2.remove();
@@ -1651,9 +2747,9 @@
   // src/js/behaviours/bell.js
   var bell_exports = {};
   __export(bell_exports, {
-    start: () => start6
+    start: () => start14
   });
-  function start6(element) {
+  function start14(element) {
     const { src, read: read6, all: all3, icon: icon3 = "bell" } = element.dataset;
     const name = element.getAttribute("aria-label") || element.textContent.trim() || t("notes");
     const before2 = [...element.childNodes];
@@ -1672,7 +2768,7 @@
     let loaded = false;
     const clocks = [];
     let panel = null;
-    let list4 = null;
+    let list5 = null;
     let status2 = null;
     let markAll = null;
     function draw4() {
@@ -1702,14 +2798,14 @@
       }
       const inside = [h("i", { class: `wui-icon-${/^[a-z]+$/.test(one3.icon || "") ? one3.icon : "info"}`, "aria-hidden": "true" }), h("span", {}, h("strong", {}, String(one3.title ?? "")), one3.text && h("small", {}, String(one3.text)), time2)];
       const attributes2 = { class: `wui-note${TONES3.includes(one3.tone) ? ` wui-${one3.tone}` : ""}`, "data-unread": !one3.read };
-      const open = () => tellRead([one3]);
-      const node2 = one3.href && safe(one3.href) ? h("a", { ...attributes2, href: one3.href, on: { click: open } }, inside) : h("button", { ...attributes2, type: "button", on: { click: open } }, inside);
+      const open2 = () => tellRead([one3]);
+      const node2 = one3.href && safe(one3.href) ? h("a", { ...attributes2, href: one3.href, on: { click: open2 } }, inside) : h("button", { ...attributes2, type: "button", on: { click: open2 } }, inside);
       one3.node = node2;
       return h("li", {}, node2);
     }
     function render3() {
       clocks.splice(0).forEach((clock2) => clock2.stop());
-      list4.replaceChildren(...items2.map(row));
+      list5.replaceChildren(...items2.map(row));
       status2.textContent = items2.length ? "" : t("noteNone");
       draw4();
     }
@@ -1765,7 +2861,7 @@
       if ("toast" in element.dataset && !panel?.matches(":popover-open")) notify(String(one3.title ?? ""), { tone: TONES3.includes(one3.tone) ? one3.tone : "info" });
     }
     if (element.localName === "button" && src) {
-      list4 = h("ul", {});
+      list5 = h("ul", {});
       status2 = h("p", { class: "wui-muted", role: "status" });
       markAll = h("button", { type: "button", class: "wui-button wui-plain wui-small", on: { click: () => tellRead(items2, true) } }, t("noteAll"));
       panel = h(
@@ -1773,7 +2869,7 @@
         { class: "wui-menu wui-bell-panel", id: id("notes"), popover: "auto", role: "dialog", "aria-label": name },
         h("div", { class: "wui-bell-head" }, h("strong", {}, name), markAll),
         status2,
-        list4,
+        list5,
         all3 && safe(all3) && h("a", { class: "wui-bell-all", href: all3 }, t("noteEvery"))
       );
       element.after(panel);
@@ -1782,9 +2878,9 @@
       element.setAttribute("aria-expanded", "false");
       anchor(element, panel);
       on2(panel, "toggle", (event) => {
-        const open = event.newState === "open";
-        element.setAttribute("aria-expanded", String(open));
-        if (open) load2();
+        const open2 = event.newState === "open";
+        element.setAttribute("aria-expanded", String(open2));
+        if (open2) load2();
       });
     }
     on2(element, "wui:bell", ({ detail }) => typeof detail === "number" ? set2(detail) : arrive(detail));
@@ -1841,7 +2937,7 @@
   // src/js/behaviours/board.js
   var board_exports = {};
   __export(board_exports, {
-    start: () => start7
+    start: () => start15
   });
   async function post(address2, layout) {
     const http = globalThis.WebLogic?.http;
@@ -1850,7 +2946,7 @@
     if (!reply.ok) throw new Error("");
     return reply;
   }
-  function start7(board) {
+  function start15(board) {
     const undo = classes(board, "wui-board");
     const calm3 = matchMedia("(prefers-reduced-motion: reduce)");
     const key = board.dataset.remember && `wui-board-${board.dataset.remember}`;
@@ -1891,8 +2987,8 @@
       if (board.dataset.save) post(board.dataset.save, layout()).catch((error) => error?.name !== "AbortError" && notify(error?.problem?.detail || t("notDone"), { tone: "warning" }));
     }
     function shelf() {
-      for (const place2 of document.querySelectorAll(`[data-wui-shelf="${CSS.escape(board.id)}"]`)) {
-        place2.replaceChildren(...widgets().filter((widget) => widget.hidden).map((widget) => h("button", { type: "button", class: "wui-button wui-line wui-small wui-icon-plus", on: { click: () => widget.dispatchEvent(new Event("wui:open")) } }, title(widget))));
+      for (const place3 of document.querySelectorAll(`[data-wui-shelf="${CSS.escape(board.id)}"]`)) {
+        place3.replaceChildren(...widgets().filter((widget) => widget.hidden).map((widget) => h("button", { type: "button", class: "wui-button wui-line wui-small wui-icon-plus", on: { click: () => widget.dispatchEvent(new Event("wui:open")) } }, title(widget))));
       }
     }
     function move(change2) {
@@ -1919,9 +3015,9 @@
           const by = { ArrowLeft: -side2, ArrowUp: -1, ArrowRight: side2, ArrowDown: 1 }[event.key];
           if (!by || "locked" in board.dataset) return;
           event.preventDefault();
-          const list4 = widgets().filter((one3) => !one3.hidden);
-          const to = list4.indexOf(widget) + by;
-          if (to < 0 || to >= list4.length) {
+          const list5 = widgets().filter((one3) => !one3.hidden);
+          const to = list5.indexOf(widget) + by;
+          if (to < 0 || to >= list5.length) {
             const all3 = boards();
             const next2 = all3[all3.indexOf(board) + Math.sign(by)];
             if (!next2) return;
@@ -1931,9 +3027,9 @@
             setTimeout(() => widget.querySelector('[data-tool="move"]')?.focus(), 30);
             return;
           }
-          move(() => put3(widget, by < 0 ? list4[to] : list4[to].nextSibling));
+          move(() => put3(widget, by < 0 ? list5[to] : list5[to].nextSibling));
           handle.focus();
-          status2.textContent = `${title(widget)}: ${to + 1} / ${list4.length}`;
+          status2.textContent = `${title(widget)}: ${to + 1} / ${list5.length}`;
           changed3();
         });
       }
@@ -1972,11 +3068,11 @@
         const there = over.getBoundingClientRect();
         const deep = (value, from2, size2) => value > from2 + size2 * 0.15 && value < from2 + size2 * 0.85;
         if (!deep(clientX, there.x, there.width) || !deep(clientY, there.y, there.height)) return;
-        const list4 = widgetsOf(over.parentElement);
-        const later2 = over.parentElement === widget.parentElement && list4.indexOf(over) > list4.indexOf(widget);
+        const list5 = widgetsOf(over.parentElement);
+        const later3 = over.parentElement === widget.parentElement && list5.indexOf(over) > list5.indexOf(widget);
         done = over;
         at = [clientX, clientY];
-        move(() => put3(widget, later2 ? over.nextSibling : over, over.parentElement));
+        move(() => put3(widget, later3 ? over.nextSibling : over, over.parentElement));
       }, { signal: drop.signal });
       for (const type of ["pointerup", "pointercancel", "blur"]) addEventListener(type, () => {
         drop.abort();
@@ -2045,187 +3141,859 @@
   // src/js/behaviours/calendar.js
   var calendar_exports = {};
   __export(calendar_exports, {
-    start: () => start8
+    start: () => start16
   });
-  function start8(element) {
-    const made2 = wrap(element, 'input[type="date"]', "wui-date");
-    if (!made2) return;
-    const holder = made2.box;
-    const input = made2.control;
-    if (!ownCalendar()) return;
+  function start16(element) {
+    const multiple = "multiple" in element.dataset;
+    const inline2 = "inline" in element.dataset;
+    const joined = !multiple && "range" in element.dataset;
+    const text3 = multiple || joined;
+    const selector = text3 ? "input" : 'input[type="date"]';
+    const inputs = element.matches(selector) ? [element] : [...element.querySelectorAll(selector)].slice(0, text3 ? 1 : 2);
+    if (!inputs.length) return;
+    const range2 = joined || inputs.length === 2;
+    const asked = Math.min(12, Math.max(1, Math.trunc(Number(element.dataset.months)) || 1));
+    const narrow = matchMedia("(width < 36rem)");
+    let months = narrow.matches ? 1 : asked;
+    const undo = [];
+    const boxes = inputs.map((input2) => {
+      if (input2 === element) {
+        const made3 = wrap(element, selector, "wui-date");
+        undo.push(made3.unwrap);
+        return made3.box;
+      }
+      let box = input2.parentElement;
+      if (!box.classList.contains("wui-date")) {
+        if (box === element && !range2) {
+          box.classList.add("wui-date");
+          undo.push(() => element.classList.remove("wui-date"));
+        } else {
+          box = h("div", { class: "wui-date" });
+          input2.replaceWith(box);
+          box.append(input2);
+          undo.push(() => box.replaceWith(...box.childNodes));
+        }
+      }
+      return box;
+    });
+    if (!ownCalendar() && !inline2 && !text3 && asked === 1 && !("own" in element.dataset)) return () => undo.forEach((run) => run());
+    const [input] = inputs;
     const stop = new AbortController();
     const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal: stop.signal });
-    const name = input.labels?.[0]?.firstChild?.textContent?.trim() || input.getAttribute("aria-label") || "";
-    const called = name ? `${t("open")}: ${name}` : t("open");
-    const title = h("span", { "aria-live": "polite" });
-    const body = h("tbody", {});
-    const move = (icon3, label3, months) => h("button", { type: "button", class: `wui-button wui-plain wui-square wui-small wui-icon-${icon3}`, "aria-label": label3, on: { click: () => show2(within2(new Date(month.getFullYear(), month.getMonth() + months, 1))) } });
-    const first = new Intl.Locale(language());
-    const firstDay = ((first.getWeekInfo?.() ?? first.weekInfo)?.firstDay ?? 1) % 7;
-    const days = Array.from({ length: 7 }, (_, i) => new Date(2023, 0, 1 + firstDay + i));
-    const table = h("table", {}, h("thead", {}, h("tr", {}, days.map((day3) => h("th", { scope: "col", abbr: day3.toLocaleDateString(language(), { weekday: "long" }) }, day3.toLocaleDateString(language(), { weekday: "short" }))))), body);
+    const nameOf3 = (field2) => field2.labels?.[0]?.firstChild?.textContent?.trim() || field2.getAttribute("aria-label") || "";
+    const called = (field2) => nameOf3(field2) ? `${t("open")}: ${nameOf3(field2)}` : t("open");
+    const offDates = new Set(list(element.dataset.off));
+    const offDays = new Set(list(element.dataset.offDays).map(Number));
+    let tongue = language();
+    try {
+      if (element.dataset.locale) tongue = Intl.getCanonicalLocales(element.dataset.locale)[0] ?? tongue;
+    } catch {
+      console.warn(`wui: "${element.dataset.locale}" is not a locale.`, element);
+    }
+    const locale = new Intl.Locale(tongue);
+    const usual = Number((locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1);
+    const given = element.dataset.first ? Number(element.dataset.first) : NaN;
+    const firstDay = (Number.isInteger(given) && given >= 0 ? given : usual) % 7;
+    const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2023, 0, 1 + firstDay + i));
+    const move = (icon3, label3, by) => h("button", { type: "button", class: `wui-button wui-plain wui-square wui-small wui-icon-${icon3}`, "aria-label": label3, on: { click: () => {
+      cursor = within2(shift(cursor, by));
+      view2 = first(cursor);
+      draw4();
+    } } });
+    const monthChoice = h(
+      "select",
+      { class: "wui-input wui-calendar-month", "aria-label": t("month") },
+      Array.from({ length: 12 }, (_, i) => h("option", { value: i }, new Date(2023, i, 1).toLocaleDateString(tongue, { month: "long" })))
+    );
+    const yearChoice = h("select", { class: "wui-input wui-calendar-year", "aria-label": t("year") });
+    const status2 = h("div", { class: "wui-sr", role: "status" });
+    const grids = h("div", { class: "wui-calendar-months" });
+    const actions = "actions" in element.dataset && h(
+      "div",
+      { class: "wui-calendar-actions" },
+      h("button", { type: "button", class: "wui-button wui-plain wui-small", "data-today": true }, t("today")),
+      h("button", { type: "button", class: "wui-button wui-plain wui-neutral wui-small", "data-clear": true }, t("clear"))
+    );
     const panel = h(
       "div",
-      { popover: "auto", id: id("calendar"), class: "wui-calendar", role: "dialog", "aria-label": called },
-      h("div", { class: "wui-calendar-head" }, move("left", t("previous"), -1), title, move("right", t("next"), 1)),
-      table
+      { id: id("calendar"), class: `wui-calendar${inline2 ? " wui-calendar-inline" : ""}`, popover: inline2 ? null : "auto", role: inline2 ? "group" : "dialog", "aria-label": inline2 ? nameOf3(input) || t("open") : called(input), "data-wui-theme": element.dataset.theme || null, "data-wui-scheme": element.dataset.scheme || null, "data-wui-place": inline2 ? null : element.dataset.wuiPlacement || null },
+      h("div", { class: "wui-calendar-head" }, move("left", t("previous"), -1), h("div", { class: "wui-calendar-title" }, monthChoice, yearChoice), move("right", t("next"), 1)),
+      grids,
+      actions,
+      status2
     );
-    const button2 = h("button", { type: "button", class: "wui-date-button", popovertarget: panel.id, "aria-label": called });
-    holder.append(button2, panel);
-    anchor(button2, panel);
+    const buttons = inline2 ? [] : inputs.map((field2, i) => {
+      const button2 = h("button", { type: "button", class: "wui-date-button", popovertarget: panel.id, "aria-label": called(field2) });
+      boxes[i].append(button2);
+      return button2;
+    });
+    (range2 ? element : boxes[0]).append(panel);
+    const places = buttons.map((button2) => anchor(button2, panel));
+    let opener = 0;
+    const values2 = () => {
+      if (multiple) return list(input.value).filter(parse3);
+      if (!joined) return inputs.map((field2) => field2.value);
+      const [a = "", b = ""] = list(input.value).filter(parse3);
+      return [a, b];
+    };
+    const min2 = () => input.min || "";
+    const max2 = () => inputs.at(-1).max || "";
+    const beyond = (day3) => min2() !== "" && day3 < min2() || max2() !== "" && day3 > max2();
+    const off2 = (date3) => offDays.has(date3.getDay()) || offDates.has(iso2(date3));
+    const first = (date3) => new Date(date3.getFullYear(), date3.getMonth(), 1);
     function within2(date3) {
       const day3 = iso2(date3);
-      if (input.min !== "" && day3 < input.min) return parse3(input.min) || date3;
-      if (input.max !== "" && day3 > input.max) return parse3(input.max) || date3;
+      if (min2() !== "" && day3 < min2()) return parse3(min2()) || date3;
+      if (max2() !== "" && day3 > max2()) return parse3(max2()) || date3;
       return date3;
     }
-    let month = /* @__PURE__ */ new Date();
-    function show2(date3, focus = false) {
-      month = new Date(date3.getFullYear(), date3.getMonth(), 1);
-      title.textContent = month.toLocaleDateString(language(), { month: "long", year: "numeric" });
-      const [chosen3, today] = [input.value, iso2(/* @__PURE__ */ new Date())];
-      const offset = (month.getDay() - firstDay + 7) % 7;
-      const length = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-      const cells2 = [...Array(offset).fill(null), ...Array.from({ length }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1))];
-      const target2 = iso2(date3);
+    let cursor = /* @__PURE__ */ new Date();
+    let view2 = first(cursor);
+    function years() {
+      const now = view2.getFullYear();
+      const from2 = parse3(min2())?.getFullYear() ?? Math.min(now, (/* @__PURE__ */ new Date()).getFullYear()) - 100;
+      const to = parse3(max2())?.getFullYear() ?? Math.max(now, (/* @__PURE__ */ new Date()).getFullYear()) + 20;
+      if (yearChoice.dataset.span !== `${from2}-${to}`) {
+        yearChoice.dataset.span = `${from2}-${to}`;
+        yearChoice.replaceChildren(...Array.from({ length: Math.max(1, to - from2 + 1) }, (_, i) => h("option", { value: from2 + i }, String(from2 + i))));
+      }
+    }
+    function month(at) {
+      const chosen3 = values2();
+      const set2 = new Set(chosen3.filter(Boolean));
+      const [today, target2] = [iso2(/* @__PURE__ */ new Date()), iso2(cursor)];
+      const [from2, to] = range2 ? chosen3 : ["", ""];
+      const offset = (at.getDay() - firstDay + 7) % 7;
+      const length = new Date(at.getFullYear(), at.getMonth() + 1, 0).getDate();
+      const cells2 = [...Array(offset).fill(null), ...Array.from({ length }, (_, i) => new Date(at.getFullYear(), at.getMonth(), i + 1))];
       const rows = [];
       for (let i = 0; i < cells2.length; i += 7) {
-        rows.push(h("tr", {}, cells2.slice(i, i + 7).map((day3) => h("td", {}, day3 && h("button", {
-          type: "button",
-          "data-day": iso2(day3),
-          tabindex: iso2(day3) === target2 ? "0" : "-1",
-          "aria-label": day3.toLocaleDateString(language(), { dateStyle: "full" }),
-          "aria-current": iso2(day3) === today ? "date" : null,
-          "aria-pressed": String(iso2(day3) === chosen3),
-          disabled: input.min !== "" && iso2(day3) < input.min || input.max !== "" && iso2(day3) > input.max
-        }, String(day3.getDate()))))));
+        rows.push(h("tr", {}, cells2.slice(i, i + 7).map((day3) => {
+          if (!day3) return h("td", {});
+          const key = iso2(day3);
+          return h("td", { class: range2 && from2 && to && key > from2 && key < to ? "wui-between-days" : null }, h("button", {
+            type: "button",
+            "data-day": key,
+            tabindex: key === target2 ? "0" : "-1",
+            "aria-label": day3.toLocaleDateString(tongue, { dateStyle: "full" }),
+            "aria-current": key === today ? "date" : null,
+            "aria-pressed": String(set2.has(key)),
+            "aria-disabled": off2(day3) ? "true" : null,
+            disabled: beyond(key)
+          }, String(day3.getDate())));
+        })));
       }
-      body.replaceChildren(...rows);
-      if (focus) body.querySelector(`[data-day="${target2}"]`)?.focus();
+      const title = at.toLocaleDateString(tongue, { month: "long", year: "numeric" });
+      return h(
+        "div",
+        { class: "wui-calendar-one" },
+        months > 1 ? h("div", { class: "wui-calendar-name", "aria-hidden": "true" }, title) : null,
+        h(
+          "table",
+          { class: "wui-days", "aria-label": title },
+          h("thead", {}, h("tr", {}, weekdays.map((day3) => h("th", { scope: "col", abbr: day3.toLocaleDateString(tongue, { weekday: "long" }) }, day3.toLocaleDateString(tongue, { weekday: "short" }))))),
+          h("tbody", {}, rows)
+        )
+      );
     }
-    on2(panel, "beforetoggle", (event) => event.newState === "open" && show2(within2(parse3(input.value) || /* @__PURE__ */ new Date())));
-    on2(panel, "toggle", (event) => event.newState === "open" ? body.querySelector('[tabindex="0"]')?.focus() : document.activeElement === document.body && button2.focus());
-    on2(body, "click", (event) => {
-      const day3 = event.target.closest("[data-day]");
-      if (!day3) return;
-      change(input, day3.dataset.day);
+    function draw4(focus = false) {
+      years();
+      monthChoice.value = String(view2.getMonth());
+      yearChoice.value = String(view2.getFullYear());
+      grids.replaceChildren(...Array.from({ length: months }, (_, i) => month(shift(view2, i))));
+      if (focus) grids.querySelector(`[data-day="${iso2(cursor)}"]`)?.focus();
+    }
+    function goto(date3, focus) {
+      cursor = date3;
+      const apart = (date3.getFullYear() - view2.getFullYear()) * 12 + date3.getMonth() - view2.getMonth();
+      if (apart < 0) view2 = first(date3);
+      else if (apart >= months) view2 = shift(first(date3), 1 - months);
+      draw4(focus);
+    }
+    function judge() {
+      const chosen3 = values2();
+      inputs.forEach((field2, i) => {
+        const days = multiple ? chosen3 : [chosen3[i]];
+        const typed = text3 ? list(field2.value) : [];
+        const all3 = joined ? chosen3 : days;
+        const wrong = typed.some((day3) => !parse3(day3)) || joined && typed.length > 2 || all3.some((day3) => parse3(day3) && (off2(parse3(day3)) || text3 && beyond(day3)));
+        const last4 = joined ? 0 : 1;
+        field2.setCustomValidity(wrong ? t("dayOff") : i === last4 && chosen3[0] && chosen3[1] && chosen3[1] < chosen3[0] && !multiple ? t("endFirst") : "");
+      });
+    }
+    const done = () => {
+      if (inline2) return;
       panel.hidePopover();
-      button2.focus();
+      buttons[opener].focus();
+    };
+    function pick(day3) {
+      if (multiple) {
+        const set2 = new Set(values2());
+        if (!set2.delete(day3)) set2.add(day3);
+        change(input, [...set2].sort().join(", "));
+      } else if (range2) {
+        const [from2, to] = values2();
+        const [a, b] = inputs;
+        if (!from2 || to || day3 < from2) {
+          if (joined) change(a, day3);
+          else {
+            change(a, day3);
+            change(b, "");
+          }
+          status2.textContent = t("chooseEnd");
+        } else {
+          if (joined) change(a, `${from2} – ${day3}`);
+          else change(b, day3);
+          judge();
+          draw4();
+          return done();
+        }
+      } else {
+        change(input, day3);
+        judge();
+        return inline2 ? goto(parse3(day3), true) : done();
+      }
+      judge();
+      goto(parse3(day3), true);
+    }
+    const start_ = (i) => within2(parse3(values2()[i] || values2()[0]) || /* @__PURE__ */ new Date());
+    if (!inline2) {
+      on2(panel, "beforetoggle", (event) => {
+        const opening = event.newState === "open";
+        if (!fire(element, opening ? "show" : "hide", { kind: "calendar", panel }, opening)) return event.preventDefault();
+        if (!opening) return;
+        months = narrow.matches ? 1 : asked;
+        const from2 = buttons.indexOf(event.source ?? document.activeElement);
+        if (from2 >= 0) opener = from2;
+        places[opener]?.();
+        status2.textContent = "";
+        cursor = start_(opener);
+        view2 = first(cursor);
+        draw4();
+      });
+      on2(panel, "toggle", (event) => {
+        if (event.newState === "open") {
+          keepInView(panel, buttons[opener]);
+          grids.querySelector('[tabindex="0"]')?.focus();
+        } else if (document.activeElement === document.body) buttons[opener].focus();
+        settled(panel).then(() => fire(element, event.newState === "open" ? "shown" : "hidden", { kind: "calendar", panel }));
+      });
+      buttons.forEach((button2, i) => {
+        on2(button2, "click", () => {
+          opener = i;
+          places[i]();
+        });
+        closeOnLeave(panel, button2, stop.signal);
+      });
+    }
+    on2(monthChoice, "change", (event) => {
+      event.stopPropagation();
+      cursor = within2(shift(cursor, Number(monthChoice.value) - view2.getMonth()));
+      view2 = first(cursor);
+      draw4();
     });
-    on2(body, "keydown", (event) => {
+    on2(yearChoice, "change", (event) => {
+      event.stopPropagation();
+      cursor = within2(shift(cursor, (Number(yearChoice.value) - view2.getFullYear()) * 12));
+      view2 = first(cursor);
+      draw4();
+    });
+    on2(panel, "input", (event) => event.stopPropagation());
+    on2(panel, "click", (event) => {
+      if (inputs.some(locked)) return;
+      if (event.target.closest("[data-today]")) return goto(within2(/* @__PURE__ */ new Date()), true);
+      if (event.target.closest("[data-clear]")) {
+        inputs.forEach((field2) => change(field2, ""));
+        judge();
+        return draw4();
+      }
+      const day3 = event.target.closest("[data-day]");
+      if (day3 && day3.getAttribute("aria-disabled") !== "true") pick(day3.dataset.day);
+    });
+    on2(grids, "keydown", (event) => {
       const from2 = parse3(event.target.dataset?.day);
       if (!from2) return;
       const side2 = getComputedStyle(panel).direction === "rtl" ? -1 : 1;
       const step = { ArrowRight: side2, ArrowLeft: -side2, ArrowDown: 7, ArrowUp: -7, Home: -((from2.getDay() - firstDay + 7) % 7), End: 6 - (from2.getDay() - firstDay + 7) % 7 }[event.key];
-      const months = { PageDown: event.shiftKey ? 12 : 1, PageUp: event.shiftKey ? -12 : -1 }[event.key];
-      if (step === void 0 && months === void 0) return;
+      const by = { PageDown: event.shiftKey ? 12 : 1, PageUp: event.shiftKey ? -12 : -1 }[event.key];
+      if (step === void 0 && by === void 0) return;
       event.preventDefault();
-      if (step !== void 0) from2.setDate(from2.getDate() + step);
-      else {
-        const day3 = from2.getDate();
-        from2.setDate(1);
-        from2.setMonth(from2.getMonth() + months);
-        from2.setDate(Math.min(day3, new Date(from2.getFullYear(), from2.getMonth() + 1, 0).getDate()));
-      }
-      show2(within2(from2), true);
+      let to = from2;
+      if (step !== void 0) to.setDate(to.getDate() + step);
+      else to = shift(from2, by);
+      goto(within2(to), true);
     });
-    on2(input, "keydown", (event) => {
-      if (event.key !== "F4" && !(event.key === "ArrowDown" && event.altKey) && event.key !== " ") return;
-      event.preventDefault();
-      if (!locked(input)) panel.showPopover();
-    });
-    const state2 = () => {
-      button2.disabled = locked(input);
+    if (!inline2) {
+      inputs.forEach((field2, i) => on2(field2, "keydown", (event) => {
+        if (event.key !== "F4" && !(event.key === "ArrowDown" && event.altKey) && !(event.key === " " && !multiple)) return;
+        event.preventDefault();
+        if (locked(field2)) return;
+        opener = i;
+        places[i]();
+        panel.showPopover({ source: buttons[i] });
+      }));
+    }
+    const display = element.dataset.display ? document.querySelector(element.dataset.display) : null;
+    const blank2 = display ? [...display.childNodes] : [];
+    const style_ = ["full", "long", "medium", "short"].includes(element.dataset.format) ? element.dataset.format : "medium";
+    const show_ = () => {
+      if (!display) return;
+      const days = values2().map(parse3).filter(Boolean).map((day3) => day3.toLocaleDateString(tongue, { dateStyle: style_ }));
+      if (days.length) display.textContent = days.join(range2 ? " – " : ", ");
+      else display.replaceChildren(...blank2);
     };
-    watchState(input, state2, stop.signal);
-    const fieldset = input.closest("fieldset");
-    if (fieldset) watchState(fieldset, state2, stop.signal);
+    let told = String(values2().filter(Boolean));
+    const announce = () => {
+      show_();
+      const dates2 = values2().filter(Boolean);
+      if (told === String(dates2)) return;
+      told = String(dates2);
+      fire(element, "change", { kind: "calendar", dates: dates2 });
+    };
+    const state2 = () => {
+      buttons.forEach((button2, i) => {
+        button2.disabled = locked(inputs[i]);
+      });
+      if (inline2) panel.inert = inputs.some(locked);
+    };
+    inputs.forEach((field2) => {
+      watchState(field2, () => {
+        state2();
+        if (inline2) draw4();
+      }, stop.signal);
+      on2(field2, "change", () => {
+        judge();
+        announce();
+        if (inline2 || panel.matches(":popover-open")) goto(within2(parse3(values2()[0]) || cursor), panel.contains(document.activeElement));
+      });
+      const fieldset = field2.closest("fieldset");
+      if (fieldset) watchState(fieldset, state2, stop.signal);
+    });
     state2();
-    closeOnLeave(panel, button2, stop.signal);
+    judge();
+    show_();
+    if (inline2) on2(narrow, "change", () => {
+      months = narrow.matches ? 1 : asked;
+      draw4();
+    });
+    if (inline2 && narrow.matches !== (months === 1)) months = narrow.matches ? 1 : asked;
+    keep(element, "calendar", {
+      element,
+      get isShown() {
+        return inline2 || panel.matches(":popover-open");
+      },
+      show() {
+        if (inline2 || inputs.some(locked) || panel.matches(":popover-open")) return false;
+        places[opener]?.();
+        panel.showPopover({ source: buttons[opener] });
+        return panel.matches(":popover-open");
+      },
+      hide() {
+        if (inline2 || !panel.matches(":popover-open")) return false;
+        panel.hidePopover();
+        return true;
+      },
+      toggle() {
+        return panel.matches(":popover-open") ? this.hide() : this.show();
+      },
+      getSelectedDates: () => values2().filter(Boolean),
+      setSelectedDates(dates2) {
+        const days = [dates2].flat().map((one3) => one3 instanceof Date ? iso2(one3) : String(one3 ?? "")).filter(parse3).sort();
+        if (multiple) change(input, days.join(", "));
+        else if (joined) change(input, days.length > 1 ? `${days[0]} – ${days.at(-1)}` : days[0] ?? "");
+        else inputs.forEach((field2, i) => change(field2, days[i] ?? ""));
+        judge();
+        if (days.length) goto(parse3(days[0]), false);
+        else draw4();
+      },
+      update() {
+        judge();
+        show_();
+        draw4();
+      }
+    });
+    if (inline2) keepDrawn(element, input, () => {
+      judge();
+      cursor = start_(0);
+      view2 = first(cursor);
+      draw4();
+    }, stop.signal);
     return () => {
+      forget(element, "calendar");
+      display?.replaceChildren(...blank2);
       stop.abort();
-      button2.remove();
+      inputs.forEach((field2) => field2.setCustomValidity(""));
+      buttons.forEach((button2) => button2.remove());
       panel.remove();
-      made2.unwrap();
+      undo.forEach((run) => run());
     };
   }
-  var iso2, parse3, ownCalendar;
+  var iso2, parse3, list, ownCalendar, shift;
   var init_calendar = __esm({
     "src/js/behaviours/calendar.js"() {
+      init_component();
+      init_place();
       init_dom();
       init_text();
       init_wrap();
       iso2 = (date3) => `${String(date3.getFullYear()).padStart(4, "0")}-${String(date3.getMonth() + 1).padStart(2, "0")}-${String(date3.getDate()).padStart(2, "0")}`;
       parse3 = (text3) => {
         const match = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text3 || "");
-        return match ? new Date(+match[1], +match[2] - 1, +match[3]) : null;
+        if (!match) return null;
+        const date3 = new Date(+match[1], +match[2] - 1, +match[3]);
+        return iso2(date3) === text3 ? date3 : null;
       };
+      list = (text3) => (text3 || "").split(/[\s,;–]+/).filter((word5) => word5 && word5 !== "-");
       ownCalendar = () => CSS.supports("selector(::-webkit-calendar-picker-indicator)") && !matchMedia("(pointer: coarse)").matches;
+      shift = (date3, months) => {
+        const day3 = date3.getDate();
+        const to = new Date(date3.getFullYear(), date3.getMonth() + months, 1);
+        to.setDate(Math.min(day3, new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate()));
+        return to;
+      };
+    }
+  });
+
+  // src/js/behaviours/code.js
+  var code_exports = {};
+  __export(code_exports, {
+    start: () => start17
+  });
+  function start17(element) {
+    const made3 = wrap(element, "input", "wui-otp");
+    if (!made3) return;
+    const input = made3.control;
+    const length = Math.min(LONGEST, input.maxLength > 0 ? input.maxLength : 6);
+    const kind = Object.hasOwn(REFUSED, element.dataset.chars) ? element.dataset.chars : "digits";
+    const clean2 = (text3) => text3.replace(REFUSED[kind], "");
+    const added = [["inputmode", kind === "digits" ? "numeric" : "text"], ["autocomplete", "one-time-code"]].filter(([name]) => !input.hasAttribute(name));
+    added.forEach(([name, value]) => input.setAttribute(name, value));
+    const sizes = (element.dataset.groups || "").split(",").map(Number).filter((n) => n > 0);
+    const boxes = Array.from({ length }, () => h("span", { class: "wui-otp-box" }));
+    const cells2 = h("div", { class: "wui-otp-cells", "aria-hidden": "true" });
+    let group3 = 0;
+    let left = sizes[0] ?? length;
+    boxes.forEach((box, i) => {
+      cells2.append(box);
+      if (--left === 0 && i < length - 1) {
+        cells2.append(element.dataset.separator ? h("span", { class: "wui-otp-sign" }, element.dataset.separator) : h("span", { class: "wui-otp-dash" }));
+        group3++;
+        left = sizes[group3] ?? sizes.at(-1) ?? length;
+      }
+    });
+    cells2.classList.toggle("wui-otp-joined", "joined" in element.dataset);
+    made3.box.append(cells2);
+    const type = input.type;
+    if ("mask" in element.dataset) input.type = "password";
+    const stop = new AbortController();
+    const on2 = (target2, event, handler, capture = false) => target2.addEventListener(event, handler, { signal: stop.signal, capture });
+    let whole2 = false;
+    function draw4() {
+      const value = input.value;
+      const focused = document.activeElement === input;
+      const [from2, to] = [input.selectionStart ?? value.length, input.selectionEnd ?? value.length];
+      boxes.forEach((box, i) => {
+        box.textContent = i < value.length ? "mask" in element.dataset ? "•" : value[i] : "";
+        box.classList.toggle("wui-active", focused && (to > from2 ? i >= from2 && i < to : i === Math.min(from2, length - 1)));
+      });
+      cells2.toggleAttribute("data-invalid", input.getAttribute("aria-invalid") === "true");
+      cells2.toggleAttribute("data-disabled", input.matches(":disabled"));
+      const now = value.length === length;
+      if (now && !whole2) input.dispatchEvent(new CustomEvent("wui:complete", { bubbles: true, detail: { value } }));
+      whole2 = now;
+    }
+    on2(input, "input", () => {
+      const kept2 = clean2(input.value).slice(0, length);
+      if (kept2 !== input.value) input.value = kept2;
+      draw4();
+    }, true);
+    function insert2(text3) {
+      if (input.readOnly || input.matches(":disabled")) return;
+      const detail = { text: text3 };
+      if (!input.dispatchEvent(new CustomEvent("wui:paste", { bubbles: true, cancelable: true, detail }))) return;
+      const kept2 = clean2(String(detail.text));
+      if (!kept2) return;
+      const whole_ = kept2.length >= length;
+      const [from2, to] = whole_ ? [0, input.value.length] : [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length];
+      const next2 = (input.value.slice(0, from2) + kept2 + input.value.slice(to === from2 && input.value.length === length ? from2 + kept2.length : to)).slice(0, length);
+      input.value = next2;
+      const at = Math.min(next2.length, from2 + kept2.length);
+      input.setSelectionRange(at, at);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    on2(input, "paste", (event) => {
+      event.preventDefault();
+      insert2(event.clipboardData?.getData("text/plain") ?? "");
+    });
+    on2(input, "drop", (event) => {
+      event.preventDefault();
+      insert2(event.dataTransfer?.getData("text/plain") ?? "");
+    });
+    on2(input, "beforeinput", (event) => {
+      if (event.inputType === "insertText" && event.data?.length > 1) {
+        event.preventDefault();
+        insert2(event.data);
+      }
+    });
+    on2(input, "beforeinput", (event) => {
+      if (event.inputType === "insertText" && input.value.length === length && input.selectionStart === input.selectionEnd && input.selectionStart < length) input.setSelectionRange(input.selectionStart, input.selectionStart + 1);
+    });
+    on2(input, "pointerdown", (event) => {
+      if (input.matches(":disabled")) return;
+      const away = boxes.map((box) => {
+        const rect2 = box.getBoundingClientRect();
+        return Math.abs(event.clientX - rect2.left - rect2.width / 2);
+      });
+      const at = away.indexOf(Math.min(...away));
+      event.preventDefault();
+      input.focus();
+      const from2 = Math.min(at, input.value.length);
+      input.setSelectionRange(from2, Math.min(from2 + 1, input.value.length));
+      draw4();
+    });
+    for (const event of ["focus", "blur", "keyup", "select", "selectionchange"]) on2(input, event, draw4);
+    watchState(input, draw4, stop.signal);
+    keepDrawn(element, input, draw4, stop.signal);
+    const setValue = (value) => {
+      input.value = clean2(String(value ?? "")).slice(0, length);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    keep(element, "code", {
+      element,
+      getValue: () => input.value,
+      setValue,
+      clear: () => setValue(""),
+      focus: () => input.focus(),
+      update: draw4
+    });
+    return () => {
+      forget(element, "code");
+      stop.abort();
+      added.forEach(([name]) => input.removeAttribute(name));
+      cells2.remove();
+      input.type = type;
+      made3.unwrap();
+    };
+  }
+  var REFUSED, LONGEST;
+  var init_code = __esm({
+    "src/js/behaviours/code.js"() {
+      init_component();
+      init_dom();
+      init_wrap();
+      REFUSED = { digits: /[^0-9]/g, alphanumeric: /[^\p{L}0-9]/gu, letters: /[^\p{L}]/gu, any: /\s/g };
+      LONGEST = 32;
+    }
+  });
+
+  // src/js/shared/carousel.js
+  function carousel(holder, options = {}) {
+    const had = got(holder, "carousel");
+    if (had) return had;
+    const strip = holder.querySelector(".wui-slides");
+    const slides = strip ? [...strip.children] : [];
+    if (slides.length < 2) return null;
+    const data2 = holder.dataset;
+    const wait2 = Number(options.autoplay ?? (data2.wuiAutoplay === "" || data2.wuiAutoplay === "true" ? 5e3 : data2.wuiAutoplay ?? 0)) || 0;
+    const ends = options.ends ?? data2.wuiEnds ?? (options.wrap ?? (data2.wuiWrap !== void 0 && data2.wuiWrap !== "false") ? "wrap" : "stop");
+    const wrap2 = ends === "wrap" || ends === "loop";
+    const loop = ends === "loop";
+    const holds = options.pause ?? data2.wuiPause !== "false";
+    const controls = options.controls ?? data2.wuiControls !== "false";
+    const keys2 = options.keys ?? data2.wuiKeys !== "false";
+    const fade = holder.classList.contains("wui-carousel-fade");
+    const stop = new AbortController();
+    const signal = stop.signal;
+    let at = 0;
+    let byHand = true;
+    let playing = wait2 > 0 && !still2.matches;
+    let timer2 = 0;
+    let over = false;
+    let inside = false;
+    const mine = (run) => () => {
+      stopPlaying();
+      return run();
+    };
+    const button2 = (icon3, label3, run) => h("button", { type: "button", class: `wui-button wui-plain wui-neutral wui-square wui-small wui-icon-${icon3}`, "aria-label": label3, on: { click: run } });
+    const back = button2("left", t("back"), mine(() => prev()));
+    const forward = button2("right", t("forward"), mine(() => next2()));
+    const dots = slides.map((_, i) => h("button", { type: "button", class: "wui-slide-dot", "aria-label": `${i + 1} / ${slides.length}`, on: { click: mine(() => to(i)) } }));
+    const pause = wait2 > 0 ? button2("pause", t("pause"), () => playing ? stopPlaying() : play()) : null;
+    const bar2 = h("div", { class: "wui-slide-bar" }, pause, back, dots, forward);
+    const theirs = () => [...document.querySelectorAll("[data-wui-slide]")].filter((one3) => one3.dataset.wuiTarget ? document.querySelector(one3.dataset.wuiTarget) === holder : one3.closest(".wui-carousel") === holder);
+    let looping = null;
+    const labelled = slides.filter((slide) => !slide.hasAttribute("aria-label"));
+    labelled.forEach((slide) => slide.setAttribute("aria-label", `${t("slide")} ${slides.indexOf(slide) + 1} / ${slides.length}`));
+    const grouped = slides.filter((slide) => !slide.hasAttribute("role"));
+    grouped.forEach((slide) => slide.setAttribute("role", "group"));
+    function draw4() {
+      dots.forEach((dot, i) => i === at ? dot.setAttribute("aria-current", "true") : dot.removeAttribute("aria-current"));
+      theirs().filter((one3) => /^\d+$/.test(one3.dataset.wuiSlide)).forEach((one3) => Number(one3.dataset.wuiSlide) === at ? one3.setAttribute("aria-current", "true") : one3.removeAttribute("aria-current"));
+      holder.toggleAttribute("data-playing", playing);
+      back.setAttribute("aria-disabled", String(!wrap2 && at === 0));
+      forward.setAttribute("aria-disabled", String(!wrap2 && at === slides.length - 1));
+      if (fade) slides.forEach((slide, i) => {
+        slide.toggleAttribute("data-on", i === at);
+        slide.inert = i !== at;
+      });
+      if (pause) {
+        pause.className = pause.className.replace(/wui-icon-\w+/, `wui-icon-${playing ? "pause" : "play"}`);
+        pause.setAttribute("aria-label", t(playing ? "pause" : "play"));
+      }
+      strip.setAttribute("aria-live", playing ? "off" : "polite");
+    }
+    function tick2() {
+      clearTimeout(timer2);
+      if (!playing) return;
+      const time2 = Number(slides[at].dataset.wuiInterval) || wait2;
+      holder.style.setProperty("--wui-wait", `${time2}ms`);
+      const dot = dots[at];
+      if (holder.classList.contains("wui-carousel-progress")) {
+        dot.removeAttribute("aria-current");
+        dot.getBoundingClientRect();
+        dot.setAttribute("aria-current", "true");
+      }
+      timer2 = setTimeout(() => {
+        if (over && holds || inside || document.hidden || !holder.checkVisibility()) return tick2();
+        to(at === slides.length - 1 ? 0 : at + 1, true);
+      }, time2);
+    }
+    function off2(slide) {
+      const [a, b] = [slide.getBoundingClientRect(), strip.getBoundingClientRect()];
+      if (holder.classList.contains("wui-carousel-center")) return a.left + a.width / 2 - b.left - b.width / 2;
+      return getComputedStyle(strip).direction === "rtl" ? a.right - b.right : a.left - b.left;
+    }
+    function move(slide) {
+      const by = off2(slide);
+      if (Math.abs(by) < 1) return Promise.resolve();
+      return new Promise((resolve) => {
+        let done = false;
+        const end2 = () => {
+          if (done) return;
+          done = true;
+          strip.removeEventListener("scrollend", end2);
+          resolve();
+        };
+        strip.addEventListener("scrollend", end2);
+        setTimeout(end2, 900);
+        strip.scrollBy({ left: by });
+      });
+    }
+    function around3(from2, target2, step) {
+      looping?.();
+      const moved2 = slides[target2];
+      const shift2 = () => strip.scrollBy({ left: off2(slides[from2]), behavior: "instant" });
+      strip.style.setProperty("scroll-snap-type", "none");
+      moved2.style.order = step > 0 ? "1" : "-1";
+      shift2();
+      let done = false;
+      const home = () => {
+        if (done) return;
+        done = true;
+        looping = null;
+        moved2.style.removeProperty("order");
+        strip.scrollBy({ left: off2(moved2), behavior: "instant" });
+        strip.style.removeProperty("scroll-snap-type");
+      };
+      looping = home;
+      return move(moved2).then(home);
+    }
+    function to(index, itself = false, step = 0) {
+      let target2 = Math.trunc(Number(index));
+      if (!Number.isFinite(target2)) return Promise.resolve(false);
+      target2 = wrap2 || itself ? (target2 + slides.length) % slides.length : Math.max(0, Math.min(slides.length - 1, target2));
+      const from2 = at;
+      const way2 = step || Math.sign(target2 - from2) || 1;
+      const rtl2 = getComputedStyle(strip).direction === "rtl";
+      const detail = { kind: "carousel", from: from2, to: target2, direction: way2 > 0 !== rtl2 ? "left" : "right", relatedTarget: slides[target2] };
+      if (target2 === from2) {
+        if (fade) return Promise.resolve(false);
+      } else if (!fire(holder, "slide", detail, true)) return Promise.resolve(false);
+      at = target2;
+      byHand = false;
+      draw4();
+      tick2();
+      const slid = () => {
+        if (target2 !== from2) fire(holder, "slid", detail);
+        return target2 !== from2;
+      };
+      if (fade) return Promise.all(slides[target2].getAnimations().map((one3) => one3.finished.catch(() => {
+      }))).then(slid);
+      const past = loop && target2 !== from2 && ((step > 0 || itself) && target2 < from2 ? 1 : step < 0 && target2 > from2 ? -1 : 0);
+      if (past) return around3(from2, target2, past).then(slid);
+      looping?.();
+      return move(slides[target2]).then(slid);
+    }
+    const next2 = () => to(at + 1, false, 1);
+    const prev = () => to(at - 1, false, -1);
+    const nextWhenVisible = () => !document.hidden && holder.checkVisibility({ visibilityProperty: true }) ? next2() : Promise.resolve(false);
+    function play() {
+      if (!(wait2 > 0) || playing) return false;
+      playing = true;
+      draw4();
+      tick2();
+      return true;
+    }
+    function stopPlaying() {
+      if (!playing) return false;
+      playing = false;
+      clearTimeout(timer2);
+      draw4();
+      return true;
+    }
+    const visible = /* @__PURE__ */ new Set();
+    const seen2 = new IntersectionObserver((entries) => {
+      if (looping) return;
+      for (const entry2 of entries) entry2.isIntersecting ? visible.add(entry2.target) : visible.delete(entry2.target);
+      if (fade || !byHand) return;
+      const first = slides.findIndex((slide) => visible.has(slide));
+      if (first < 0 || first === at) return;
+      const from2 = at;
+      at = first;
+      draw4();
+      tick2();
+      fire(holder, "slid", { kind: "carousel", from: from2, to: at });
+    }, { root: strip, threshold: 0.6 });
+    slides.forEach((slide) => seen2.observe(slide));
+    for (const type of ["pointerdown", "wheel", "touchstart"]) strip.addEventListener(type, () => {
+      byHand = true;
+    }, { signal, passive: true });
+    if (!fade) strip.addEventListener("touchmove", () => stopPlaying(), { signal, passive: true });
+    document.addEventListener("click", (event) => {
+      const own5 = event.target.closest?.("[data-wui-slide]");
+      if (!own5 || !theirs().includes(own5)) return;
+      event.preventDefault();
+      const word5 = own5.dataset.wuiSlide;
+      stopPlaying();
+      if (word5 === "prev") prev();
+      else if (word5 === "next") next2();
+      else to(word5);
+    }, { signal });
+    holder.addEventListener("pointerenter", () => {
+      over = true;
+    }, { signal });
+    holder.addEventListener("pointerleave", () => {
+      over = false;
+    }, { signal });
+    holder.addEventListener("focusin", (event) => {
+      inside = event.target !== pause && event.target.matches(":focus-visible");
+    }, { signal });
+    holder.addEventListener("focusout", ({ relatedTarget }) => {
+      if (!holder.contains(relatedTarget)) inside = false;
+    }, { signal });
+    if (keys2) strip.addEventListener("keydown", (event) => {
+      if (event.target !== strip || !["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+      stopPlaying();
+      const rtl2 = getComputedStyle(strip).direction === "rtl";
+      const go = { ArrowRight: () => rtl2 ? prev() : next2(), ArrowLeft: () => rtl2 ? next2() : prev(), Home: () => to(0), End: () => to(slides.length - 1) }[event.key];
+      if (!go) return;
+      event.preventDefault();
+      go();
+    }, { signal });
+    let pull = null;
+    if (fade) {
+      strip.addEventListener("pointerdown", (event) => {
+        pull = event.clientX;
+      }, { signal });
+      strip.addEventListener("pointerup", (event) => {
+        const by = pull === null ? 0 : event.clientX - pull;
+        pull = null;
+        if (Math.abs(by) < 40) return;
+        stopPlaying();
+        if (by < 0 === (getComputedStyle(strip).direction !== "rtl")) next2();
+        else prev();
+      }, { signal });
+    }
+    strip.tabIndex = 0;
+    if (controls) {
+      if (data2.wuiBar === "top") holder.prepend(bar2);
+      else holder.append(bar2);
+    }
+    draw4();
+    tick2();
+    return keep(holder, "carousel", {
+      element: holder,
+      get index() {
+        return at;
+      },
+      get isPlaying() {
+        return playing;
+      },
+      to: (index) => to(index),
+      next: next2,
+      prev,
+      nextWhenVisible,
+      play,
+      pause: stopPlaying,
+      dispose() {
+        clearTimeout(timer2);
+        seen2.disconnect();
+        stop.abort();
+        bar2.remove();
+        looping?.();
+        holder.removeAttribute("data-playing");
+        holder.style.removeProperty("--wui-wait");
+        labelled.forEach((slide) => slide.removeAttribute("aria-label"));
+        grouped.forEach((slide) => slide.removeAttribute("role"));
+        slides.forEach((slide) => {
+          slide.inert = false;
+          slide.removeAttribute("data-on");
+        });
+        strip.removeAttribute("aria-live");
+        forget(holder, "carousel");
+      }
+    });
+  }
+  var still2;
+  var init_carousel = __esm({
+    "src/js/shared/carousel.js"() {
+      init_component();
+      init_dom();
+      init_text();
+      still2 = matchMedia("(prefers-reduced-motion: reduce)");
     }
   });
 
   // src/js/behaviours/carousel.js
   var carousel_exports = {};
   __export(carousel_exports, {
-    start: () => start9
+    start: () => start18
   });
-  function start9(holder) {
-    const strip = holder.querySelector(".wui-slides");
-    const slides = strip ? [...strip.children] : [];
-    if (slides.length < 2) return;
-    const go = (index) => {
-      const slide = slides[Math.max(0, Math.min(slides.length - 1, index))];
-      strip.scrollBy({ left: slide.getBoundingClientRect().left - strip.getBoundingClientRect().left });
-    };
-    const step = (icon3, label3, by) => h("button", { type: "button", class: `wui-button wui-plain wui-neutral wui-square wui-small wui-icon-${icon3}`, "aria-label": label3, on: { click: () => go(at + by) } });
-    const dots = slides.map((_, i) => h("button", { type: "button", class: "wui-slide-dot", "aria-label": `${i + 1} / ${slides.length}`, on: { click: () => go(i) } }));
-    const bar2 = h("div", { class: "wui-slide-bar" }, step("left", t("back"), -1), dots, step("right", t("forward"), 1));
-    let at = 0;
-    const visible = /* @__PURE__ */ new Set();
-    const seen2 = new IntersectionObserver((entries) => {
-      for (const entry2 of entries) entry2.isIntersecting ? visible.add(entry2.target) : visible.delete(entry2.target);
-      at = Math.max(0, slides.findIndex((slide) => visible.has(slide)));
-      dots.forEach((dot, i) => i === at ? dot.setAttribute("aria-current", "true") : dot.removeAttribute("aria-current"));
-    }, { root: strip, threshold: 0.6 });
-    slides.forEach((slide) => seen2.observe(slide));
-    strip.tabIndex = 0;
-    holder.append(bar2);
-    return () => {
-      seen2.disconnect();
-      bar2.remove();
-    };
+  function start18(holder) {
+    const made3 = carousel(holder);
+    return made3 ? () => made3.dispose() : void 0;
   }
-  var init_carousel = __esm({
+  var init_carousel2 = __esm({
     "src/js/behaviours/carousel.js"() {
-      init_dom();
-      init_text();
+      init_carousel();
     }
   });
 
   // src/js/behaviours/command.js
   var command_exports = {};
   __export(command_exports, {
-    start: () => start10
+    start: () => start19
   });
-  function start10(dialog) {
+  function start19(dialog) {
     const search = dialog.querySelector("input");
-    const list4 = dialog.querySelector("ul");
-    if (!search || !list4) return;
-    const items2 = [...list4.querySelectorAll("a, button")];
+    const list5 = dialog.querySelector("ul");
+    if (!search || !list5) return;
+    const items2 = [...list5.querySelectorAll("a, button")];
     items2.forEach((item) => {
       item.id ||= id("command");
       item.tabIndex = -1;
       item.setAttribute("role", "option");
       item.parentElement.setAttribute("role", "presentation");
     });
-    list4.id ||= id("commands");
-    list4.setAttribute("role", "listbox");
-    for (const [name, value] of Object.entries({ role: "combobox", "aria-controls": list4.id, "aria-expanded": "true", "aria-autocomplete": "list", autocomplete: "off" })) search.setAttribute(name, value);
+    list5.id ||= id("commands");
+    list5.setAttribute("role", "listbox");
+    for (const [name, value] of Object.entries({ role: "combobox", "aria-controls": list5.id, "aria-expanded": "true", "aria-autocomplete": "list", autocomplete: "off" })) search.setAttribute(name, value);
     const status2 = h("p", { class: "wui-command-status", role: "status" });
-    list4.after(status2);
+    list5.after(status2);
     let active = null;
     const shown = () => items2.filter((item) => !item.parentElement.hidden);
-    const mark2 = (item) => {
+    const mark3 = (item) => {
       active = item || null;
       items2.forEach((other2) => {
         other2.setAttribute("aria-selected", String(other2 === active));
@@ -2242,20 +4010,20 @@
       });
       const left = shown();
       status2.textContent = words5.length === 0 ? "" : left.length ? `${left.length} ${t("found")}` : t("nothing");
-      mark2(left[0]);
+      mark3(left[0]);
     };
     const stop = new AbortController();
     const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal: stop.signal });
     on2(search, "input", filter);
     on2(search, "keydown", (event) => {
-      const list5 = shown();
+      const list6 = shown();
       const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-      if (by && list5.length) mark2(list5[(list5.indexOf(active) + by + list5.length) % list5.length]);
+      if (by && list6.length) mark3(list6[(list6.indexOf(active) + by + list6.length) % list6.length]);
       else if (event.key === "Enter") active?.click();
       else return;
       event.preventDefault();
     });
-    on2(list4, "click", (event) => event.target.closest('[role="option"]') && dialog.close());
+    on2(list5, "click", (event) => event.target.closest('[role="option"]') && dialog.close());
     on2(document, "keydown", (event) => {
       if (event.key?.toLowerCase() !== (dialog.dataset.wuiKey || "k") || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -2282,9 +4050,9 @@
   // src/js/behaviours/compare.js
   var compare_exports = {};
   __export(compare_exports, {
-    start: () => start11
+    start: () => start20
   });
-  function start11(holder) {
+  function start20(holder) {
     const input = holder.querySelector('input[type="range"]');
     if (!input) return;
     const draw4 = () => holder.style.setProperty("--at", `${input.value}%`);
@@ -2302,9 +4070,9 @@
   // src/js/behaviours/context.js
   var context_exports = {};
   __export(context_exports, {
-    start: () => start12
+    start: () => start21
   });
-  function start12(element) {
+  function start21(element) {
     const menu = document.getElementById(element.dataset.menu);
     if (!menu) return;
     menu.popover = "auto";
@@ -2349,9 +4117,9 @@
   // src/js/behaviours/copy.js
   var copy_exports = {};
   __export(copy_exports, {
-    start: () => start13
+    start: () => start22
   });
-  function start13(element) {
+  function start22(element) {
     const click = async (event) => {
       const button2 = element.localName === "button" ? element : event.target.closest("[data-text]");
       if (!button2) return;
@@ -2376,13 +4144,13 @@
   // src/js/behaviours/counter.js
   var counter_exports = {};
   __export(counter_exports, {
-    start: () => start14
+    start: () => start23
   });
-  function start14(element) {
-    const made2 = wrap(element, 'input[type="number"]', "wui-group wui-counter");
-    if (!made2) return;
-    const holder = made2.box;
-    const input = made2.control;
+  function start23(element) {
+    const made3 = wrap(element, 'input[type="number"]', "wui-group wui-counter");
+    if (!made3) return;
+    const holder = made3.box;
+    const input = made3.control;
     const next2 = (by) => {
       const old = input.value;
       if (input.step === "any") {
@@ -2417,7 +4185,7 @@
       stop.abort();
       less.remove();
       more.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_counter = __esm({
@@ -2431,18 +4199,18 @@
   // src/js/behaviours/drag.js
   var drag_exports = {};
   __export(drag_exports, {
-    start: () => start15
+    start: () => start24
   });
-  function takes(list4, item, from2) {
-    if (list4 === from2) return true;
-    if ((list4.dataset.group || "") !== (from2.dataset.group || "")) return false;
-    const kinds = list4.dataset.accepts?.split(" ");
+  function takes(list5, item, from2) {
+    if (list5 === from2) return true;
+    if ((list5.dataset.group || "") !== (from2.dataset.group || "")) return false;
+    const kinds = list5.dataset.accepts?.split(" ");
     if (kinds && !kinds.includes(item.dataset.kind || "")) return false;
-    return !list4.dataset.max || items(list4).filter((one3) => one3 !== item).length < Number(list4.dataset.max);
+    return !list5.dataset.max || items(list5).filter((one3) => one3 !== item).length < Number(list5.dataset.max);
   }
   function glide(affected, change2) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return change2();
-    const all3 = [...new Set(affected)].flatMap((list4) => [...list4.children]);
+    const all3 = [...new Set(affected)].flatMap((list5) => [...list5.children]);
     const before2 = new Map(all3.map((one3) => [one3, one3.getBoundingClientRect()]));
     change2();
     for (const [one3, old] of before2) {
@@ -2458,29 +4226,29 @@
     if (!reply.ok) throw Object.assign(new Error(data2?.detail || ""), { data: data2 });
     return data2;
   }
-  function placeIn(list4, x, y, moving) {
-    const others = items(list4).filter((one3) => one3 !== moving);
+  function placeIn(list5, x, y, moving) {
+    const others = items(list5).filter((one3) => one3 !== moving);
     const boxes = others.map((one3) => one3.getBoundingClientRect());
     const rows = boxes.some((box, i) => i && Math.abs(box.y - boxes[i - 1].y) < 4);
-    const rtl2 = getComputedStyle(list4).direction === "rtl";
+    const rtl2 = getComputedStyle(list5).direction === "rtl";
     return others.find((_, i) => {
       const box = boxes[i];
       if (!rows) return y < box.y + box.height / 2;
       return y < box.y || y < box.bottom && (rtl2 ? x > box.x + box.width / 2 : x < box.x + box.width / 2);
     }) ?? null;
   }
-  function byPointer(list4, item, event) {
+  function byPointer(list5, item, event) {
     const stop = new AbortController();
     const on2 = (target2, type, handler, more = {}) => target2.addEventListener(type, handler, { signal: stop.signal, ...more });
     const finger = event.pointerType !== "mouse";
-    const start103 = [event.clientX, event.clientY];
-    let [x, y] = start103;
+    const start112 = [event.clientX, event.clientY];
+    let [x, y] = start112;
     let pull = null;
     let ghost = null;
     let frame4 = 0;
     let timer2 = finger ? setTimeout(begin2, HOLD) : 0;
     function begin2() {
-      if (!item.isConnected || !item.dispatchEvent(new CustomEvent("wui:drag", { bubbles: true, cancelable: true, detail: { id: item.dataset.id, from: listName(list4) } }))) return stop.abort();
+      if (!item.isConnected || !item.dispatchEvent(new CustomEvent("wui:drag", { bubbles: true, cancelable: true, detail: { id: item.dataset.id, from: listName(list5) } }))) return stop.abort();
       const box = item.getBoundingClientRect();
       ghost = item.cloneNode(true);
       ghost.removeAttribute("id");
@@ -2489,13 +4257,13 @@
         one3.removeAttribute("name");
       });
       ghost.querySelectorAll("[data-wui]").forEach((one3) => delete one3.dataset.wui);
-      const shell = h(list4.localName, { class: list4.className, "data-ghost": true, popover: "manual", "aria-hidden": "true" }, ghost);
-      list4.after(shell);
+      const shell = h(list5.localName, { class: list5.className, "data-ghost": true, popover: "manual", "aria-hidden": "true" }, ghost);
+      list5.after(shell);
       shell.showPopover();
       shell.style.setProperty("width", `${box.width}px`);
       ghost = shell;
-      ghost.offset = [start103[0] - box.x, start103[1] - box.y];
-      pull = new Pull(item, list4);
+      ghost.offset = [start112[0] - box.x, start112[1] - box.y];
+      pull = new Pull(item, list5);
       navigator.vibrate?.(12);
       follow3();
     }
@@ -2505,7 +4273,7 @@
       lists.forEach((one3) => {
         if (one3 !== over) delete one3.dataset.over;
       });
-      if (over && takes(over, item, list4)) {
+      if (over && takes(over, item, list5)) {
         over.dataset.over = "";
         const parent = item.parentElement;
         pull.put(over, placeIn(over, x, y, item));
@@ -2520,14 +4288,14 @@
       if (by) scrollBy(0, by / 4);
       frame4 = requestAnimationFrame(follow3);
     }
-    const end2 = (keep2) => {
+    const end2 = (keep3) => {
       clearTimeout(timer2);
       cancelAnimationFrame(frame4);
       stop.abort();
       if (!pull) return;
-      if (keep2) settle();
+      if (keep3) settle();
       ghost.remove();
-      if (keep2) pull.drop();
+      if (keep3) pull.drop();
       else {
         pull.back();
         pull.finish();
@@ -2541,7 +4309,7 @@
       if (move.pointerId !== event.pointerId) return;
       [x, y] = [move.clientX, move.clientY];
       if (pull) return;
-      const far = Math.hypot(x - start103[0], y - start103[1]);
+      const far = Math.hypot(x - start112[0], y - start112[1]);
       if (finger && far > 10) end2(false);
       else if (!finger && far > 5) begin2();
     });
@@ -2555,44 +4323,44 @@
     on2(window, "keydown", (key) => key.key === "Escape" && end2(false));
     on2(window, "contextmenu", (menu) => finger && menu.preventDefault());
   }
-  function byKeys(event, item, list4) {
+  function byKeys(event, item, list5) {
     if (!keys) {
       if (event.key !== " ") return;
       event.preventDefault();
-      if (!item.dispatchEvent(new CustomEvent("wui:drag", { bubbles: true, cancelable: true, detail: { id: item.dataset.id, from: listName(list4) } }))) return;
-      keys = new Pull(item, list4);
+      if (!item.dispatchEvent(new CustomEvent("wui:drag", { bubbles: true, cancelable: true, detail: { id: item.dataset.id, from: listName(list5) } }))) return;
+      keys = new Pull(item, list5);
       say2(`${nameOf2(item)}: ${t("pickedUp")}`);
       return;
     }
     const list_ = item.parentElement;
     const all3 = items(list_);
     const at = all3.indexOf(item);
-    const keep2 = keys;
+    const keep3 = keys;
     if (event.key === " " || event.key === "Enter") {
       keys = null;
-      keep2.drop();
+      keep3.drop();
     } else if (event.key === "Escape") {
       keys = null;
-      keep2.back();
-      keep2.finish();
+      keep3.back();
+      keep3.finish();
       say2(t("putBack"));
-    } else if (event.key === "ArrowUp" && at > 0) keep2.put(list_, all3[at - 1]);
-    else if (event.key === "ArrowDown" && at < all3.length - 1) keep2.put(list_, all3[at + 1].nextElementSibling);
+    } else if (event.key === "ArrowUp" && at > 0) keep3.put(list_, all3[at - 1]);
+    else if (event.key === "ArrowDown" && at < all3.length - 1) keep3.put(list_, all3[at + 1].nextElementSibling);
     else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      const others = [...lists].filter((one3) => one3.dataset.zone === void 0 && takes(one3, item, keep2.from)).sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+      const others = [...lists].filter((one3) => one3.dataset.zone === void 0 && takes(one3, item, keep3.from)).sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
       const by = event.key === "ArrowRight" === (getComputedStyle(list_).direction !== "rtl") ? 1 : -1;
       const next2 = others[others.indexOf(list_) + by];
-      if (next2) keep2.put(next2, items(next2)[Math.min(at, items(next2).length)] ?? null);
+      if (next2) keep3.put(next2, items(next2)[Math.min(at, items(next2).length)] ?? null);
     } else return;
     event.preventDefault();
     item.focus();
     if (keys) say2(`${item.parentElement.getAttribute("aria-label") || listName(item.parentElement)}, ${items(item.parentElement).indexOf(item) + 1} / ${items(item.parentElement).length}`);
   }
-  function start15(list4) {
-    const undo = classes(list4, "wui-drag");
-    lists.add(list4);
-    const dress = () => items(list4).forEach((item) => {
-      if (list4.dataset.locked !== void 0) {
+  function start24(list5) {
+    const undo = classes(list5, "wui-drag");
+    lists.add(list5);
+    const dress = () => items(list5).forEach((item) => {
+      if (list5.dataset.locked !== void 0) {
         if (item.getAttribute("aria-description") === t("dragHelp")) {
           item.removeAttribute("tabindex");
           item.removeAttribute("aria-description");
@@ -2603,21 +4371,21 @@
       item.setAttribute("aria-description", t("dragHelp"));
     });
     const stop = new AbortController();
-    const on2 = (type, handler) => list4.addEventListener(type, handler, { signal: stop.signal });
-    const itemOf = (target2) => items(list4).find((item) => item.contains(target2));
+    const on2 = (type, handler) => list5.addEventListener(type, handler, { signal: stop.signal });
+    const itemOf = (target2) => items(list5).find((item) => item.contains(target2));
     on2("pointerdown", (event) => {
       const item = itemOf(event.target);
-      if (!item || event.button !== 0 || keys || item.dataset.saving !== void 0 || list4.dataset.locked !== void 0) return;
-      const { handle } = list4.dataset;
+      if (!item || event.button !== 0 || keys || item.dataset.saving !== void 0 || list5.dataset.locked !== void 0) return;
+      const { handle } = list5.dataset;
       if (handle ? !event.target.closest(handle) : event.target.closest("button, input, select, textarea, [contenteditable]")) return;
       if (event.pointerType === "mouse" && !handle && event.target.closest("a")) event.preventDefault();
-      byPointer(list4, item, event);
+      byPointer(list5, item, event);
     });
     on2("dragstart", (event) => event.preventDefault());
     on2("keydown", (event) => {
       const item = itemOf(event.target);
-      if (!item || event.target !== item || list4.dataset.locked !== void 0) return;
-      if (item.dataset.saving === void 0) byKeys(event, item, keys?.from || list4);
+      if (!item || event.target !== item || list5.dataset.locked !== void 0) return;
+      if (item.dataset.saving === void 0) byKeys(event, item, keys?.from || list5);
       else if (event.key === " ") event.preventDefault();
     });
     on2("focusout", (event) => {
@@ -2631,12 +4399,12 @@
       });
     });
     const observer2 = new MutationObserver(dress);
-    observer2.observe(list4, { childList: true, attributes: true, attributeFilter: ["data-locked"] });
+    observer2.observe(list5, { childList: true, attributes: true, attributeFilter: ["data-locked"] });
     dress();
     return () => {
       stop.abort();
       observer2.disconnect();
-      lists.delete(list4);
+      lists.delete(list5);
       undo();
     };
   }
@@ -2650,8 +4418,8 @@
       HOLD = 250;
       lists = /* @__PURE__ */ new Set();
       status = null;
-      items = (list4) => [...list4.children].filter((child3) => child3.dataset.id !== void 0 && child3.dataset.ghost === void 0);
-      listName = (list4) => list4.dataset.list ?? list4.id;
+      items = (list5) => [...list5.children].filter((child3) => child3.dataset.id !== void 0 && child3.dataset.ghost === void 0);
+      listName = (list5) => list5.dataset.list ?? list5.id;
       say2 = (text3) => {
         if (!status?.isConnected) document.body.append(status = h("p", { class: "wui-sr", role: "status" }));
         status.textContent = text3;
@@ -2674,30 +4442,30 @@
           this.stay = null;
           item.dataset.moving = "";
           hold(from2, true);
-          lists.forEach((list4) => {
-            if (list4 !== from2 && takes(list4, item, from2)) list4.dataset.open = "";
+          lists.forEach((list5) => {
+            if (list5 !== from2 && takes(list5, item, from2)) list5.dataset.open = "";
           });
         }
         /** Puts the item into list before `before` (null: last). A zone only lights up. */
-        put(list4, before2) {
+        put(list5, before2) {
           const { item } = this;
-          if (list4.dataset.zone !== void 0 || list4 === this.over && before2 === item || list4 === this.over && before2 === item.nextElementSibling && item.parentElement === list4) {
-            this.over = list4;
+          if (list5.dataset.zone !== void 0 || list5 === this.over && before2 === item || list5 === this.over && before2 === item.nextElementSibling && item.parentElement === list5) {
+            this.over = list5;
             return;
           }
-          glide([list4, item.parentElement], () => {
-            if (this.from.dataset.copy !== void 0 && list4 !== this.from && !this.stay) {
+          glide([list5, item.parentElement], () => {
+            if (this.from.dataset.copy !== void 0 && list5 !== this.from && !this.stay) {
               this.stay = item.cloneNode(true);
               delete this.stay.dataset.moving;
               this.from.insertBefore(this.stay, this.next);
-            } else if (list4 === this.from && this.stay) {
+            } else if (list5 === this.from && this.stay) {
               this.stay.remove();
               this.stay = null;
             }
-            if (list4.moveBefore && item.isConnected) list4.moveBefore(item, before2);
-            else list4.insertBefore(item, before2);
+            if (list5.moveBefore && item.isConnected) list5.moveBefore(item, before2);
+            else list5.insertBefore(item, before2);
           });
-          this.over = list4;
+          this.over = list5;
         }
         back() {
           this.stay?.remove();
@@ -2706,9 +4474,9 @@
         }
         finish() {
           delete this.item.dataset.moving;
-          lists.forEach((list4) => {
-            delete list4.dataset.open;
-            delete list4.dataset.over;
+          lists.forEach((list5) => {
+            delete list5.dataset.open;
+            delete list5.dataset.over;
           });
           hold(this.from, false);
         }
@@ -2756,18 +4524,18 @@
   // src/js/shared/colors.js
   function stops(text3, min2 = 0, max2 = 100) {
     const words5 = ((Object.hasOwn(NAMED, text3) ? NAMED[text3] : text3) || "").split(/\s+/).filter(Boolean);
-    const list4 = words5.map((word5) => {
+    const list5 = words5.map((word5) => {
       const [a, b] = word5.split(":");
       return b === void 0 ? [null, a] : [(Number(a) - min2) / (max2 - min2 || 1), b];
     }).filter(([, colour2]) => COLOUR.test(colour2));
-    return list4.map(([share, colour2], i) => [share ?? (list4.length > 1 ? i / (list4.length - 1) : 0), paintColour(colour2)]);
+    return list5.map(([share, colour2], i) => [share ?? (list5.length > 1 ? i / (list5.length - 1) : 0), paintColour(colour2)]);
   }
-  function colourAt(list4, share) {
-    if (list4.length === 0) return null;
-    const after = list4.findIndex(([at]) => at >= share);
-    if (after === 0) return list4[0][1];
-    if (after < 0) return list4.at(-1)[1];
-    const [[a, from2], [b, to]] = [list4[after - 1], list4[after]];
+  function colourAt(list5, share) {
+    if (list5.length === 0) return null;
+    const after = list5.findIndex(([at]) => at >= share);
+    if (after === 0) return list5[0][1];
+    if (after < 0) return list5.at(-1)[1];
+    const [[a, from2], [b, to]] = [list5[after - 1], list5[after]];
     return `color-mix(in oklab, ${from2}, ${to} ${Math.round((share - a) / (b - a || 1) * 100)}%)`;
   }
   function read2(element) {
@@ -2791,9 +4559,9 @@
     wear(control?.closest(BOXES) || element, spec, value, min2, max2, true);
   }
   function wear(target2, spec, value, min2, max2, whole2) {
-    const list4 = stops(spec, min2, max2);
-    const colour2 = value === null ? null : colourAt(list4, Math.min(1, Math.max(0, (value - min2) / (max2 - min2 || 1))));
-    if (colour2 === null || list4.length === 0) {
+    const list5 = stops(spec, min2, max2);
+    const colour2 = value === null ? null : colourAt(list5, Math.min(1, Math.max(0, (value - min2) / (max2 - min2 || 1))));
+    if (colour2 === null || list5.length === 0) {
       target2.classList.remove("wui-colored");
       target2.style.removeProperty("--wui-tone");
       return;
@@ -2801,9 +4569,9 @@
     if (!target2.classList.contains("wui-colored")) target2.classList.add("wui-colored");
     if (target2.style.getPropertyValue("--wui-tone") !== colour2) target2.style.setProperty("--wui-tone", colour2);
     if (!whole2) return;
-    const all3 = list4.map(([share, one3]) => `${one3} ${Math.round(share * 100)}%`).join(", ");
+    const all3 = list5.map(([share, one3]) => `${one3} ${Math.round(share * 100)}%`).join(", ");
     if (target2.style.getPropertyValue("--wui-scale-colors") !== all3) target2.style.setProperty("--wui-scale-colors", all3);
-    target2.querySelectorAll(".wui-bars-row > i").forEach((bar2, i, bars2) => bar2.style.setProperty("--wui-tone", colourAt(list4, (i + 1) / bars2.length)));
+    target2.querySelectorAll(".wui-bars-row > i").forEach((bar2, i, bars2) => bar2.style.setProperty("--wui-tone", colourAt(list5, (i + 1) / bars2.length)));
   }
   function later(element) {
     if (!element) return;
@@ -2815,7 +4583,7 @@
       now.forEach((one3) => one3.isConnected && paint(one3));
     });
   }
-  function start16() {
+  function start25() {
     for (const type of ["input", "change", "wui:refresh"]) {
       document.addEventListener(type, ({ target: target2 }) => {
         later(around(target2));
@@ -2926,7 +4694,7 @@
     const largest2 = largestOf(marks2);
     const [short2, exact] = [2, 12].map((digits2) => style({ notation: "compact", maximumFractionDigits: digits2 }));
     let say4;
-    if (largest2 >= 1e4 && marks2.every((mark2) => short2(mark2) === exact(mark2))) say4 = short2;
+    if (largest2 >= 1e4 && marks2.every((mark3) => short2(mark3) === exact(mark3))) say4 = short2;
     else if (largest2 < 1e-4 && largest2 > 0) say4 = tiny();
     else {
       const digits2 = Math.min(12, decimals(step));
@@ -2995,17 +4763,17 @@
   });
 
   // src/js/chart/data.js
-  function number2(value, mark2 = ".") {
+  function number2(value, mark3 = ".") {
     if (typeof value === "number") return Number.isFinite(value) ? value : null;
     let text3 = tight(String(value ?? ""));
     if (text3 === "") return null;
-    if (mark2 === "." && /^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(text3)) text3 = text3.replaceAll(",", "");
-    else if (mark2 === "," && /^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(text3)) text3 = text3.replaceAll(".", "").replace(",", ".");
-    else if (mark2 !== ".") text3 = text3.replace(",", ".");
+    if (mark3 === "." && /^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(text3)) text3 = text3.replaceAll(",", "");
+    else if (mark3 === "," && /^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(text3)) text3 = text3.replaceAll(".", "").replace(",", ".");
+    else if (mark3 !== ".") text3 = text3.replace(",", ".");
     const n = Number(text3);
     return Number.isFinite(n) ? n : null;
   }
-  function reader({ rows, mark: mark2 = ".", isCsv, plain: plain3 }) {
+  function reader({ rows, mark: mark3 = ".", isCsv, plain: plain3 }) {
     const marks2 = /* @__PURE__ */ new Map();
     const proof = (keys2) => {
       let [comma, point2] = [false, false];
@@ -3018,7 +4786,7 @@
       return comma === point2 ? null : comma ? "," : ".";
     };
     const markOf = (key) => {
-      if (!marks2.has(key)) marks2.set(key, proof([key]) || isCsv && proof(Object.keys(rows[0])) || (plain3?.has(key) ? "." : mark2));
+      if (!marks2.has(key)) marks2.set(key, proof([key]) || isCsv && proof(Object.keys(rows[0])) || (plain3?.has(key) ? "." : mark3));
       return marks2.get(key);
     };
     return (row, key) => typeof row[key] === "string" ? number2(row[key], markOf(key)) : number2(row[key]);
@@ -3063,9 +4831,9 @@
     })));
     return { rows, plain: plain3, mark: commaIn(table.closest("[lang]")?.lang || language()) ? "," : "." };
   }
-  function tidyRow(row, place2, type) {
+  function tidyRow(row, place3, type) {
     if (Array.isArray(row)) return inPoints(type) ? { x: row[0], y: row[1], ...row.length > 2 && { size: row[2] } } : Object.fromEntries(row.map((value, i) => [i === 0 ? "x" : `y${i}`, value]));
-    return typeof row === "object" && row !== null ? row : { "#": place2, value: row };
+    return typeof row === "object" && row !== null ? row : { "#": place3, value: row };
   }
   function tidy(raw, type) {
     if (raw instanceof Element) return fromTable(raw);
@@ -3106,9 +4874,9 @@
     if (others) {
       const [one3] = series;
       const order = values2.map((_, i) => i).sort((a, b) => (one3.values[b] || 0) - (one3.values[a] || 0));
-      const [keep2, rest] = [order.slice(0, MOST - 1), order.slice(MOST - 1)];
-      values2 = [...keep2.map((i) => values2[i]), `${t("others")} (${rest.length})`];
-      series = series.map((each2) => ({ ...each2, values: [...keep2.map((i) => each2.values[i]), rest.reduce((sum2, i) => sum2 + (each2.values[i] || 0), 0)] }));
+      const [keep3, rest] = [order.slice(0, MOST - 1), order.slice(MOST - 1)];
+      values2 = [...keep3.map((i) => values2[i]), `${t("others")} (${rest.length})`];
+      series = series.map((each2) => ({ ...each2, values: [...keep3.map((i) => each2.values[i]), rest.reduce((sum2, i) => sum2 + (each2.values[i] || 0), 0)] }));
     }
     if (series.length > MOST && type !== "heat") {
       const size2 = (one3) => one3.values.reduce((sum2, value) => sum2 + Math.abs(value || 0), 0);
@@ -3144,11 +4912,11 @@
     }
     if (type === "candle") {
       const keys2 = keysOf(rows);
-      const [open, high, low, close] = ["open", "high", "low", "close"].map((name) => keys2.find((key) => key.toLowerCase() === name));
-      if (!open || !close) return empty2;
-      const data2 = shape(source, { ...options, y: [open, close, low, high].filter(Boolean) });
+      const [open2, high, low, close] = ["open", "high", "low", "close"].map((name) => keys2.find((key) => key.toLowerCase() === name));
+      if (!open2 || !close) return empty2;
+      const data2 = shape(source, { ...options, y: [open2, close, low, high].filter(Boolean) });
       const of = (key) => data2.series.find((one3) => key && one3.key === key)?.values || data2.x.values.map(() => null);
-      const [o, c, lo, hi] = [open, close, low, high].map(of);
+      const [o, c, lo, hi] = [open2, close, low, high].map(of);
       data2.series = [{
         key: "close",
         name: options.names?.close || close,
@@ -3275,7 +5043,7 @@
   }
   function symbol(kind, x, y, r) {
     const name = typeof kind === "number" ? SHAPES[kind % SHAPES.length] : kind;
-    const p = (list4) => svg("path", { d: `M${list4.map(([a, b]) => `${px(x + a * r)},${px(y + b * r)}`).join("L")}Z`, class: "dot" });
+    const p = (list5) => svg("path", { d: `M${list5.map(([a, b]) => `${px(x + a * r)},${px(y + b * r)}`).join("L")}Z`, class: "dot" });
     if (name === "square") return p([[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]]);
     if (name === "triangle") return p([[0, -1.2], [1.1, 0.8], [-1.1, 0.8]]);
     if (name === "diamond") return p([[0, -1.3], [1.3, 0], [0, 1.3], [-1.3, 0]]);
@@ -3302,22 +5070,22 @@
     const live2 = chart.moving(shown);
     const { type, stack, unit: unit2 = "", goals = [], bands = [] } = options;
     const touching = options.touching || type === "histogram";
-    const kindOf2 = (one3) => options.kinds?.[one3.key] || { waterfall: "bar", histogram: "bar", range: "line" }[type] || type;
-    const lying = options.lying && shown.every((one3) => isBar(kindOf2(one3)));
+    const kindOf4 = (one3) => options.kinds?.[one3.key] || { waterfall: "bar", histogram: "bar", range: "line" }[type] || type;
+    const lying = options.lying && shown.every((one3) => isBar(kindOf4(one3)));
     const log = options.scale === "log";
-    const barred = shown.some((one3) => isBar(kindOf2(one3)));
-    const candles = shown.some((one3) => kindOf2(one3) === "candle");
+    const barred = shown.some((one3) => isBar(kindOf4(one3)));
+    const candles = shown.some((one3) => kindOf4(one3) === "candle");
     const missing2 = (s, i) => {
       const value2 = shown[s].values[i];
       return value2 === null || log && value2 <= 0;
     };
-    const pile = (list4) => {
+    const pile = (list5) => {
       const n2 = x.values.length;
       const [up, down2] = [new Array(n2).fill(0), new Array(n2).fill(0)];
-      return list4.map((one3, s) => one3.values.map((value2, i) => {
+      return list5.map((one3, s) => one3.values.map((value2, i) => {
         if (missing2(s, i)) return null;
         if (one3.from) return [one3.from[i], value2];
-        if (!stack || stack === "bars" && !isBar(kindOf2(one3))) return [0, value2];
+        if (!stack || stack === "bars" && !isBar(kindOf4(one3))) return [0, value2];
         const heap = value2 < 0 ? down2 : up;
         const from2 = heap[i];
         heap[i] += value2;
@@ -3350,27 +5118,27 @@
     const slot = (lying ? box.bottom - box.top : sizeX) / n;
     const [first, last4] = [x.values[0], x.values[n - 1]];
     const inSlots = barred || candles || x.kind === "name" || first === last4;
-    const place2 = (i) => {
+    const place3 = (i) => {
       const part = inSlots ? (i + 0.5) / n : (x.values[i] - first) / (last4 - first);
       return px(lying ? box.top + part * (box.bottom - box.top) : look2.rtl ? box.right - part * sizeX : box.left + part * sizeX);
     };
-    for (const mark2 of scale.marks) {
-      const at = value(mark2);
-      layers.grid.append(lying ? svg("line", { x1: at, x2: at, y1: box.top, y2: box.bottom, class: mark2 === 0 ? "zero" : "mark" }) : svg("line", { x1: box.left, x2: box.right, y1: at, y2: at, class: mark2 === 0 ? "zero" : "mark" }));
-      layers.axis.append(lying ? svg("text", { x: at, y: height - 8, "text-anchor": "middle" }, number8(mark2)) : svg("text", { x: look2.rtl ? box.right + 8 : box.left - 8, y: at, dy: "0.34em", "text-anchor": "end" }, number8(mark2)));
+    for (const mark3 of scale.marks) {
+      const at = value(mark3);
+      layers.grid.append(lying ? svg("line", { x1: at, x2: at, y1: box.top, y2: box.bottom, class: mark3 === 0 ? "zero" : "mark" }) : svg("line", { x1: box.left, x2: box.right, y1: at, y2: at, class: mark3 === 0 ? "zero" : "mark" }));
+      layers.axis.append(lying ? svg("text", { x: at, y: height - 8, "text-anchor": "middle" }, number8(mark3)) : svg("text", { x: look2.rtl ? box.right + 8 : box.left - 8, y: at, dy: "0.34em", "text-anchor": "end" }, number8(mark3)));
     }
-    if (lying) x.values.forEach((one3, i) => layers.axis.append(svg("text", { x: look2.rtl ? box.right + 8 : box.left - 8, y: place2(i), dy: "0.34em", "text-anchor": "end" }, chart.fit(words5(one3), left - 10))));
+    if (lying) x.values.forEach((one3, i) => layers.axis.append(svg("text", { x: look2.rtl ? box.right + 8 : box.left - 8, y: place3(i), dy: "0.34em", "text-anchor": "end" }, chart.fit(words5(one3), left - 10))));
     else if (x.kind !== "name" && !inSlots) {
       const marks2 = x.kind === "date" ? dates(x.values, Math.max(2, Math.floor(sizeX / 80))) : numbersAlong(x.values, Math.floor(sizeX / 80));
-      for (const mark2 of marks2.marks) {
-        const part = (mark2 - first) / (last4 - first);
-        underneath(chart, layers.axis, look2.rtl ? box.right - part * sizeX : box.left + part * sizeX, marks2.text(mark2));
+      for (const mark3 of marks2.marks) {
+        const part = (mark3 - first) / (last4 - first);
+        underneath(chart, layers.axis, look2.rtl ? box.right - part * sizeX : box.left + part * sizeX, marks2.text(mark3));
       }
     } else {
       const short2 = x.kind === "date" ? slotDates(x.values) : words5;
       const texts = x.values.map((one3) => chart.fit(short2(one3), Math.max(slot * 0.96, 64)));
       const every2 = Math.max(1, Math.ceil((wide(texts) + 12) / slot));
-      texts.forEach((text3, i) => i % every2 === 0 && underneath(chart, layers.axis, place2(i), text3));
+      texts.forEach((text3, i) => i % every2 === 0 && underneath(chart, layers.axis, place3(i), text3));
     }
     for (const band of bands) {
       const [from2, to] = [band.from ?? scale.low, band.to ?? scale.high].map((v) => Math.min(scale.high, Math.max(scale.low, v)));
@@ -3387,17 +5155,17 @@
         lying ? svg("text", { x: at + (look2.rtl ? -4 : 4), y: box.top + 9 }, text3) : svg("text", { x: look2.rtl ? box.left : box.right, y: at - 5, "text-anchor": "end" }, text3)
       );
     }
-    const order = shown.map((one3, s) => s).sort((a, b) => isBar(kindOf2(shown[b])) - isBar(kindOf2(shown[a])));
-    const lanes = order.filter((s) => isBar(kindOf2(shown[s])));
-    if (lanes.length) drawBars(layers.marks, lanes.map((s) => shown[s]), lanes.map((s) => pairs3[s]), { place: place2, value, slot, look: look2, lying, stack, touching, chart });
+    const order = shown.map((one3, s) => s).sort((a, b) => isBar(kindOf4(shown[b])) - isBar(kindOf4(shown[a])));
+    const lanes = order.filter((s) => isBar(kindOf4(shown[s])));
+    if (lanes.length) drawBars(layers.marks, lanes.map((s) => shown[s]), lanes.map((s) => pairs3[s]), { place: place3, value, slot, look: look2, lying, stack, touching, chart });
     for (const s of order) {
-      const kind = kindOf2(shown[s]);
-      if (kind === "candle") drawRanges(layers.marks, shown[s], pairs3[s], { place: place2, value, slot, kind });
-      else if (!isBar(kind)) drawLine(layers.marks, shown[s], pairs3[s], { place: place2, value, chart, area: kind === "area", stack, box });
+      const kind = kindOf4(shown[s]);
+      if (kind === "candle") drawRanges(layers.marks, shown[s], pairs3[s], { place: place3, value, slot, kind });
+      else if (!isBar(kind)) drawLine(layers.marks, shown[s], pairs3[s], { place: place3, value, chart, area: kind === "area", stack, box });
     }
     const ends = shown.map((one3, s) => {
       const i = goalPairs[s].findLastIndex(Boolean);
-      return i < 0 ? null : { one: one3, x: place2(i), y: value(goalPairs[s][i][1]) };
+      return i < 0 ? null : { one: one3, x: place3(i), y: value(goalPairs[s][i][1]) };
     }).filter(Boolean);
     if (!barred && !stack) nameEnds(chart, layers.labels, ends, box);
     if (options.animate === "pulse") for (const { one: one3, x: cx, y: cy } of ends) layers.marks.append(svg("circle", { cx, cy, r: 5, class: `pulse wui-c${one3.slot}` }));
@@ -3408,18 +5176,18 @@
       nearest: (px_, py) => {
         const point2 = lying ? py : px_;
         let [a, b] = [0, n - 1];
-        const way2 = Math.sign(place2(b) - place2(a)) || 1;
+        const way2 = Math.sign(place3(b) - place3(a)) || 1;
         while (b - a > 1) {
           const middle = a + b >> 1;
-          if ((place2(middle) - point2) * way2 < 0) a = middle;
+          if ((place3(middle) - point2) * way2 < 0) a = middle;
           else b = middle;
         }
-        return Math.abs(place2(a) - point2) <= Math.abs(place2(b) - point2) ? a : b;
+        return Math.abs(place3(a) - point2) <= Math.abs(place3(b) - point2) ? a : b;
       },
-      anchor: (i) => lying ? { x: box.left + 26, y: place2(i) } : { x: place2(i), y: box.top - 14 },
+      anchor: (i) => lying ? { x: box.left + 26, y: place3(i) } : { x: place3(i), y: box.top - 14 },
       hover: (i) => {
-        const dots = shown.map((one3, s) => !isBar(kindOf2(one3)) && kindOf2(one3) !== "candle" && goalPairs[s][i] && svg("circle", { cx: place2(i), cy: value(goalPairs[s][i][1]), r: 5, class: `wui-c${one3.slot}` })).filter(Boolean);
-        return [barred ? null : svg("line", { x1: place2(i), x2: place2(i), y1: box.top, y2: box.bottom }), ...dots].filter(Boolean);
+        const dots = shown.map((one3, s) => !isBar(kindOf4(one3)) && kindOf4(one3) !== "candle" && goalPairs[s][i] && svg("circle", { cx: place3(i), cy: value(goalPairs[s][i][1]), r: 5, class: `wui-c${one3.slot}` })).filter(Boolean);
+        return [barred ? null : svg("line", { x1: place3(i), x2: place3(i), y1: box.top, y2: box.bottom }), ...dots].filter(Boolean);
       },
       head: (i) => words5(x.values[i]),
       rows: (i) => {
@@ -3446,7 +5214,7 @@
     layer.lastUnder = { at, half };
     layer.append(svg("text", { x: px(at), y: height - 8, "text-anchor": "middle" }, text3));
   }
-  function drawLine(layer, one3, pairs3, { place: place2, value, chart, area, stack, box }) {
+  function drawLine(layer, one3, pairs3, { place: place3, value, chart, area, stack, box }) {
     const { options, look: look2 } = chart;
     const curve2 = options.curve || look2.curve;
     const runs = [];
@@ -3458,14 +5226,14 @@
     const group3 = svg("g", { class: `wui-c${one3.slot}` });
     if (options.gaps === "bridge") runs.slice(1).forEach((run, r) => {
       const [a, b] = [runs[r].at(-1), run[0]];
-      group3.append(svg("path", { d: `M${place2(a)},${value(pairs3[a][1])}L${place2(b)},${value(pairs3[b][1])}`, class: "line bridge" }));
+      group3.append(svg("path", { d: `M${place3(a)},${value(pairs3[a][1])}L${place3(b)},${value(pairs3[b][1])}`, class: "line bridge" }));
     });
     for (const run of runs) {
-      const points = run.map((i) => [place2(i), value(pairs3[i][1])]);
+      const points = run.map((i) => [place3(i), value(pairs3[i][1])]);
       if (points.length > 1) {
         const line2 = path(points, curve2);
         if (area || one3.from) {
-          const floor = run.map((i) => [place2(i), value(pairs3[i][0])]).reverse();
+          const floor = run.map((i) => [place3(i), value(pairs3[i][0])]).reverse();
           group3.append(svg("path", { d: `${line2}L${floor[0]}${path(floor, curve2).replace(/^M[^A-Z]*/, "")}Z`, class: stack ? "fill solid" : one3.from ? "fill between" : "fill" }));
         }
         group3.append(svg("path", { d: line2, class: options.dashed?.includes(one3.key) ? "line dashed" : "line" }));
@@ -3480,20 +5248,20 @@
     }
     layer.append(group3);
   }
-  function drawRanges(layer, one3, pairs3, { place: place2, value, slot, kind }) {
+  function drawRanges(layer, one3, pairs3, { place: place3, value, slot, kind }) {
     const thick = Math.max(3, Math.min(18, slot * 0.6));
     pairs3.forEach((pair, i) => {
       if (!pair) return;
-      const x = place2(i);
-      const [open, close] = [value(pair[0]), value(pair[1])];
+      const x = place3(i);
+      const [open2, close] = [value(pair[0]), value(pair[1])];
       const rose = pair[1] >= pair[0];
       const group3 = svg("g", { class: `candle wui-c${rose ? 1 : 2}${rose ? "" : " fell"}`, "data-i": i });
       if (kind === "candle" && one3.high && one3.high[i] !== null && one3.low[i] !== null) group3.append(svg("line", { x1: x, x2: x, y1: value(one3.high[i]), y2: value(one3.low[i]) }));
-      group3.append(svg("rect", { x: px(x - thick / 2), width: px(thick), y: Math.min(open, close), height: Math.max(1.5, Math.abs(close - open)) }));
+      group3.append(svg("rect", { x: px(x - thick / 2), width: px(thick), y: Math.min(open2, close), height: Math.max(1.5, Math.abs(close - open2)) }));
       layer.append(group3);
     });
   }
-  function drawBars(layer, shown, pairs3, { place: place2, value, slot, look: look2, lying, stack, touching, chart }) {
+  function drawBars(layer, shown, pairs3, { place: place3, value, slot, look: look2, lying, stack, touching, chart }) {
     const lanes = stack ? 1 : shown.length;
     const thick = touching ? Math.max(1, slot - 1) : Math.max(1, Math.min(lanes === 1 ? 32 : 24, slot * 0.76 / lanes - (lanes > 1 ? 2 : 0)));
     const base = value(chart.options.scale === "log" ? 1e-9 : 0);
@@ -3503,12 +5271,12 @@
       pairs3[s].forEach((pair, i) => {
         if (!pair || pair[0] === pair[1]) return;
         const lane = look2.rtl && !lying ? lanes - 1 - s : s;
-        const across = place2(i) - whole2 / 2 + (stack ? 0 : lane * (thick + 2));
-        const later2 = stack && shown.some((_, k) => k > s && pairs3[k][i] && Math.sign(pairs3[k][i][1]) === Math.sign(pair[1]));
+        const across = place3(i) - whole2 / 2 + (stack ? 0 : lane * (thick + 2));
+        const later3 = stack && shown.some((_, k) => k > s && pairs3[k][i] && Math.sign(pairs3[k][i][1]) === Math.sign(pair[1]));
         const [a, b] = [pair[0] === 0 ? base : value(pair[0]), value(pair[1])];
-        const gap = later2 && Math.abs(b - a) > 3 ? 2 : 0;
+        const gap = later3 && Math.abs(b - a) > 3 ? 2 : 0;
         const own5 = chart.valueColour(one3.values[i] ?? pair[1], Math.min(0, ...one3.values.filter((v) => v !== null)), Math.max(...one3.values.filter((v) => v !== null)));
-        group3.append(svg("path", { d: bar(across, thick, a, b - Math.sign(b - a) * gap, later2 ? 0 : one3.from ? 0 : look2.round, lying), "data-i": i, class: one3.slots ? `wui-c${one3.slots[i]}` : "" }));
+        group3.append(svg("path", { d: bar(across, thick, a, b - Math.sign(b - a) * gap, later3 ? 0 : one3.from ? 0 : look2.round, lying), "data-i": i, class: one3.slots ? `wui-c${one3.slots[i]}` : "" }));
         if (own5) group3.lastChild.style.setProperty("fill", own5);
       });
       layer.append(group3);
@@ -3598,9 +5366,9 @@
       const middle = (a + b) / 2;
       return { part, a, b, x: cx + r * 0.6 * Math.sin(middle * 2 * Math.PI), y: cy - r * 0.6 * Math.cos(middle * 2 * Math.PI) };
     });
-    for (const mark2 of scale.marks.slice(1)) {
-      layers.grid.append(svg("circle", { cx, cy, r: px(mark2 / scale.high * outer), class: "mark" }));
-      layers.labels.append(svg("text", { x: cx, y: px(cy - mark2 / scale.high * outer), dy: "0.34em", "text-anchor": "middle", class: "small" }, number8(mark2)));
+    for (const mark3 of scale.marks.slice(1)) {
+      layers.grid.append(svg("circle", { cx, cy, r: px(mark3 / scale.high * outer), class: "mark" }));
+      layers.labels.append(svg("text", { x: cx, y: px(cy - mark3 / scale.high * outer), dy: "0.34em", "text-anchor": "middle", class: "small" }, number8(mark3)));
     }
     return {
       n: places.length,
@@ -3628,7 +5396,7 @@
       return [px(cx + r * Math.sin(i / n * 2 * Math.PI)), px(cy - r * Math.cos(i / n * 2 * Math.PI))];
     };
     const web = (value) => `M${names.map((_, i) => at(i, value).join(",")).join("L")}Z`;
-    for (const mark2 of scale.marks.slice(1)) layers.grid.append(svg("path", { d: web(mark2), class: "mark" }));
+    for (const mark3 of scale.marks.slice(1)) layers.grid.append(svg("path", { d: web(mark3), class: "mark" }));
     const number8 = numberText(scale);
     names.forEach((name, i) => {
       const [x, y] = at(i, scale.high);
@@ -3637,8 +5405,8 @@
       layers.axis.append(svg("text", { x: px(x + side2 * 8), y: px(y - Math.cos(i / n * 2 * Math.PI) * 10), dy: "0.35em", "text-anchor": Math.abs(side2) < 0.2 ? "middle" : side2 > 0 === !look2.rtl ? "start" : "end" }, chart.fit(name, 96)));
     });
     const every2 = Math.ceil(13 / Math.max(1, outer / (scale.marks.length - 1)));
-    scale.marks.forEach((mark2, i) => {
-      if (i && i % every2 === 0 && i < scale.marks.length - 1) layers.labels.append(svg("text", { x: cx + (look2.rtl ? -4 : 4), y: at(0, mark2)[1], dy: "0.34em", class: "small" }, number8(mark2)));
+    scale.marks.forEach((mark3, i) => {
+      if (i && i % every2 === 0 && i < scale.marks.length - 1) layers.labels.append(svg("text", { x: cx + (look2.rtl ? -4 : 4), y: at(0, mark3)[1], dy: "0.34em", class: "small" }, number8(mark3)));
     });
     live2.forEach((one3) => {
       const real = one3.values.map((value, i) => [i, value]).filter(([, value]) => value !== null);
@@ -3682,17 +5450,17 @@
     const xs = numbers(...edges(all3.map((point2) => point2.x)), Math.floor(width / 90));
     const ys = numbers(...edges(all3.map((point2) => point2.y)), Math.floor(height / 52));
     const [sayX, sayY] = [numberText(xs, options.unitX), numberText(ys, options.unit)];
-    const left = Math.ceil(Math.max(...ys.marks.map((mark2) => chart.measure(sayY(mark2))))) + 10;
+    const left = Math.ceil(Math.max(...ys.marks.map((mark3) => chart.measure(sayY(mark3))))) + 10;
     const box = { left: look2.rtl ? 18 : left, right: width - (look2.rtl ? left : 18), top: 14, bottom: height - 26 };
     const X = (v) => px(look2.rtl ? box.right - (v - xs.low) / (xs.high - xs.low) * (box.right - box.left) : box.left + (v - xs.low) / (xs.high - xs.low) * (box.right - box.left));
     const Y = (v) => px(box.bottom - (v - ys.low) / (ys.high - ys.low) * (box.bottom - box.top));
-    for (const mark2 of ys.marks) {
-      layers.grid.append(svg("line", { x1: box.left, x2: box.right, y1: Y(mark2), y2: Y(mark2), class: mark2 === 0 ? "zero" : "mark" }));
-      layers.axis.append(svg("text", { x: look2.rtl ? box.right + 8 : box.left - 8, y: Y(mark2), dy: "0.34em", "text-anchor": "end" }, sayY(mark2)));
+    for (const mark3 of ys.marks) {
+      layers.grid.append(svg("line", { x1: box.left, x2: box.right, y1: Y(mark3), y2: Y(mark3), class: mark3 === 0 ? "zero" : "mark" }));
+      layers.axis.append(svg("text", { x: look2.rtl ? box.right + 8 : box.left - 8, y: Y(mark3), dy: "0.34em", "text-anchor": "end" }, sayY(mark3)));
     }
-    for (const mark2 of xs.marks) {
-      layers.grid.append(svg("line", { x1: X(mark2), x2: X(mark2), y1: box.top, y2: box.bottom, class: mark2 === 0 ? "zero" : "mark" }));
-      layers.axis.append(svg("text", { x: X(mark2), y: height - 8, "text-anchor": "middle" }, sayX(mark2)));
+    for (const mark3 of xs.marks) {
+      layers.grid.append(svg("line", { x1: X(mark3), x2: X(mark3), y1: box.top, y2: box.bottom, class: mark3 === 0 ? "zero" : "mark" }));
+      layers.axis.append(svg("text", { x: X(mark3), y: height - 8, "text-anchor": "middle" }, sayX(mark3)));
     }
     const bubbles = options.type === "bubble";
     const largest2 = reduce(all3.map((point2) => point2.size || 0), Math.max)[0] || 1;
@@ -3954,11 +5722,11 @@
           if (!this.table.hidden) this.fillTable();
         }
         /** One more point at the end, and the oldest one out: for values that keep coming. */
-        push(row, { keep: keep2 } = {}) {
+        push(row, { keep: keep3 } = {}) {
           this.source ||= tidy([]);
           const { rows } = this.source;
-          const place2 = (rows.at(-1)?.["#"] ?? rows.length) + 1;
-          this.source = { ...this.source, rows: [...rows, tidyRow(row, place2, this.options.type)].slice(-(keep2 || Math.max(60, rows.length))) };
+          const place3 = (rows.at(-1)?.["#"] ?? rows.length) + 1;
+          this.source = { ...this.source, rows: [...rows, tidyRow(row, place3, this.options.type)].slice(-(keep3 || Math.max(60, rows.length))) };
           this.build();
           this.later();
         }
@@ -4266,28 +6034,28 @@
   var chart_exports = {};
   __export(chart_exports, {
     make: () => make,
-    start: () => start17
+    start: () => start26
   });
   function read3({ dataset: d }) {
     const options = { type: d.type || "line", stack: "stack" in d, lying: "lying" in d };
     if (d.stack === "bars") options.stack = "bars";
-    if (d.kinds) options.kinds = Object.fromEntries(list(d.kinds).map(split));
+    if (d.kinds) options.kinds = Object.fromEntries(list2(d.kinds).map(split));
     for (const name of ["curve", "gaps", "scale", "animate", "legend", "group", "size", "label", "middle"]) if (d[name]) options[name] = d[name];
     for (const name of ["min", "max", "bins", "duration"]) if (d[name]) options[name] = Number(d[name]);
     if (d.wuiColors) options.colors = d.wuiColors;
     if ("points" in d) options.points = d.points || true;
-    if (d.dashed) options.dashed = list(d.dashed);
+    if (d.dashed) options.dashed = list2(d.dashed);
     if ("half" in d) options.half = true;
     if ("empty" in d) options.empty = true;
     if (d.unitX) options.unitX = d.unitX;
     if (d.x) options.x = d.x;
-    else if (d.live) options.x = options.type === "histogram" ? list(d.live)[0] : "time";
-    if (d.y) options.y = list(d.y);
-    if (d.names) options.names = Object.fromEntries(list(d.names).map(split));
+    else if (d.live) options.x = options.type === "histogram" ? list2(d.live)[0] : "time";
+    if (d.y) options.y = list2(d.y);
+    if (d.names) options.names = Object.fromEntries(list2(d.names).map(split));
     if (d.unit) options.unit = d.unit;
     if (d.height) options.height = Number(d.height);
     if (d.goal) options.goals = d.goal.split(";").map(split).map(([value, name]) => ({ value: Number(value), name }));
-    if (d.bands) options.bands = list(d.bands).map((one3) => /^(-?[\d.]*)-(-?[\d.]*):?(.*)$/.exec(one3)).filter(Boolean).map(([, from2, to, tone2]) => ({ from: from2 === "" ? void 0 : Number(from2), to: to === "" ? void 0 : Number(to), tone: tone2 }));
+    if (d.bands) options.bands = list2(d.bands).map((one3) => /^(-?[\d.]*)-(-?[\d.]*):?(.*)$/.exec(one3)).filter(Boolean).map(([, from2, to, tone2]) => ({ from: from2 === "" ? void 0 : Number(from2), to: to === "" ? void 0 : Number(to), tone: tone2 }));
     return options;
   }
   function nextPlace(chart, name = "time") {
@@ -4302,7 +6070,7 @@
     if (!answer.ok) throw new Error(String(answer.status));
     return (answer.headers.get("Content-Type") || "").includes("json") ? answer.json() : answer.text();
   }
-  function start17(element) {
+  function start26(element) {
     const before2 = frames.get(element);
     const back = before2?.contains(element);
     const own5 = back ? before2 : element.localName === "table" ? h("figure", {}, element.caption && h("figcaption", {}, element.caption.textContent)) : null;
@@ -4344,7 +6112,7 @@
       load2();
     });
     if (element.dataset.live) {
-      const names = list(element.dataset.live);
+      const names = list2(element.dataset.live);
       const offs = names.map((name) => on(name, () => {
         chart.waits ||= setTimeout(() => {
           chart.waits = 0;
@@ -4371,7 +6139,7 @@
     if (data2 !== void 0) chart.update(data2);
     return chart;
   }
-  var charts, frames, list, split;
+  var charts, frames, list2, split;
   var init_chart2 = __esm({
     "src/js/behaviours/chart.js"() {
       init_dom();
@@ -4381,7 +6149,7 @@
       init_data();
       charts = /* @__PURE__ */ new WeakMap();
       frames = /* @__PURE__ */ new WeakMap();
-      list = (text3) => (text3 || "").split(text3?.includes(";") ? ";" : " ").map((one3) => one3.trim()).filter(Boolean);
+      list2 = (text3) => (text3 || "").split(text3?.includes(";") ? ";" : " ").map((one3) => one3.trim()).filter(Boolean);
       split = (one3) => /^([^:]*):?(.*)$/s.exec(one3).slice(1).map((part) => part.trim());
     }
   });
@@ -4389,12 +6157,12 @@
   // src/js/behaviours/dial.js
   var dial_exports = {};
   __export(dial_exports, {
-    start: () => start18
+    start: () => start27
   });
-  function start18(element) {
-    const made2 = wrap(element, 'input[type="range"]', "wui-dial");
-    if (!made2) return;
-    const { box, control: input } = made2;
+  function start27(element) {
+    const made3 = wrap(element, 'input[type="range"]', "wui-dial");
+    if (!made3) return;
+    const { box, control: input } = made3;
     const hue = element.dataset.wui === "hue";
     const sweep = hue ? 360 : 270;
     box.classList.toggle("wui-dial-hue", hue);
@@ -4480,7 +6248,7 @@
       measured.disconnect();
       ring2.remove();
       middle.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_dial = __esm({
@@ -4500,37 +6268,37 @@
     const own5 = href && safe2(href) ? h("a", { ...attributes2, href }, inside) : items2 || src ? h("span", attributes2, inside) : h("button", { type: "button", ...attributes2 }, inside);
     return h("li", {}, own5, Array.isArray(items2) && h("ul", {}, build(items2)));
   }
-  function prepare(list4) {
-    for (const item of list4.children) {
+  function prepare(list5) {
+    for (const item of list5.children) {
       const custom = item.querySelector(":scope > [data-panel]");
       if (custom && !item.querySelector(":scope > div")) item.append(h("div", { "data-src": custom.dataset.panel }));
       const own5 = item.querySelector(":scope > [data-src]:not(div)");
       if (own5 && !item.querySelector(":scope > ul")) item.append(h("ul", { "data-src": own5.dataset.src }));
     }
   }
-  async function fill(list4, then, retry = () => fill(list4, then)) {
-    if (!list4.dataset.src || list4.getAttribute("aria-busy") === "true") return false;
-    const address2 = list4.dataset.src;
-    const keep2 = [...list4.querySelectorAll(":scope > .wui-menu-back")];
-    list4.setAttribute("aria-busy", "true");
-    list4.replaceChildren(...keep2, h("li", { class: "wui-menu-wait" }, h("span", { class: "wui-spinner", role: "status", "aria-label": t("loading") })));
+  async function fill(list5, then, retry = () => fill(list5, then)) {
+    if (!list5.dataset.src || list5.getAttribute("aria-busy") === "true") return false;
+    const address2 = list5.dataset.src;
+    const keep3 = [...list5.querySelectorAll(":scope > .wui-menu-back")];
+    list5.setAttribute("aria-busy", "true");
+    list5.replaceChildren(...keep3, h("li", { class: "wui-menu-wait" }, h("span", { class: "wui-spinner", role: "status", "aria-label": t("loading") })));
     try {
       const data2 = await askServer(address2, {});
       const items2 = Array.isArray(data2) ? data2 : data2?.items;
       if (!Array.isArray(items2)) throw new Error("wui: a menu level is a list of entries.");
-      const made2 = build(items2);
-      delete list4.dataset.src;
-      list4.replaceChildren(...keep2, ...made2.length ? made2 : [h("li", { class: "wui-menu-wait" }, t("nothing"))]);
-      then(list4);
+      const made3 = build(items2);
+      delete list5.dataset.src;
+      list5.replaceChildren(...keep3, ...made3.length ? made3 : [h("li", { class: "wui-menu-wait" }, t("nothing"))]);
+      then(list5);
       return true;
     } catch {
-      list4.replaceChildren(...keep2, h("li", { class: "wui-menu-wait" }, h("button", { type: "button", on: { click: (event) => {
+      list5.replaceChildren(...keep3, h("li", { class: "wui-menu-wait" }, h("button", { type: "button", on: { click: (event) => {
         event.stopPropagation();
         retry();
       } } }, `${t("notLoaded")} ${t("again")}`)));
       return false;
     } finally {
-      list4.removeAttribute("aria-busy");
+      list5.removeAttribute("aria-busy");
     }
   }
   function card({ title = "", text: text3, image, href, badge: badge2, date: date3 }) {
@@ -4547,23 +6315,23 @@
   }
   async function fillPanel(panel, retry) {
     if (!panel.dataset.src || panel.getAttribute("aria-busy") === "true") return false;
-    const keep2 = [...panel.querySelectorAll(":scope > .wui-menu-back")];
+    const keep3 = [...panel.querySelectorAll(":scope > .wui-menu-back")];
     panel.setAttribute("aria-busy", "true");
-    panel.replaceChildren(...keep2, h("div", { class: "wui-menu-cards wui-menu-ghost", role: "status", "aria-label": t("loading") }, h("i"), h("i"), h("i")));
+    panel.replaceChildren(...keep3, h("div", { class: "wui-menu-cards wui-menu-ghost", role: "status", "aria-label": t("loading") }, h("i"), h("i"), h("i")));
     try {
       const data2 = await askServer(panel.dataset.src, {}, { html: true });
-      const place2 = h("div", { class: "wui-menu-content" });
-      if (data2.html === void 0) place2.append(...content(data2));
-      else if (globalThis.WebLogic?.dom) WebLogic.dom.swap(place2, data2.html);
-      else if (place2.setHTML) place2.setHTML(data2.html);
+      const place3 = h("div", { class: "wui-menu-content" });
+      if (data2.html === void 0) place3.append(...content(data2));
+      else if (globalThis.WebLogic?.dom) WebLogic.dom.swap(place3, data2.html);
+      else if (place3.setHTML) place3.setHTML(data2.html);
       else throw new Error("wui: HTML in a menu needs WebLogic, or a browser with setHTML.");
       delete panel.dataset.src;
-      panel.replaceChildren(...keep2, place2);
-      globalThis.WebLogic?.enhance?.(place2);
+      panel.replaceChildren(...keep3, place3);
+      globalThis.WebLogic?.enhance?.(place3);
       return true;
     } catch (error) {
       if (!error?.status) console.warn("wui: a menu panel could not be filled.", error);
-      panel.replaceChildren(...keep2, h("p", { class: "wui-menu-wait" }, h("button", { type: "button", class: "wui-button wui-line wui-small", on: { click: (event) => {
+      panel.replaceChildren(...keep3, h("p", { class: "wui-menu-wait" }, h("button", { type: "button", class: "wui-button wui-line wui-small", on: { click: (event) => {
         event.stopPropagation();
         retry();
       } } }, `${t("notLoaded")} ${t("again")}`)));
@@ -4593,41 +6361,41 @@
   // src/js/behaviours/dropdown.js
   var dropdown_exports = {};
   __export(dropdown_exports, {
-    start: () => start19
+    start: () => start28
   });
-  function start19(button2) {
+  function start28(button2) {
     const root = button2.nextElementSibling;
     if (root?.localName !== "ul") return;
     if (button2.dataset.src && root.children.length === 0) root.dataset.src = button2.dataset.src;
     const undo = [];
     const levels = [];
-    function build4(list4, opener, level) {
-      prepare(list4);
-      list4.id ||= id("menu");
-      list4.classList.add("wui-menu", "wui-dropdown");
-      list4.popover = level === 1 ? "auto" : "manual";
-      list4.setAttribute("role", "menu");
-      list4.setAttribute("aria-label", opener.textContent.trim());
-      list4.dataset.level = level;
-      if (!levels.includes(list4)) levels.push(list4);
+    function build4(list5, opener, level) {
+      prepare(list5);
+      list5.id ||= id("menu");
+      list5.classList.add("wui-menu", "wui-dropdown");
+      list5.popover = "manual";
+      list5.setAttribute("role", "menu");
+      list5.setAttribute("aria-label", opener.textContent.trim());
+      list5.dataset.level = level;
+      if (!levels.includes(list5)) levels.push(list5);
       opener.setAttribute("aria-haspopup", "menu");
       opener.setAttribute("aria-expanded", "false");
-      opener.setAttribute("aria-controls", list4.id);
-      for (const item of list4.children) {
+      opener.setAttribute("aria-controls", list5.id);
+      for (const item of list5.children) {
         item.setAttribute("role", "none");
         let entry2 = [...item.children].find((one3) => one3.matches("a, button, span"));
         const inner = child(item);
         if (!entry2) continue;
         if (entry2.localName === "span") {
-          const made2 = h("button", { type: "button" }, ...entry2.childNodes);
-          for (const { name, value } of entry2.attributes) made2.setAttribute(name, value);
-          entry2.replaceWith(made2);
+          const made3 = h("button", { type: "button" }, ...entry2.childNodes);
+          for (const { name, value } of entry2.attributes) made3.setAttribute(name, value);
+          entry2.replaceWith(made3);
           const old = entry2;
           undo.push(() => {
-            old.append(...made2.childNodes);
-            made2.replaceWith(old);
+            old.append(...made3.childNodes);
+            made3.replaceWith(old);
           });
-          entry2 = made2;
+          entry2 = made3;
         }
         if (!entry2.hasAttribute("role")) entry2.setAttribute("role", entry2.hasAttribute("aria-checked") ? "menuitemcheckbox" : "menuitem");
         entry2.tabIndex = -1;
@@ -4638,6 +6406,12 @@
           entry2.setAttribute("aria-keyshortcuts", entry2.dataset.keys.replaceAll(" ", "+").replace("Ctrl", "Control"));
           undo.push(() => keys2.remove());
         }
+        const more = entry2.querySelector("small");
+        if (more) {
+          more.id ||= id("about");
+          entry2.setAttribute("aria-label", titleOf(entry2));
+          entry2.setAttribute("aria-describedby", more.id);
+        }
         if (inner && level < DEEPEST) build4(inner, entry2, level + 1);
         else if (inner) {
           console.warn(`wui: a menu has at most ${DEEPEST} levels.`, inner);
@@ -4646,62 +6420,100 @@
       }
     }
     build4(root, button2, 1);
-    const isOpen = (list4) => list4.matches(":popover-open");
-    const openerOf = (list4) => list4 === root ? button2 : list4.parentElement.querySelector(":scope > [aria-controls]");
-    const items2 = (list4) => [...list4.querySelectorAll(":scope > li > :is(a, button)")].filter((one3) => !one3.disabled);
-    function open(list4, focus = 0) {
-      if (!isOpen(list4)) {
-        if (list4 !== root) {
-          for (const other2 of list4.parentElement.parentElement.querySelectorAll("ul")) if (other2 !== list4 && !list4.contains(other2) && isOpen(other2)) other2.hidePopover();
-        }
-        anchor(openerOf(list4), list4);
-        list4.showPopover();
-        if (list4 !== root) noteSide(list4, list4.parentElement.closest("ul"));
-      }
-      openerOf(list4).setAttribute("aria-expanded", "true");
-      if (list4.dataset.src) {
-        fill(list4, () => build4(list4, openerOf(list4), Number(list4.dataset.level)), () => open(list4)).then((came) => {
-          if (!came) return;
-          openerOf(list4).setAttribute("aria-expanded", String(isOpen(list4)));
-          const here = document.activeElement;
-          if (focus !== null && isOpen(list4) && (list4.contains(here) || here === openerOf(list4) || here === document.body)) items2(list4).at(focus)?.focus();
+    const autoClose = button2.dataset.wuiAutoclose ?? "true";
+    const float = floating(button2, root, {
+      kind: "menu",
+      placement: button2.dataset.wuiPlacement ?? (button2.closest(".wui-menu") ? "end-start" : void 0),
+      offset: button2.dataset.wuiOffset,
+      autoClose,
+      onHide() {
+        levels.slice(1).forEach((list5) => list5.matches(":popover-open") && list5.hidePopover());
+        levels.forEach((list5) => {
+          list5.querySelector(":scope > .wui-menu-back-item")?.remove();
+          list5.classList.remove("wui-menu-over", "wui-menu-under");
         });
-      } else if (focus !== null) items2(list4).at(focus)?.focus();
+        levels.slice(1).forEach((list5) => list5.parentElement.querySelector(":scope > [aria-controls]")?.setAttribute("aria-expanded", "false"));
+      }
+    });
+    const isOpen = (list5) => list5.matches(":popover-open");
+    const narrow = matchMedia("(width < 36rem)");
+    const byHover = button2.dataset.wuiSubmenu !== "click";
+    const delay = Number(button2.dataset.wuiSubmenuDelay ?? 160) || 0;
+    function over(list5) {
+      const back = h("button", { type: "button", class: "wui-menu-back", role: "menuitem", tabindex: "-1" }, t("goBack"));
+      list5.prepend(h("li", { role: "none", class: "wui-menu-back-item" }, back));
+      list5.classList.add("wui-menu-over");
+      anchor(button2, list5);
+      list5.parentElement.closest("ul").classList.add("wui-menu-under");
     }
-    function close(list4) {
-      list4.querySelectorAll("ul").forEach((inner) => isOpen(inner) && inner.hidePopover());
-      if (isOpen(list4)) list4.hidePopover();
-      openerOf(list4).setAttribute("aria-expanded", "false");
+    function uncover(list5) {
+      if (!list5.classList.contains("wui-menu-over")) return;
+      list5.querySelector(":scope > .wui-menu-back-item")?.remove();
+      list5.classList.remove("wui-menu-over");
+      list5.parentElement.closest("ul")?.classList.remove("wui-menu-under");
+    }
+    const openerOf = (list5) => list5 === root ? button2 : list5.parentElement.querySelector(":scope > [aria-controls]");
+    const items2 = (list5) => [...list5.querySelectorAll(":scope > li > :is(a, button)")].filter((one3) => !one3.disabled);
+    function open2(list5, focus = 0) {
+      if (list5 === root && !isOpen(root)) {
+        float.show();
+        if (!float.isShown) return;
+      }
+      if (!isOpen(list5)) {
+        if (list5 !== root) {
+          for (const other2 of list5.parentElement.parentElement.querySelectorAll("ul")) if (other2 !== list5 && !list5.contains(other2) && isOpen(other2)) other2.hidePopover();
+        }
+        if (list5 !== root && narrow.matches) over(list5);
+        else anchor(openerOf(list5), list5);
+        list5.showPopover();
+        if (list5 !== root && !narrow.matches) noteSide(list5, list5.parentElement.closest("ul"));
+      }
+      openerOf(list5).setAttribute("aria-expanded", "true");
+      if (list5.dataset.src) {
+        fill(list5, () => build4(list5, openerOf(list5), Number(list5.dataset.level)), () => open2(list5)).then((came) => {
+          if (!came) return;
+          openerOf(list5).setAttribute("aria-expanded", String(isOpen(list5)));
+          const here = document.activeElement;
+          if (focus !== null && isOpen(list5) && (list5.contains(here) || here === openerOf(list5) || here === document.body)) items2(list5).at(focus)?.focus();
+        });
+      } else if (focus !== null) items2(list5).at(focus)?.focus();
+    }
+    function close(list5) {
+      if (list5 === root) return void float.hide();
+      list5.querySelectorAll("ul").forEach((inner) => {
+        if (isOpen(inner)) inner.hidePopover();
+        uncover(inner);
+      });
+      if (isOpen(list5)) list5.hidePopover();
+      uncover(list5);
+      openerOf(list5).setAttribute("aria-expanded", "false");
     }
     const stop = new AbortController();
     const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal: stop.signal });
-    on2(button2, "click", () => isOpen(root) ? close(root) : open(root));
-    on2(button2, "pointerdown", () => {
-      if (isOpen(root)) addEventListener("click", (event) => button2.contains(event.target) && (event.stopImmediatePropagation(), close(root)), { capture: true, once: true });
-    });
+    on2(button2, "click", () => isOpen(root) ? close(root) : open2(root));
     on2(button2, "keydown", (event) => {
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       event.preventDefault();
-      open(root, event.key === "ArrowDown" ? 0 : -1);
-    });
-    on2(root, "toggle", (event) => {
-      if (event.target !== root || event.newState !== "closed") return;
-      levels.slice(1).forEach((list4) => isOpen(list4) && list4.hidePopover());
-      [button2, ...levels.slice(1).map(openerOf)].forEach((one3) => one3.setAttribute("aria-expanded", "false"));
-      if (root.contains(document.activeElement) || document.activeElement === document.body) button2.focus();
+      open2(root, event.key === "ArrowDown" ? 0 : -1);
     });
     on2(root, "click", (event) => {
       const entry2 = event.target.closest("a, button");
       if (!entry2 || !root.contains(entry2)) return;
+      if (entry2.getAttribute("aria-disabled") === "true") return void event.preventDefault();
+      if (entry2.classList.contains("wui-menu-back")) {
+        const list5 = entry2.closest("ul");
+        close(list5);
+        return openerOf(list5).focus();
+      }
       const inner = child(entry2.parentElement);
-      if (inner) return open(inner, event.detail === 0 ? 0 : null);
+      if (inner) return open2(inner, event.detail === 0 || narrow.matches ? 0 : null);
       if (entry2.getAttribute("role") === "menuitemcheckbox") entry2.setAttribute("aria-checked", String(entry2.getAttribute("aria-checked") !== "true"));
       else if (entry2.getAttribute("role") === "menuitemradio") items2(entry2.closest("ul")).filter((one3) => one3.getAttribute("role") === "menuitemradio").forEach((one3) => one3.setAttribute("aria-checked", String(one3 === entry2)));
-      else {
+      else if (autoClose === "true" || autoClose === "inside") {
         close(root);
         button2.focus();
       }
-      entry2.dispatchEvent(new CustomEvent("wui:choose", { bubbles: true, detail: { value: entry2.value || entry2.dataset.value || entry2.firstChild.textContent.trim(), checked: entry2.getAttribute("aria-checked") } }));
+      entry2.dispatchEvent(new CustomEvent("wui:choose", { bubbles: true, detail: { value: entry2.value || entry2.dataset.value || titleOf(entry2), checked: entry2.getAttribute("aria-checked") } }));
     });
     let timer2 = 0;
     on2(root, "pointerover", (event) => {
@@ -4710,29 +6522,30 @@
       if (!entry2) return;
       entry2.focus({ preventScroll: true });
       clearTimeout(timer2);
+      if (!byHover || narrow.matches) return;
       timer2 = setTimeout(() => {
         const inner = child(entry2.parentElement);
-        if (inner) open(inner, null);
+        if (inner && entry2.getAttribute("aria-disabled") !== "true") open2(inner, null);
         else entry2.closest("ul").querySelectorAll(":scope > li > ul").forEach((other2) => isOpen(other2) && close(other2));
-      }, 160);
+      }, delay);
     });
     on2(root, "keydown", (event) => {
       const here = event.target.closest("a, button");
-      const list4 = here?.closest("ul");
-      if (!list4) return;
-      const all3 = items2(list4);
+      const list5 = here?.closest("ul");
+      if (!list5) return;
+      const all3 = items2(list5);
       const at = all3.indexOf(here);
-      const rtl2 = getComputedStyle(list4).direction === "rtl";
+      const rtl2 = getComputedStyle(list5).direction === "rtl";
       const inner = child(here.parentElement);
       const { key } = event;
       if (key === "ArrowDown") all3[(at + 1) % all3.length].focus();
       else if (key === "ArrowUp") all3[(at - 1 + all3.length) % all3.length].focus();
       else if (key === "Home") all3[0].focus();
       else if (key === "End") all3.at(-1).focus();
-      else if (key === (rtl2 ? "ArrowLeft" : "ArrowRight") && inner) open(inner);
-      else if ((key === (rtl2 ? "ArrowRight" : "ArrowLeft") || key === "Escape") && list4 !== root) {
-        close(list4);
-        openerOf(list4).focus();
+      else if (key === (rtl2 ? "ArrowLeft" : "ArrowRight") && inner) open2(inner);
+      else if ((key === (rtl2 ? "ArrowRight" : "ArrowLeft") || key === "Escape") && list5 !== root) {
+        close(list5);
+        openerOf(list5).focus();
         event.stopPropagation();
       } else if (key === "Tab") return close(root);
       else if (key.length === 1 && key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -4741,45 +6554,51 @@
       } else return;
       event.preventDefault();
     });
+    keep(button2, "menu", float);
     return () => {
+      float.destroy();
+      forget(button2, "menu");
       stop.abort();
       clearTimeout(timer2);
       undo.reverse().forEach((take) => take());
-      levels.forEach((list4) => {
-        list4.removeAttribute("popover");
-        list4.removeAttribute("role");
-        list4.classList.remove("wui-menu", "wui-dropdown");
+      levels.forEach((list5) => {
+        list5.removeAttribute("popover");
+        list5.removeAttribute("role");
+        list5.classList.remove("wui-menu", "wui-dropdown");
       });
       for (const name of ["aria-haspopup", "aria-expanded", "aria-controls"]) button2.removeAttribute(name);
     };
   }
-  var DEEPEST, child;
+  var DEEPEST, child, titleOf;
   var init_dropdown = __esm({
     "src/js/behaviours/dropdown.js"() {
+      init_component();
       init_dom();
+      init_floating();
       init_menudata();
       init_text();
       DEEPEST = 5;
       child = (item) => [...item.children].find((one3) => one3.localName === "ul");
+      titleOf = (entry2) => (entry2.querySelector("small")?.parentElement.firstChild ?? entry2.firstChild).textContent.trim();
     }
   });
 
   // src/js/behaviours/nav.js
   var nav_exports = {};
   __export(nav_exports, {
-    start: () => start20
+    start: () => start29
   });
-  function start20(list4) {
-    const undo = classes(list4, "wui-menubar");
-    const wide = list4.dataset.look || "bar";
-    const narrow = list4.dataset.narrow || (wide === "side" ? "side" : "drill");
+  function start29(list5) {
+    const undo = classes(list5, "wui-menubar");
+    const wide = list5.dataset.look || "bar";
+    const narrow = list5.dataset.narrow || (wide === "side" ? "side" : "drill");
     const query = matchMedia(NARROW);
-    const name = list4.getAttribute("aria-label") || t("menu");
-    const made2 = [];
+    const name = list5.getAttribute("aria-label") || t("menu");
+    const made3 = [];
     let look2 = "";
     let stop = new AbortController();
-    let current2 = list4;
-    const own5 = Boolean(list4.id);
+    let current2 = list5;
+    const own5 = Boolean(list5.id);
     function build4(level, parent) {
       parent.dataset.level = level;
       dressItems(level, parent);
@@ -4809,14 +6628,14 @@
           button2 = h("button", { type: "button", class: "wui-menu-more", "aria-label": `${t("more")}: ${text3}` });
           own6.after(button2);
           item.classList.add("wui-menu-split");
-          made2.push(() => {
+          made3.push(() => {
             button2.remove();
             item.classList.remove("wui-menu-split");
           });
         } else if (own6.localName === "span") {
           button2 = h("button", { type: "button", class: own6.className }, ...own6.childNodes);
           own6.replaceWith(button2);
-          made2.push(() => {
+          made3.push(() => {
             own6.append(...button2.childNodes);
             button2.replaceWith(own6);
           });
@@ -4825,7 +6644,7 @@
         button2.setAttribute("aria-controls", inner.id);
         const back = h(isPanel(inner) ? "div" : "li", { class: "wui-menu-back" }, h("button", { type: "button", class: "wui-menu-entry wui-icon-left", on: { click: () => out(inner) } }, text3));
         inner.prepend(back);
-        made2.push(() => back.remove());
+        made3.push(() => back.remove());
         if (isPanel(inner)) {
           inner.classList.add("wui-menu-panel");
           inner.dataset.level = level + 1;
@@ -4841,13 +6660,13 @@
       heading.id ||= id("name");
       inner.setAttribute("aria-labelledby", heading.id);
       heading.classList.add("wui-menu-group-name");
-      made2.push(() => {
+      made3.push(() => {
         inner.classList.remove("wui-menu-group");
         heading.classList.remove("wui-menu-group-name");
         inner.hidden = false;
       });
       if (heading.dataset.fold === void 0) return;
-      const key = own5 && `wui-menu-${list4.id}-${heading.textContent.trim()}`;
+      const key = own5 && `wui-menu-${list5.id}-${heading.textContent.trim()}`;
       let shut = heading.dataset.fold === "closed";
       try {
         if (key && localStorage.getItem(key)) shut = localStorage.getItem(key) === "closed";
@@ -4860,7 +6679,7 @@
       const draw4 = () => {
         inner.hidden = shut;
         button2.setAttribute("aria-expanded", String(!shut));
-        if (look2 === "drill" && current2 !== list4) list4.style.setProperty("--wui-tall", `${current2.scrollHeight}px`);
+        if (look2 === "drill" && current2 !== list5) list5.style.setProperty("--wui-tall", `${current2.scrollHeight}px`);
       };
       button2.addEventListener("click", () => {
         shut = !shut;
@@ -4871,7 +6690,7 @@
         }
       });
       draw4();
-      made2.push(() => {
+      made3.push(() => {
         heading.append(...button2.childNodes);
         line2.replaceWith(heading);
       });
@@ -4884,9 +6703,9 @@
       }, () => fetchLevel(inner, true));
       const here = document.activeElement;
       if (came && focus && (inner.contains(here) || here === opener(inner) || here === document.body)) entries(inner).find((one3) => !one3.closest(".wui-menu-back"))?.focus({ preventScroll: true });
-      if (look2 === "drill" && current2 === inner) list4.style.setProperty("--wui-tall", `${inner.scrollHeight}px`);
+      if (look2 === "drill" && current2 === inner) list5.style.setProperty("--wui-tall", `${inner.scrollHeight}px`);
     }
-    const opener = (inner) => list4.querySelector(`[aria-controls="${inner.id}"]`);
+    const opener = (inner) => list5.querySelector(`[aria-controls="${inner.id}"]`);
     const isOpen = (inner) => inner.popover ? inner.matches(":popover-open") : inner.dataset.open !== void 0;
     const flies = () => look2 === "bar" || look2 === "mega" || look2 === "fly" || look2 === "rail";
     const always = (inner) => look2 === "mega" && Number(inner.dataset.level) === 3;
@@ -4896,7 +6715,7 @@
       if (flies()) {
         if (on2 && !isOpen(inner)) {
           for (const other2 of inner.parentElement.closest(LEVEL).querySelectorAll(LEVEL)) if (other2 !== inner && isOpen(other2) && !inner.contains(other2) && !other2.contains(inner)) show2(other2, false);
-          anchor(isPanel(inner) && (look2 === "bar" || look2 === "mega") && inner.dataset.level === "2" && inner.dataset.size !== "small" ? list4 : button2, inner);
+          anchor(isPanel(inner) && (look2 === "bar" || look2 === "mega") && inner.dataset.level === "2" && inner.dataset.size !== "small" ? list5 : button2, inner);
           inner.showPopover();
           if (look2 === "fly" || look2 === "rail" || inner.dataset.level > 2) noteSide(inner, inner.parentElement.closest(LEVEL));
         } else if (!on2 && isOpen(inner)) {
@@ -4916,35 +6735,35 @@
       if (item.classList.contains("wui-menu-back")) return look2 === "drill" ? [item.firstChild] : [];
       return [label(item), item.querySelector(":scope > .wui-menu-more"), ...inner && always(inner) ? entries(inner) : []].filter(Boolean);
     });
-    const closeAll = () => list4.querySelectorAll(LEVEL).forEach((inner) => isOpen(inner) && show2(inner, false));
+    const closeAll = () => list5.querySelectorAll(LEVEL).forEach((inner) => isOpen(inner) && show2(inner, false));
     function home() {
-      current2 = list4;
-      delete list4.dataset.deep;
-      list4.style.removeProperty("--wui-tall");
+      current2 = list5;
+      delete list5.dataset.deep;
+      list5.style.removeProperty("--wui-tall");
     }
     function into(inner) {
       show2(inner, true, { focus: true });
       current2 = inner;
-      list4.dataset.deep = Number(inner.dataset.level) - 1;
-      list4.style.setProperty("--wui-tall", `${inner.scrollHeight}px`);
+      list5.dataset.deep = Number(inner.dataset.level) - 1;
+      list5.style.setProperty("--wui-tall", `${inner.scrollHeight}px`);
       entries(inner)[0]?.focus({ preventScroll: true });
     }
     function out(inner) {
       const parent = inner.parentElement.closest(LEVEL);
       show2(inner, false);
       current2 = parent;
-      list4.dataset.deep = Number(parent.dataset.level) - 1;
-      if (parent === list4) list4.style.removeProperty("--wui-tall");
-      else list4.style.setProperty("--wui-tall", `${parent.scrollHeight}px`);
+      list5.dataset.deep = Number(parent.dataset.level) - 1;
+      if (parent === list5) list5.style.removeProperty("--wui-tall");
+      else list5.style.setProperty("--wui-tall", `${parent.scrollHeight}px`);
       opener(inner).focus({ preventScroll: true });
     }
-    const toggle = h("button", { type: "button", class: "wui-button wui-line wui-icon-menu wui-menu-toggle", "aria-expanded": "false", on: { click: () => fold(list4.dataset.folded === void 0) } }, name);
-    list4.before(toggle);
-    list4.id ||= id("nav");
-    toggle.setAttribute("aria-controls", list4.id);
+    const toggle = h("button", { type: "button", class: "wui-button wui-line wui-icon-menu wui-menu-toggle", "aria-expanded": "false", on: { click: () => fold(list5.dataset.folded === void 0) } }, name);
+    list5.before(toggle);
+    list5.id ||= id("nav");
+    toggle.setAttribute("aria-controls", list5.id);
     function fold(on2) {
-      if (on2) list4.dataset.folded = "";
-      else delete list4.dataset.folded;
+      if (on2) list5.dataset.folded = "";
+      else delete list5.dataset.folded;
       toggle.setAttribute("aria-expanded", String(!on2));
     }
     function dressLevel(inner) {
@@ -4961,27 +6780,27 @@
       stop = new AbortController();
       const small = query.matches && narrow !== "off";
       look2 = small ? narrow : wide;
-      list4.dataset.shown = look2;
+      list5.dataset.shown = look2;
       home();
       toggle.hidden = !small || wide === "side" && narrow === "side";
       fold(!toggle.hidden);
-      list4.querySelectorAll(LEVEL).forEach(dressLevel);
+      list5.querySelectorAll(LEVEL).forEach(dressLevel);
       if (look2 === "rail") {
-        for (const item of list4.querySelectorAll(":scope > li, :scope > li > .wui-menu-group > li")) if (!groupOf(item)) label(item)?.setAttribute("title", label(item).textContent.trim());
+        for (const item of list5.querySelectorAll(":scope > li, :scope > li > .wui-menu-group > li")) if (!groupOf(item)) label(item)?.setAttribute("title", label(item).textContent.trim());
       }
       listen();
       if (look2 === "side") {
-        for (let up = list4.querySelector('[aria-current="page"]')?.closest(LEVEL); up && up !== list4; up = up.parentElement.closest(LEVEL)) show2(up, true);
+        for (let up = list5.querySelector('[aria-current="page"]')?.closest(LEVEL); up && up !== list5; up = up.parentElement.closest(LEVEL)) show2(up, true);
       }
     }
     function listen() {
       const on2 = (target2, type, handler, more = {}) => target2.addEventListener(type, handler, { signal: stop.signal, ...more });
       const innerOf = (target2) => {
         const button2 = target2.closest?.(".wui-menu-opens");
-        return button2 && list4.contains(button2) ? document.getElementById(button2.getAttribute("aria-controls")) : null;
+        return button2 && list5.contains(button2) ? document.getElementById(button2.getAttribute("aria-controls")) : null;
       };
       let pointed = null;
-      on2(list4, "click", (event) => {
+      on2(list5, "click", (event) => {
         const inner = innerOf(event.target);
         if (!inner) {
           if (event.target.closest("a[href]") && look2 !== "side") {
@@ -4997,7 +6816,7 @@
       });
       if (flies()) {
         let timer2 = 0;
-        on2(list4, "pointerover", (event) => {
+        on2(list5, "pointerover", (event) => {
           if (event.pointerType !== "mouse") return;
           clearTimeout(timer2);
           if (isPanel(event.target.closest(LEVEL))) return;
@@ -5012,25 +6831,25 @@
             if (level) {
               for (const other2 of level.querySelectorAll(LEVEL)) if (isOpen(other2) && other2.parentElement.closest(LEVEL) === level) show2(other2, false);
             }
-          }, list4.querySelector(":popover-open") ? 180 : 90);
+          }, list5.querySelector(":popover-open") ? 180 : 90);
         });
-        on2(list4, "pointerleave", (event) => {
+        on2(list5, "pointerleave", (event) => {
           if (event.pointerType !== "mouse") return;
           clearTimeout(timer2);
           timer2 = setTimeout(closeAll, 350);
         });
-        on2(document, "pointerdown", (event) => !list4.contains(event.target) && closeAll());
-        on2(list4, "focusout", ({ relatedTarget }) => relatedTarget && !list4.contains(relatedTarget) && closeAll());
+        on2(document, "pointerdown", (event) => !list5.contains(event.target) && closeAll());
+        on2(list5, "focusout", ({ relatedTarget }) => relatedTarget && !list5.contains(relatedTarget) && closeAll());
       }
-      on2(list4, "keydown", (event) => {
+      on2(list5, "keydown", (event) => {
         const here = document.activeElement;
         const level = here.closest(LEVEL);
-        if (!list4.contains(here) || !level) return;
-        const rtl2 = getComputedStyle(list4).direction === "rtl";
+        if (!list5.contains(here) || !level) return;
+        const rtl2 = getComputedStyle(list5).direction === "rtl";
         const [deeper, back] = rtl2 ? ["ArrowLeft", "ArrowRight"] : ["ArrowRight", "ArrowLeft"];
-        const lying = level === list4 && (look2 === "bar" || look2 === "mega");
+        const lying = level === list5 && (look2 === "bar" || look2 === "mega");
         const panel = isPanel(level);
-        if (panel && event.key !== "Escape" && (here.matches("input, select, textarea") || here.closest("[data-wui-ready]") !== list4)) return;
+        if (panel && event.key !== "Escape" && (here.matches("input, select, textarea") || here.closest("[data-wui-ready]") !== list5)) return;
         const root = look2 === "mega" && level.dataset.level === "3" && !panel ? level.parentElement.closest(LEVEL) : level;
         const all3 = entries(root).filter((one3) => !one3.disabled);
         const step = (by) => all3[(all3.indexOf(here) + by + all3.length) % all3.length]?.focus();
@@ -5039,14 +6858,14 @@
         const { key } = event;
         if (key === "Escape") {
           if (look2 === "drill") {
-            if (current2 === list4) return;
+            if (current2 === list5) return;
             out(current2);
           } else {
-            const open = here.closest('[data-level]:not([data-level="1"])');
-            const closing = open && look2 === "mega" && open.dataset.level === "3" ? open.parentElement.closest(LEVEL) : open;
-            if (!closing || !isOpen(closing)) return;
-            show2(closing, false);
-            opener(closing).focus();
+            const open2 = here.closest('[data-level]:not([data-level="1"])');
+            const closing2 = open2 && look2 === "mega" && open2.dataset.level === "3" ? open2.parentElement.closest(LEVEL) : open2;
+            if (!closing2 || !isOpen(closing2)) return;
+            show2(closing2, false);
+            opener(closing2).focus();
           }
           event.stopPropagation();
         } else if (key === (lying ? deeper : "ArrowDown") || panel && key === deeper) step(1);
@@ -5054,7 +6873,7 @@
         else if (key === "Home") all3[0]?.focus();
         else if (key === "End") all3.at(-1)?.focus();
         else if (opens && key === (lying ? "ArrowDown" : deeper)) look2 === "drill" ? into(inner) : show2(inner, true, { focus: true });
-        else if (!lying && key === back && root !== list4) {
+        else if (!lying && key === back && root !== list5) {
           if (look2 === "drill") out(root);
           else {
             show2(root, false);
@@ -5068,24 +6887,24 @@
         event.preventDefault();
       });
     }
-    build4(1, list4);
+    build4(1, list5);
     dress();
     query.addEventListener("change", dress);
     const moved2 = new MutationObserver(() => look2 === "side" && dress());
-    moved2.observe(list4, { attributes: true, subtree: true, attributeFilter: ["aria-current"] });
+    moved2.observe(list5, { attributes: true, subtree: true, attributeFilter: ["aria-current"] });
     return () => {
       query.removeEventListener("change", dress);
       moved2.disconnect();
       closeAll();
       stop.abort();
-      list4.querySelectorAll(LEVEL).forEach((inner) => {
+      list5.querySelectorAll(LEVEL).forEach((inner) => {
         inner.removeAttribute("popover");
         inner.classList.remove("wui-menu-panel");
         delete inner.dataset.level;
       });
-      delete list4.dataset.level;
+      delete list5.dataset.level;
       toggle.remove();
-      made2.reverse().forEach((take) => take());
+      made3.reverse().forEach((take) => take());
       undo();
     };
   }
@@ -5113,12 +6932,12 @@
   // src/js/behaviours/fader.js
   var fader_exports = {};
   __export(fader_exports, {
-    start: () => start21
+    start: () => start30
   });
-  function start21(element) {
-    const made2 = wrap(element, 'input[type="range"]', "wui-fader");
-    if (!made2) return;
-    const { box, control: input } = made2;
+  function start30(element) {
+    const made3 = wrap(element, 'input[type="range"]', "wui-fader");
+    if (!made3) return;
+    const { box, control: input } = made3;
     const { icon: icon3, look: look2, unit: unit2 = "" } = input.dataset;
     box.classList.toggle("wui-fader-tall", "tall" in input.dataset);
     box.classList.toggle("wui-fader-warm", look2 === "warm");
@@ -5139,7 +6958,7 @@
     return () => {
       stop.abort();
       text3.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_fader = __esm({
@@ -5152,7 +6971,7 @@
   // src/js/behaviours/files.js
   var files_exports = {};
   __export(files_exports, {
-    start: () => start22
+    start: () => start31
   });
   function pump() {
     if (due) return;
@@ -5203,21 +7022,21 @@
       return null;
     }
   }
-  function start22(element) {
+  function start31(element) {
     if (["dropzone", "editor"].includes(element.querySelector('input[type="file"]')?.dataset.wui)) return;
-    const made2 = wrap(element, 'input[type="file"]', "wui-files-field");
-    if (!made2) return;
-    const { box, control: input } = made2;
-    const list4 = h("ul", { class: "wui-files", "aria-label": input.labels?.[0]?.textContent.trim() });
+    const made3 = wrap(element, 'input[type="file"]', "wui-files-field");
+    if (!made3) return;
+    const { box, control: input } = made3;
+    const list5 = h("ul", { class: "wui-files", "aria-label": input.labels?.[0]?.textContent.trim() });
     const status2 = h("p", { class: "wui-sr", role: "status" });
-    input.after(list4, status2);
+    input.after(list5, status2);
     const parts2 = Boolean(input.dataset.wlUpload) && Boolean(globalThis.WebLogic || globalThis.WebLogicPending);
     const uploads = /* @__PURE__ */ new Set();
     let sendWhenReady = null;
     let warned2 = false;
     let justSent = false;
     function showChosen() {
-      list4.replaceChildren(...[...input.files].map((file) => {
+      list5.replaceChildren(...[...input.files].map((file) => {
         const row = h(
           "li",
           { class: "wui-icon-file" },
@@ -5260,7 +7079,7 @@
       draw() {
         const { state: state2 } = this;
         const bytes3 = [...this.sent.values()].reduce((sum2, one3) => sum2 + one3, 0);
-        this.bar.value = bytes3 / this.file.size * 100;
+        this.bar.value = this.file.size ? bytes3 / this.file.size * 100 : 0;
         this.bar.hidden = state2 === "refused";
         this.row.dataset.state = state2;
         this.row.classList.toggle("wui-danger", state2 === "refused");
@@ -5420,12 +7239,15 @@
       const total = Number(input.dataset.wlMaxTotal) || Infinity;
       if (most === 1) [...uploads].forEach((one3) => one3.cancel({ quiet: true }));
       for (const file of files) {
+        const old = [...uploads].find((one3) => one3.file.name === file.name && one3.file.size === file.size && one3.file.lastModified === file.lastModified);
+        if (old && ["checking", "queued", "sending", "paused"].includes(old.state)) continue;
+        old?.cancel({ quiet: true });
         const upload = new Upload(file);
         const good = [...uploads].filter((one3) => one3.state !== "refused");
         uploads.add(upload);
         all2.add(upload);
         warned2 = false;
-        list4.append(upload.row);
+        list5.append(upload.row);
         if (good.length >= most) upload.set("refused", `${t("fileCount")} ${most}`);
         else if (good.reduce((sum2, one3) => sum2 + one3.file.size, file.size) > total) upload.set("refused", `${t("fileTotal")} ${size(total)}`);
         else upload.begin();
@@ -5457,7 +7279,7 @@
           button2 = event.submitter;
         }, true);
         on2(form, "wl:form-submit", (event) => {
-          const pressed = button2;
+          const pressed2 = button2;
           button2 = null;
           if (![...uploads].some((one3) => coming(one3) || one3.state === "paused")) {
             if (warned2 || ![...uploads].some((one3) => one3.state === "queued")) return;
@@ -5468,8 +7290,15 @@
           }
           event.preventDefault();
           [...uploads].filter((one3) => one3.state === "paused").forEach((one3) => one3.go());
-          sendWhenReady = () => form.requestSubmit(pressed?.isConnected && pressed.form === form ? pressed : null);
+          sendWhenReady = () => form.requestSubmit(pressed2?.isConnected && pressed2.form === form ? pressed2 : null);
           status2.textContent = t("formWaits");
+        });
+        on2(form, "wui:form-refused", () => {
+          for (const one3 of uploads) {
+            if (one3.state !== "done") continue;
+            one3.hidden.remove();
+            one3.set("queued");
+          }
         });
         on2(form, "wl:form-success", () => {
           for (const one3 of [...uploads]) {
@@ -5492,9 +7321,9 @@
       stop.abort();
       fields.delete(ready);
       empty2();
-      list4.remove();
+      list5.remove();
       status2.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var LANES, AT_ONCE, MOST_WAITING, NO_ROOM, SLOWEST, size, wait, all2, fields, fullUntil, due, some, SIGNS, KNOWN;
@@ -5524,59 +7353,132 @@
     }
   });
 
+  // src/js/shared/fit.js
+  function fit(list5, options = {}) {
+    const had = got(list5, "fit");
+    if (had) return had;
+    const data2 = list5.dataset;
+    const items2 = [...list5.children];
+    const stays = Math.max(0, Number(options.keep ?? data2.wuiKeep ?? 1) || 0);
+    const least = Math.max(1, Number(options.threshold ?? data2.wuiThreshold ?? 1) || 1);
+    const collapse2 = String(options.collapse ?? data2.wuiCollapse ?? "");
+    const narrow = Object.hasOwn(WIDTHS3, collapse2) ? matchMedia(`(width < ${WIDTHS3[collapse2]})`) : null;
+    const icon3 = options.icon ?? data2.wuiIcon;
+    const label3 = options.label ?? data2.wuiLabel ?? t("more");
+    const first = (options.place ?? data2.wuiPlace) === "start";
+    const menu = h("div", { popover: "auto", id: id("more"), class: "wui-menu" });
+    const named = typeof icon3 === "string" && /^[a-z-]+$/.test(icon3);
+    const source = typeof icon3 === "string" ? icon3.startsWith("#") ? document.getElementById(icon3.slice(1)) : null : icon3;
+    const drawing = source instanceof HTMLTemplateElement ? source.content.cloneNode(true) : source?.cloneNode(true) ?? null;
+    if (drawing instanceof Element) {
+      drawing.removeAttribute("id");
+      drawing.setAttribute("aria-hidden", "true");
+    }
+    const atEnd = (options.iconPlacement ?? data2.wuiIconPlace) === "end";
+    const own5 = drawing ? h("span", { class: "wui-nav-more-icon", "aria-hidden": "true" }, drawing) : null;
+    const after = named && atEnd;
+    const toggle = h(
+      "button",
+      { type: "button", class: `wui-button wui-plain wui-neutral${named && !after ? ` wui-icon-${icon3}` : ""}`, popovertarget: menu.id, "aria-label": label3 ? null : t("more") },
+      own5 && !atEnd ? own5 : null,
+      label3,
+      own5 && atEnd ? own5 : null,
+      after ? h("span", { class: `wui-nav-more-icon wui-icon-${icon3}`, "aria-hidden": "true" }) : null
+    );
+    const placement = options.menuPlacement ?? data2.wuiPlacement;
+    if (placement) menu.dataset.wuiPlace = placement;
+    const more = h("li", { class: "wui-nav-more" }, toggle);
+    anchor(toggle, menu);
+    list5.classList.add("wui-nav-fit");
+    list5.after(menu);
+    let width = -1;
+    let hidden = 0;
+    function update() {
+      const focused = document.activeElement;
+      const had2 = list5.contains(focused) || menu.contains(focused);
+      list5.append(...items2);
+      more.remove();
+      list5.classList.remove("wui-nav-wraps");
+      const all3 = narrow ? narrow.matches : list5.clientWidth < (Number(collapse2) || 0);
+      if (all3 || list5.scrollWidth > list5.clientWidth) {
+        if (first) list5.prepend(more);
+        else list5.append(more);
+        const goes = items2.filter((item, i) => i >= stays && !item.hasAttribute("data-wui-keep")).reverse();
+        let moved2 = 0;
+        for (const item of goes) {
+          if (!all3 && moved2 >= least && list5.scrollWidth <= list5.clientWidth) break;
+          menu.prepend(item);
+          moved2++;
+        }
+        if (!moved2) more.remove();
+        if (list5.scrollWidth > list5.clientWidth) list5.classList.add("wui-nav-wraps");
+      }
+      if (had2 && document.activeElement !== focused) (menu.contains(focused) || !focused.isConnected ? toggle : focused).focus();
+      const now = menu.children.length;
+      if (now !== hidden) {
+        hidden = now;
+        fire(list5, "fit", { kind: "fit", hidden, visible: items2.length - hidden });
+      }
+    }
+    const observer2 = new ResizeObserver(() => {
+      if (list5.clientWidth === width) return;
+      width = list5.clientWidth;
+      update();
+    });
+    observer2.observe(list5);
+    const stop = new AbortController();
+    narrow?.addEventListener("change", update, { signal: stop.signal });
+    return keep(list5, "fit", {
+      element: list5,
+      get hidden() {
+        return hidden;
+      },
+      update,
+      dispose() {
+        observer2.disconnect();
+        stop.abort();
+        list5.classList.remove("wui-nav-wraps");
+        list5.append(...items2);
+        more.remove();
+        menu.remove();
+        forget(list5, "fit");
+      }
+    });
+  }
+  var WIDTHS3;
+  var init_fit = __esm({
+    "src/js/shared/fit.js"() {
+      init_component();
+      init_dom();
+      init_text();
+      WIDTHS3 = { sm: "36rem", md: "48rem", lg: "64rem", xl: "80rem", "2xl": "96rem" };
+    }
+  });
+
   // src/js/behaviours/fit.js
   var fit_exports = {};
   __export(fit_exports, {
-    start: () => start23
+    start: () => start32
   });
-  function start23(list4) {
-    const items2 = [...list4.children];
-    const menu = h("div", { popover: "auto", id: id("more"), class: "wui-menu" });
-    const more = h("li", {}, h("button", { type: "button", class: "wui-button wui-plain wui-neutral", popovertarget: menu.id }, t("more")));
-    anchor(more.firstChild, menu);
-    list4.classList.add("wui-nav-fit");
-    list4.after(menu);
-    let last4 = -1;
-    const fit = () => {
-      const focused = document.activeElement;
-      const had = list4.contains(focused) || menu.contains(focused);
-      list4.append(...items2);
-      more.remove();
-      if (list4.scrollWidth > list4.clientWidth) {
-        list4.append(more);
-        for (let i = items2.length - 1; i > 0 && list4.scrollWidth > list4.clientWidth; i--) menu.prepend(items2[i]);
-      }
-      if (had && document.activeElement !== focused) (menu.contains(focused) || !focused.isConnected ? more.firstChild : focused).focus();
-    };
-    const observer2 = new ResizeObserver(() => {
-      if (list4.clientWidth === last4) return;
-      last4 = list4.clientWidth;
-      fit();
-    });
-    observer2.observe(list4);
-    return () => {
-      observer2.disconnect();
-      list4.append(...items2);
-      more.remove();
-      menu.remove();
-    };
+  function start32(list5) {
+    const made3 = fit(list5);
+    return () => made3.dispose();
   }
-  var init_fit = __esm({
+  var init_fit2 = __esm({
     "src/js/behaviours/fit.js"() {
-      init_dom();
-      init_text();
+      init_fit();
     }
   });
 
   // src/js/behaviours/gauge.js
   var gauge_exports = {};
   __export(gauge_exports, {
-    start: () => start24
+    start: () => start33
   });
-  function start24(element) {
-    const made2 = wrap(element, "meter", element.dataset.wui === "level" ? "wui-level" : "wui-gauge");
-    if (!made2) return;
-    const { box, control: meter } = made2;
+  function start33(element) {
+    const made3 = wrap(element, "meter", element.dataset.wui === "level" ? "wui-level" : "wui-gauge");
+    if (!made3) return;
+    const { box, control: meter } = made3;
     const round2 = element.dataset.wui !== "level";
     const fill5 = arc(240, 42, "wui-dial-fill");
     const ring2 = round2 ? svg("svg", { viewBox: "0 0 100 84", "aria-hidden": "true" }, arc(240, 42, "wui-dial-track"), fill5) : h("i", { "aria-hidden": "true" });
@@ -5602,7 +7504,7 @@
       observer2.disconnect();
       ring2.remove();
       text3.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_gauge = __esm({
@@ -5617,67 +7519,95 @@
   // src/js/behaviours/menu.js
   var menu_exports = {};
   __export(menu_exports, {
-    start: () => start25
+    start: () => start34
   });
-  function start25(button2) {
+  function start34(button2) {
     const menu = document.getElementById(button2.getAttribute("popovertarget"));
     if (!menu) return;
+    const form = !!menu.querySelector("input, select, textarea");
     const items2 = () => [...menu.querySelectorAll("button, a[href]")].filter((item) => !item.disabled);
-    menu.setAttribute("role", "menu");
-    menu.querySelectorAll("button, a[href]").forEach((item) => {
-      item.setAttribute("role", "menuitem");
-      item.tabIndex = -1;
+    if (form) {
+      menu.setAttribute("role", "dialog");
+      if (!menu.hasAttribute("aria-labelledby")) menu.setAttribute("aria-label", button2.textContent.trim() || button2.getAttribute("aria-label") || "");
+    } else {
+      menu.setAttribute("role", "menu");
+      menu.querySelectorAll("button, a[href]").forEach((item) => {
+        item.setAttribute("role", item.hasAttribute("aria-checked") ? "menuitemcheckbox" : "menuitem");
+        item.tabIndex = -1;
+      });
+    }
+    button2.setAttribute("aria-haspopup", form ? "dialog" : "menu");
+    button2.setAttribute("aria-expanded", "false");
+    const autoClose = button2.dataset.wuiAutoclose ?? (form ? "outside" : "true");
+    const float = floating(button2, menu, {
+      kind: "menu",
+      placement: button2.dataset.wuiPlacement ?? (button2.closest(".wui-menu") ? "end-start" : void 0),
+      offset: button2.dataset.wuiOffset,
+      autoClose,
+      onShow: () => !menu.contains(document.activeElement) && (form ? menu.querySelector("input, select, textarea") : items2()[0])?.focus()
     });
-    button2.setAttribute("aria-haspopup", "menu");
-    const place2 = anchor(button2, menu);
+    keep(button2, "menu", float);
     const stop = new AbortController();
     const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal: stop.signal });
-    on2(menu, "toggle", (event) => event.newState === "open" && !menu.contains(document.activeElement) && items2()[0]?.focus());
     on2(menu, "keydown", (event) => {
-      if (rove(event, items2())) return;
-      if (event.key === "Tab") menu.hidePopover();
-      else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
-        const list4 = items2();
-        const from2 = list4.indexOf(document.activeElement) + 1;
+      if (!float.isShown || form || rove(event, items2())) return;
+      if (event.key === "Tab") float.hide();
+      else if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey) {
+        const list5 = items2();
+        const from2 = list5.indexOf(document.activeElement) + 1;
         const letter = event.key.toLowerCase();
-        [...list4.slice(from2), ...list4.slice(0, from2)].find((item) => item.textContent.trim().toLowerCase().startsWith(letter))?.focus();
+        [...list5.slice(from2), ...list5.slice(0, from2)].find((item) => item.textContent.trim().toLowerCase().startsWith(letter))?.focus();
       }
     });
-    on2(menu, "click", (event) => event.target.closest('[role="menuitem"]') && menu.hidePopover());
+    on2(menu, "click", (event) => {
+      const entry2 = event.target.closest("button, a[href]");
+      if (!entry2 || !float.isShown) return;
+      if (entry2.getAttribute("aria-disabled") === "true") return void event.preventDefault();
+      if (autoClose === "true" || autoClose === "inside") float.hide();
+    });
     on2(button2, "keydown", (event) => {
       if (event.key !== "ArrowDown") return;
       event.preventDefault();
-      place2();
-      menu.showPopover();
+      float.show();
     });
-    on2(button2, "click", place2);
-    return () => stop.abort();
+    on2(button2, "click", (event) => {
+      event.preventDefault();
+      float.toggle();
+    });
+    return () => {
+      stop.abort();
+      float.destroy();
+      if (got(button2, "menu") === float) forget(button2, "menu");
+      button2.removeAttribute("aria-expanded");
+    };
   }
   var init_menu = __esm({
     "src/js/behaviours/menu.js"() {
+      init_component();
       init_dom();
+      init_floating();
     }
   });
 
   // src/js/behaviours/paint.js
   var paint_exports = {};
   __export(paint_exports, {
-    start: () => start26
+    start: () => start35
   });
-  function start26(holder) {
+  function start35(holder) {
     const stop = new AbortController();
     const on2 = (target2, type, handler, more = {}) => target2.addEventListener(type, handler, { signal: stop.signal, ...more });
     let value = null;
     let used = false;
     const changed3 = /* @__PURE__ */ new Set();
     const boxAt = (x, y) => document.elementFromPoint(x, y)?.closest("label")?.querySelector('input[type="checkbox"]');
-    const mark2 = (box) => {
+    const mark3 = (box) => {
       if (!box || !holder.contains(box) || box.matches(":disabled") || box.checked === value) return;
       box.checked = value;
       if (!changed3.delete(box)) changed3.add(box);
       box.dispatchEvent(new Event("input", { bubbles: true }));
     };
-    const way2 = follow((x, y) => mark2(boxAt(x, y)));
+    const way2 = follow((x, y) => mark3(boxAt(x, y)));
     on2(holder, "pointerdown", (event) => {
       const box = boxAt(event.clientX, event.clientY);
       if (event.button !== 0 || !box || !holder.contains(box) || box.matches(":disabled")) return;
@@ -5685,7 +7615,7 @@
       value = !box.checked;
       used = true;
       box.focus({ preventScroll: true });
-      mark2(box);
+      mark3(box);
       way2.begin(event);
       holder.setPointerCapture(event.pointerId);
     });
@@ -5712,20 +7642,22 @@
   var password_exports = {};
   __export(password_exports, {
     score: () => score,
-    start: () => start27
+    start: () => start36
   });
-  function score(text3) {
+  function score(text3, limits = [7, 10.5, 14.5]) {
     if (!text3) return 0;
     const useful = new Set(text3).size + Math.max(0, text3.length - new Set(text3).size) * 0.25;
     const kinds = [/\p{Ll}/u, /\p{Lu}/u, /\d/, /[^\p{L}\d]/u].filter((kind) => kind.test(text3)).length;
     const points = useful + (kinds - 1) * 1.5 - (/(?:0123|1234|2345|abcd|qwer|password|kode)/i.test(text3) ? 6 : 0);
-    return points < 7 ? 1 : points < 10.5 ? 2 : points < 14.5 ? 3 : 4;
+    return points < limits[0] ? 1 : points < limits[1] ? 2 : points < limits[2] ? 3 : 4;
   }
-  function start27(element) {
-    const made2 = wrap(element, "input", "wui-adorn");
-    if (!made2) return;
-    const holder = made2.box;
-    const input = made2.control;
+  function start36(element) {
+    const apart = element.dataset.input ? document.querySelector(element.dataset.input) : null;
+    if (element.dataset.input && !apart) return;
+    const made3 = apart ? null : wrap(element, "input", "wui-adorn");
+    if (!apart && !made3) return;
+    const holder = made3?.box ?? element;
+    const input = apart ?? made3.control;
     const stop = new AbortController();
     const show2 = h("button", {
       type: "button",
@@ -5738,60 +7670,138 @@
         show2.setAttribute("aria-pressed", String(visible));
       } }
     });
-    input.after(show2);
+    if (!apart) input.after(show2);
     let meter = null;
-    const draw4 = () => {
-      const value = score(input.value);
-      meter.dataset.score = value;
-      meter.className = `wui-strength wui-${["neutral", "danger", "warning", "info", "success"][value]}`;
-      meter.lastChild.textContent = value ? t(["", "weak", "fair", "good", "strong"][value]) : "";
+    let rules = null;
+    const least = Number(element.dataset.min) || 0;
+    const words5 = element.dataset.words?.split("|") ?? null;
+    const one3 = element.dataset.strength === "bar";
+    const given = (element.dataset.thresholds || "").split(",").map(Number);
+    const limits = given.length === 3 && given.every(Number.isFinite) ? given : void 0;
+    const LEVELS2 = ["", "weak", "fair", "good", "strong"];
+    let scorer = null;
+    let level = null;
+    const judged = (password) => {
+      const short2 = least > 0 && password.length > 0 && password.length < least;
+      const detail = { password, score: short2 ? 1 : scorer ? scorer(password) : score(password, limits) };
+      input.dispatchEvent(new CustomEvent("wui:score", { bubbles: true, detail }));
+      const value = Math.min(4, Math.max(0, Math.round(detail.score) || 0));
+      return { score: value, level: LEVELS2[value], short: short2 };
     };
-    if ("strength" in element.dataset) {
-      meter = h("div", { class: "wui-strength" }, h("i"), h("i"), h("i"), h("i"), h("span", { role: "status" }));
-      holder.after(meter);
+    const asked = [
+      [t("ruleLength").replace("{}", String(least || 8)), (text3) => text3.length >= (least || 8)],
+      [t("ruleCase"), (text3) => /\p{Ll}/u.test(text3) && /\p{Lu}/u.test(text3)],
+      [t("ruleNumber"), (text3) => /\d/.test(text3)],
+      [t("ruleSymbol"), (text3) => /[^\p{L}\d]/u.test(text3)]
+    ];
+    const draw4 = () => {
+      const password = input.value;
+      const { score: value, short: short2 } = judged(password);
+      if (!meter) return;
+      meter.dataset.score = value;
+      meter.className = `wui-strength${one3 ? " wui-strength-bar" : ""} wui-${["neutral", "danger", "warning", "info", "success"][value]}`;
+      const word5 = value ? words5?.[value - 1] ?? t(LEVELS2[value]) : "";
+      const text3 = short2 ? t("tooShort").replace("{}", () => String(least)) : word5;
+      if (meter.lastChild.textContent !== text3) meter.lastChild.textContent = text3;
+      rules?.forEach(([item, test, state2]) => {
+        const met = test(password);
+        item.classList.toggle("wui-met", met);
+        state2.textContent = `: ${t(met ? "met" : "notMet")}`;
+      });
+      if (level !== value) {
+        level = value;
+        input.dispatchEvent(new CustomEvent("wui:strength", { bubbles: true, detail: { score: value, level: LEVELS2[value], length: password.length } }));
+      }
+    };
+    if ("strength" in element.dataset || apart) {
+      meter = h("div", { class: "wui-strength" }, one3 ? h("i") : [h("i"), h("i"), h("i"), h("i")], h("span", { role: "status" }));
+      const target2 = element.dataset.target && document.querySelector(element.dataset.target);
+      if (target2) target2.append(meter);
+      else if (apart) element.append(meter);
+      else holder.after(meter);
       input.addEventListener("input", draw4, { signal: stop.signal });
-      keepDrawn(element, input, draw4, stop.signal);
     }
+    let checklist = null;
+    if ("rules" in element.dataset && meter) {
+      rules = asked.map(([label3, test]) => {
+        const state2 = h("span", { class: "wui-sr" });
+        return [h("li", {}, label3, state2), test, state2];
+      });
+      checklist = h("ul", { class: "wui-rules" }, rules.map(([item]) => item));
+      meter.after(checklist);
+    }
+    if (meter) keepDrawn(element, input, draw4, stop.signal);
     const hide2 = () => {
       input.type = "password";
     };
-    input.form?.addEventListener("submit", hide2, { signal: stop.signal });
+    if (!apart) input.form?.addEventListener("submit", hide2, { signal: stop.signal });
+    keep(element, "password", {
+      element,
+      getStrength: () => {
+        const { score: value, level: name } = judged(input.value);
+        return { score: value, level: name };
+      },
+      evaluate: (password) => {
+        const { score: value, level: name } = judged(String(password));
+        return { score: value, level: name };
+      },
+      update: draw4,
+      set scorer(next2) {
+        scorer = typeof next2 === "function" ? next2 : null;
+        if (meter) draw4();
+      }
+    });
     return () => {
+      forget(element, "password");
       stop.abort();
       show2.remove();
       meter?.remove();
-      made2.unwrap();
+      checklist?.remove();
+      made3?.unwrap();
     };
   }
   var init_password = __esm({
     "src/js/behaviours/password.js"() {
+      init_component();
       init_dom();
-      init_text();
       init_wrap();
+      init_text();
     }
   });
 
   // src/js/behaviours/pick.js
   var pick_exports = {};
   __export(pick_exports, {
-    start: () => start28
+    start: () => start37
   });
-  function start28(element) {
-    const made2 = wrap(element, "select", "wui-pick");
-    if (!made2) return;
-    const holder = made2.box;
-    const select = made2.control;
+  function start37(element) {
+    const made3 = wrap(element, "select", "wui-pick");
+    if (!made3) return;
+    const holder = made3.box;
+    const select = made3.control;
     const listId = id("list");
     const name = select.labels?.[0]?.firstChild?.textContent?.trim() || select.getAttribute("aria-label") || "";
     const text3 = h("span", {});
     const status2 = h("div", { class: "wui-sr", role: "status" });
-    const list4 = h("ul", { id: listId, class: "wui-list", role: "listbox", tabindex: "-1", "aria-label": name, "aria-multiselectable": select.multiple ? "true" : null });
+    const list5 = h("ul", { id: listId, class: "wui-list", role: "listbox", tabindex: "-1", "aria-label": name, "aria-multiselectable": select.multiple ? "true" : null });
     const search = h("input", { type: "text", class: "wui-input", role: "combobox", "aria-label": `${t("search")}: ${name}`, "aria-controls": listId, "aria-expanded": "true", "aria-autocomplete": "list", autocomplete: "off", placeholder: t("search") });
-    const panel = h("div", { popover: "auto", id: id("pick") }, h("div", { class: "wui-pick-search" }, search), list4, status2);
+    const panel = h("div", { popover: "auto", id: id("pick") }, h("div", { class: "wui-pick-search" }, search), list5, status2);
     const button2 = h("button", { type: "button", class: "wui-input", popovertarget: panel.id, "aria-haspopup": "listbox" }, text3);
+    const chips = "chips" in element.dataset && select.multiple ? h("ul", { class: "wui-pick-chips", "aria-label": `${t("chosen")}: ${name}` }) : null;
+    const create2 = "create" in element.dataset;
+    const most = Number(element.dataset.max) || Infinity;
+    const fold = (words5) => ("exact" in element.dataset ? words5 : words5.normalize("NFD").replace(/\p{M}/gu, "")).toLocaleLowerCase();
+    const apart = element.dataset.separator || "";
+    const searching = element.dataset.search !== "false";
+    if (!searching) search.parentElement.hidden = true;
+    if (chips) {
+      holder.classList.add("wui-pick-boxed");
+      holder.append(chips);
+    }
     holder.append(button2, panel);
     anchor(button2, panel);
-    const tab = select.tabIndex;
+    const full = () => select.multiple && select.selectedOptions.length >= most;
+    const tab2 = select.tabIndex;
     select.tabIndex = -1;
     select.setAttribute("aria-hidden", "true");
     let shown = [];
@@ -5799,77 +7809,240 @@
     const offered = (option) => !option.hidden && (option.value !== "" || !select.multiple && !select.required && !off(option));
     function label3() {
       const chosen3 = [...select.selectedOptions].filter((option) => option.value !== "").map((option) => option.label);
-      text3.textContent = chosen3.length === 0 ? select.options[0]?.value === "" ? select.options[0].label : t("choose") : chosen3.length > 2 ? `${chosen3.length} ${t("selected")}` : chosen3.join(", ");
-      button2.setAttribute("aria-label", `${name}: ${text3.textContent}`);
+      text3.textContent = chips ? t("choose") : chosen3.length === 0 ? select.options[0]?.value === "" ? select.options[0].label : t("choose") : chosen3.length > 2 ? `${chosen3.length} ${t("selected")}` : chosen3.join(", ");
+      button2.setAttribute("aria-label", `${name}: ${chips && chosen3.length ? chosen3.join(", ") : text3.textContent}`);
       button2.disabled = select.matches(":disabled");
+      chips?.replaceChildren(...[...select.selectedOptions].filter((option) => option.value !== "").map((option) => h(
+        "li",
+        { class: "wui-chip wui-primary" },
+        option.label,
+        h("button", { type: "button", class: "wui-close", "aria-label": `${t("remove")} ${option.label}`, disabled: button2.disabled || off(option), on: { click: () => remove(option) } })
+      )));
+      marked.clear();
+      holder.toggleAttribute("data-invalid", select.getAttribute("aria-invalid") === "true");
       for (const attribute of ["aria-invalid", "aria-describedby"]) {
         const value = select.getAttribute(attribute);
         if (value === null) button2.removeAttribute(attribute);
         else button2.setAttribute(attribute, value);
       }
-      shown.forEach(([option, item]) => item.setAttribute("aria-selected", String(option.selected)));
+      shown.forEach(([option, item]) => item.setAttribute("aria-selected", String(!!option?.selected)));
+    }
+    const values2 = () => [...select.selectedOptions].map((option) => option.value).filter((value) => value !== "");
+    function tell() {
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      fire(element, "change", { kind: "pick", value: values2() });
+    }
+    function set2(option, on3) {
+      if (option.selected === on3) return false;
+      if (!fire(element, on3 ? "add" : "remove", { kind: "pick", value: option.value, option }, true)) return false;
+      option.selected = on3;
+      if (on3) fire(element, "select", { kind: "pick", value: option.value, option });
+      return true;
+    }
+    function take(words5) {
+      const wanted2 = String(words5).trim();
+      if (!wanted2) return false;
+      let option = [...select.options].find((one3) => one3.value === wanted2 || fold(one3.label) === fold(wanted2));
+      if (option && (off(option) || option.selected)) return false;
+      if (full()) return false;
+      const made4 = !option;
+      if (made4) {
+        if (!create2) return false;
+        option = new Option(wanted2, wanted2);
+        option.dataset.wuiNew = "";
+        option.selected = false;
+        select.append(option);
+      }
+      if (set2(option, true)) return true;
+      if (made4) option.remove();
+      return false;
+    }
+    function remove(option) {
+      const at = [...select.selectedOptions].indexOf(option);
+      if (!set2(option, false)) return;
+      tell();
+      label3();
+      (chips?.querySelectorAll("button")[Math.max(0, at - 1)] ?? button2).focus();
     }
     function draw4() {
-      const term = search.value.trim().toLocaleLowerCase();
+      const term = fold(search.value.trim());
       let group3 = null;
       const rows = [];
       shown = [];
-      for (const option of select.options) {
-        if (!offered(option) || !option.label.toLocaleLowerCase().includes(term)) continue;
+      for (const option of select.querySelectorAll("option, hr")) {
+        if (option.localName === "hr") {
+          if (!term && rows.length) rows.push(h("li", { class: "wui-option-rule", role: "presentation" }));
+          continue;
+        }
+        if (!offered(option) || !fold(option.label).includes(term)) continue;
         const parent = option.parentElement;
         if (parent.localName === "optgroup" && parent !== group3) rows.push(h("li", { class: "wui-option-group", role: "presentation" }, parent.label));
         group3 = parent;
-        const item = h("li", { id: `${listId}-${option.index}`, class: "wui-option", role: "option", "data-value": option.value, "aria-selected": String(option.selected), "aria-disabled": off(option) ? "true" : null }, option.label || t("choose"));
+        const item = h(
+          "li",
+          { id: `${listId}-${option.index}`, class: "wui-option", role: "option", "data-value": option.value, "aria-selected": String(option.selected), "aria-disabled": off(option) || full() && !option.selected ? "true" : null },
+          option.dataset.icon ? h("span", { class: `wui-option-icon wui-icon-${option.dataset.icon}`, "aria-hidden": "true" }) : null,
+          option.dataset.note ? h("span", { class: "wui-option-text" }, option.label, h("small", {}, option.dataset.note)) : option.label || t("choose")
+        );
         rows.push(item);
         shown.push([option, item]);
       }
+      const typed = search.value.trim();
+      if (create2 && typed && !full() && ![...select.options].some((option) => option.label.toLocaleLowerCase() === typed.toLocaleLowerCase() || option.value.toLocaleLowerCase() === typed.toLocaleLowerCase())) {
+        const item = h("li", { id: `${listId}-new`, class: "wui-option", role: "option", "data-value": "", "data-new": true, "aria-selected": "false" }, t("addNew").replace("{}", () => typed));
+        rows.push(item);
+        shown.push([null, item]);
+      }
       if (rows.length === 0) rows.push(h("li", { class: "wui-option wui-muted", role: "option", "aria-disabled": "true" }, t("nothing")));
-      list4.replaceChildren(...rows);
+      list5.replaceChildren(...rows);
       if (term) status2.textContent = shown.length ? `${shown.length} ${t("found")}` : t("nothing");
-      highlight(term ? 0 : Math.max(0, shown.findIndex(([option]) => option.selected)));
+      if (full()) status2.textContent = t("atMost").replace("{}", () => String(most));
+      highlight(term ? 0 : Math.max(0, shown.findIndex(([option]) => option?.selected)));
     }
     function highlight(index) {
       active = shown.length ? (index + shown.length) % shown.length : -1;
       shown.forEach(([, item], i) => item.classList.toggle("wui-active", i === active));
-      if (active < 0) return search.removeAttribute("aria-activedescendant");
-      search.setAttribute("aria-activedescendant", shown[active][1].id);
+      const at = searching ? search : list5;
+      if (active < 0) return at.removeAttribute("aria-activedescendant");
+      at.setAttribute("aria-activedescendant", shown[active][1].id);
       shown[active][1].scrollIntoView({ block: "nearest" });
     }
     function choose(index) {
-      const option = shown[index]?.[0];
-      if (!option || off(option)) return;
-      highlight(index);
-      option.selected = select.multiple ? !option.selected : true;
-      select.dispatchEvent(new Event("input", { bubbles: true }));
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const row = shown[index];
+      if (!row) return;
+      const [option] = row;
+      if (!option) {
+        if (!take(search.value)) return;
+        search.value = "";
+      } else if (off(option) || full() && !option.selected) return;
+      else {
+        highlight(index);
+        if (!set2(option, select.multiple ? !option.selected : true) && select.multiple) return;
+      }
+      tell();
       label3();
       if (!select.multiple) panel.hidePopover();
+      else if (row[0] === null || full()) draw4();
+    }
+    function several(words5) {
+      const left = words5.filter((one3) => one3.trim() && !take(one3));
+      search.value = left.join(apart);
+      tell();
+      label3();
+      if (panel.matches(":popover-open")) draw4();
+    }
+    const parts2 = (words5) => words5.split(apart).flatMap((one3) => one3.split(/\r?\n/));
+    const marked = /* @__PURE__ */ new Set();
+    let from2 = 0;
+    const crosses = () => [...chips?.querySelectorAll("button") ?? []];
+    function mark3(a, b) {
+      marked.clear();
+      crosses().forEach((cross, i) => {
+        const on3 = a !== null && i >= Math.min(a, b) && i <= Math.max(a, b);
+        cross.parentElement.classList.toggle("wui-selected", on3);
+        if (on3) marked.add(i);
+      });
+    }
+    function chipKey(event) {
+      const all3 = crosses();
+      const at = all3.indexOf(event.target);
+      if (at < 0) return;
+      const rtl2 = getComputedStyle(holder).direction === "rtl";
+      const step = event.key === (rtl2 ? "ArrowRight" : "ArrowLeft") ? -1 : event.key === (rtl2 ? "ArrowLeft" : "ArrowRight") ? 1 : 0;
+      if (step) {
+        const to = at + step;
+        if (to >= all3.length) return event.preventDefault(), mark3(null), button2.focus();
+        if (to < 0) return event.preventDefault();
+        if (event.shiftKey) {
+          if (!marked.size) from2 = at;
+          mark3(from2, to);
+        } else mark3(null);
+        all3[to].focus();
+      } else if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) mark3(0, all3.length - 1);
+      else if (event.key === "Delete" || event.key === "Backspace") {
+        const chosen3 = [...select.selectedOptions].filter((option) => option.value !== "");
+        const goes = (marked.size ? [...marked] : [at]).map((i) => chosen3[i]).filter((option) => option && !off(option));
+        if (goes.filter((option) => set2(option, false)).length) {
+          tell();
+          label3();
+          (crosses()[Math.max(0, at - 1)] ?? button2).focus();
+        }
+      } else if (event.key === "Escape") mark3(null);
+      else return;
+      event.preventDefault();
     }
     const stop = new AbortController();
     const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal: stop.signal });
     on2(panel, "beforetoggle", (event) => {
-      if (event.newState !== "open") return;
+      const opening = event.newState === "open";
+      if (!fire(element, opening ? "show" : "hide", { kind: "pick", panel }, opening)) return event.preventDefault();
+      if (!opening) {
+        if ("createOnBlur" in element.dataset && search.value.trim() && take(search.value)) {
+          search.value = "";
+          tell();
+          label3();
+        }
+        return;
+      }
       panel.style.setProperty("min-width", `${button2.offsetWidth}px`);
       search.value = "";
       status2.textContent = "";
       draw4();
     });
-    on2(panel, "toggle", (event) => event.newState === "open" ? search.focus() : button2.isConnected && document.activeElement === document.body && button2.focus());
-    on2(search, "input", draw4);
-    on2(search, "keydown", (event) => {
+    on2(panel, "toggle", (event) => {
+      const opened = event.newState === "open";
+      if (opened) (searching ? search : list5).focus();
+      else if (button2.isConnected && document.activeElement === document.body) button2.focus();
+      settled(panel).then(() => fire(element, opened ? "shown" : "hidden", { kind: "pick", panel }));
+    });
+    on2(search, "input", () => {
+      if (apart && search.value.includes(apart)) {
+        const words5 = parts2(search.value);
+        const rest = words5.pop();
+        several(words5);
+        search.value = [search.value, rest].filter(Boolean).join(apart);
+      }
+      draw4();
+    });
+    on2(search, "paste", (event) => {
+      const words5 = event.clipboardData?.getData("text/plain") ?? "";
+      if (!apart || !words5.includes(apart) && !/\n/.test(words5.trim())) return;
+      event.preventDefault();
+      several(parts2(search.value + words5));
+    });
+    on2(searching ? search : list5, "keydown", (event) => {
       if (event.key === "ArrowDown") highlight(active + 1);
       else if (event.key === "ArrowUp") highlight(active - 1);
-      else if (event.key === "Enter") choose(active);
-      else return;
+      else if (event.key === "Enter" || !searching && event.key === " ") choose(active);
+      else if (event.key === "Backspace" && chips && !search.value && select.selectedOptions.length) {
+        if (set2(select.selectedOptions[select.selectedOptions.length - 1], false)) {
+          tell();
+          label3();
+          draw4();
+        }
+      } else return;
       event.preventDefault();
     });
-    on2(list4, "pointerdown", (event) => event.pointerType === "mouse" && event.target !== list4 && event.preventDefault());
-    on2(list4, "click", (event) => choose(shown.findIndex(([, item]) => item === event.target.closest("[data-value]"))));
+    on2(list5, "pointerdown", (event) => event.pointerType === "mouse" && event.target !== list5 && event.preventDefault());
+    on2(list5, "click", (event) => choose(shown.findIndex(([, item]) => item === event.target.closest("[data-value]"))));
     on2(button2, "keydown", (event) => {
+      if (event.key === "Backspace" && chips && select.selectedOptions.length) {
+        if (set2(select.selectedOptions[select.selectedOptions.length - 1], false)) {
+          tell();
+          label3();
+        }
+        return;
+      }
+      if (chips && crosses().length && event.key === (getComputedStyle(holder).direction === "rtl" ? "ArrowRight" : "ArrowLeft")) {
+        event.preventDefault();
+        return crosses().at(-1).focus();
+      }
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       event.preventDefault();
       panel.showPopover();
     });
+    if (chips) on2(chips, "keydown", chipKey);
     on2(select, "change", label3);
     on2(select, "focus", () => button2.focus());
     closeOnLeave(panel, button2, stop.signal);
@@ -5879,19 +8052,74 @@
     const fieldset = select.closest("fieldset");
     if (fieldset) watchState(fieldset, label3, stop.signal);
     keepDrawn(element, select, label3, stop.signal);
+    const done = (changed3) => {
+      if (changed3) {
+        tell();
+        label3();
+        if (panel.matches(":popover-open")) draw4();
+      }
+      return changed3;
+    };
+    keep(element, "pick", {
+      element,
+      get isShown() {
+        return panel.matches(":popover-open");
+      },
+      show() {
+        if (button2.disabled || panel.matches(":popover-open")) return false;
+        panel.showPopover();
+        return panel.matches(":popover-open");
+      },
+      hide() {
+        if (!panel.matches(":popover-open")) return false;
+        panel.hidePopover();
+        return true;
+      },
+      toggle() {
+        return panel.matches(":popover-open") ? this.hide() : this.show();
+      },
+      update: () => {
+        label3();
+        if (panel.matches(":popover-open")) draw4();
+      },
+      focus: () => button2.focus(),
+      getValues: values2,
+      add(value, words5) {
+        if (words5 !== void 0 && ![...select.options].some((one3) => one3.value === String(value))) {
+          const option = new Option(String(words5), String(value));
+          option.dataset.wuiNew = "";
+          select.append(option);
+          if (select.multiple) option.selected = false;
+        }
+        return done(take(value));
+      },
+      remove(value) {
+        const option = [...select.selectedOptions].find((one3) => one3.value === String(value));
+        return done(!!option && set2(option, false));
+      },
+      clear() {
+        const gone = [...select.selectedOptions].filter((option) => option.value !== "" && !off(option)).filter((option) => set2(option, false));
+        if (gone.length && !select.multiple) select.selectedIndex = select.options[0]?.value === "" ? 0 : -1;
+        return done(gone.length > 0);
+      }
+    });
     return () => {
+      forget(element, "pick");
       stop.abort();
       options.disconnect();
       button2.remove();
       panel.remove();
-      select.tabIndex = tab;
+      chips?.remove();
+      holder.classList.remove("wui-pick-boxed");
+      select.tabIndex = tab2;
       select.removeAttribute("aria-hidden");
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var off;
   var init_pick = __esm({
     "src/js/behaviours/pick.js"() {
+      init_component();
       init_dom();
       init_text();
       init_wrap();
@@ -5902,7 +8130,7 @@
   // src/js/behaviours/portrait.js
   var portrait_exports = {};
   __export(portrait_exports, {
-    start: () => start29
+    start: () => start38
   });
   function fill2(avatar, url, name) {
     const picture4 = url ? h("img", { src: url, alt: "" }) : null;
@@ -5916,7 +8144,7 @@
     picture4.close();
     return { url: canvas.toDataURL("image/jpeg", 0.88), blob: await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.88)) };
   }
-  function start29(input) {
+  function start38(input) {
     if (input.type !== "file") return;
     const { save: save2, remove, name = "" } = input.dataset;
     const size2 = Math.min(1024, Math.max(64, Number(input.dataset.size) || 320));
@@ -6021,29 +8249,76 @@
   // src/js/behaviours/range.js
   var range_exports = {};
   __export(range_exports, {
-    start: () => start30
+    start: () => start39
   });
-  function start30(holder) {
+  function start39(holder) {
     const input = holder.matches("input") ? holder : holder.querySelector('input[type="range"]');
     if (!input) return;
     input.classList.add("wui-range");
     const output = holder.querySelector("output");
-    const draw4 = () => {
+    const format3 = holder.dataset.format;
+    const written2 = (value) => format3 ? format3.replace("{}", Number(value).toLocaleString(language())) : String(value);
+    const share = (value) => {
       const [min2, max2] = [Number(input.min || 0), Number(input.max || 100)];
-      input.style.setProperty("--wui-fill", String(max2 > min2 ? (input.value - min2) / (max2 - min2) : 0));
-      if (output) output.textContent = input.value;
+      return max2 > min2 ? Math.min(1, Math.max(0, (value - min2) / (max2 - min2))) : 0;
+    };
+    const marks2 = input.list ? [...input.list.options].filter((option) => Number.isFinite(Number(option.value))) : [];
+    const bubble = "bubble" in holder.dataset ? h("span", { class: "wui-range-value", dir: "auto", "aria-hidden": "true" }) : null;
+    let box = null;
+    if (bubble || marks2.length) {
+      box = h("div", { class: `wui-range-box${bubble ? " wui-has-bubble" : ""}` });
+      input.replaceWith(box);
+      box.append(input);
+      if (bubble) box.append(bubble);
+      if (marks2.length) {
+        box.append(h("div", { class: "wui-range-ticks", "aria-hidden": "true" }, marks2.map((option) => {
+          const tick2 = h("span", {}, option.label !== option.value ? option.label : "");
+          tick2.style.setProperty("--wui-at", String(share(Number(option.value))));
+          return tick2;
+        })));
+      }
+    }
+    let last4 = input.value;
+    const draw4 = () => {
+      input.style.setProperty("--wui-fill", String(share(input.value)));
+      box?.style.setProperty("--wui-at", String(share(input.value)));
+      const text3 = written2(input.value);
+      if (output) output.textContent = text3;
+      if (bubble) bubble.textContent = text3;
+      if (format3) input.setAttribute("aria-valuetext", text3);
+      if (last4 !== input.value) {
+        last4 = input.value;
+        input.dispatchEvent(new CustomEvent("wui:changed", { bubbles: true, detail: { value: Number(input.value) } }));
+      }
     };
     const stop = new AbortController();
     input.addEventListener("input", draw4, { signal: stop.signal });
     keepDrawn(holder, input, draw4, stop.signal);
+    keep(holder, "range", {
+      element: holder,
+      get value() {
+        return Number(input.value);
+      },
+      set(value) {
+        change(input, String(value));
+        draw4();
+      },
+      update: draw4
+    });
     return () => {
+      forget(holder, "range");
       stop.abort();
       input.style.removeProperty("--wui-fill");
+      if (format3) input.removeAttribute("aria-valuetext");
+      if (box?.contains(input)) box.replaceWith(input);
+      else box?.remove();
     };
   }
   var init_range = __esm({
     "src/js/behaviours/range.js"() {
+      init_component();
       init_dom();
+      init_text();
     }
   });
 
@@ -6068,13 +8343,13 @@
   // src/js/behaviours/settings.js
   var settings_exports = {};
   __export(settings_exports, {
-    start: () => start31
+    start: () => start40
   });
-  function valuesOf(list4) {
+  function valuesOf(list5) {
     const boxes = {};
-    for (const one3 of list4) if (one3.type === "checkbox") boxes[one3.name] = (boxes[one3.name] || 0) + 1;
+    for (const one3 of list5) if (one3.type === "checkbox") boxes[one3.name] = (boxes[one3.name] || 0) + 1;
     const values2 = {};
-    for (const one3 of list4) {
+    for (const one3 of list5) {
       if (one3.type === "checkbox" && boxes[one3.name] > 1) {
         values2[one3.name] ||= [];
         if (one3.checked) values2[one3.name].push(one3.value);
@@ -6085,7 +8360,7 @@
     }
     return values2;
   }
-  function keep(sent) {
+  function keep2(sent) {
     for (const { one: one3, checked, value, selected } of sent) {
       if (secret(one3)) {
         if (one3.value === value) one3.value = "";
@@ -6097,7 +8372,7 @@
       else one3.defaultValue = value;
     }
   }
-  function start31(dialog) {
+  function start40(dialog) {
     const sections = [...dialog.querySelectorAll(":scope > section[data-title]")];
     if (!sections.length) return;
     const undo = classes(dialog, "wui-dialog", "wui-settings");
@@ -6111,15 +8386,15 @@
     let asked = false;
     let busy = false;
     const hide2 = () => dialog.querySelectorAll('[data-wui="password"] button[aria-pressed="true"]').forEach((one3) => one3.click());
-    const tabs = sections.map((section) => {
-      section.id ||= id("settings");
-      const tab = h("button", { type: "button", role: "tab", id: `${section.id}-tab`, "aria-controls": section.id, class: `wui-tab${section.dataset.icon ? ` wui-icon-${section.dataset.icon}` : ""}` }, section.dataset.title);
-      tab.addEventListener("click", () => select(section));
-      section.setAttribute("role", "tabpanel");
-      section.setAttribute("aria-labelledby", tab.id);
-      return tab;
+    const tabs2 = sections.map((section2) => {
+      section2.id ||= id("settings");
+      const tab2 = h("button", { type: "button", role: "tab", id: `${section2.id}-tab`, "aria-controls": section2.id, class: `wui-tab${section2.dataset.icon ? ` wui-icon-${section2.dataset.icon}` : ""}` }, section2.dataset.title);
+      tab2.addEventListener("click", () => select(section2));
+      section2.setAttribute("role", "tabpanel");
+      section2.setAttribute("aria-labelledby", tab2.id);
+      return tab2;
     });
-    const list4 = h("div", { class: "wui-tabs wui-tabs-standing", role: "tablist", "aria-label": name }, tabs);
+    const list5 = h("div", { class: "wui-tabs wui-tabs-standing", role: "tablist", "aria-label": name }, tabs2);
     const title = h("h2", {});
     const head = h("header", { class: "wui-settings-head" }, title, h("button", { type: "button", class: "wui-close", "aria-label": t("close"), on: { click: () => close() } }));
     const status2 = h("span", { class: "wui-muted", role: "status" });
@@ -6131,19 +8406,19 @@
     } } }, t("undo"));
     const foot = h("footer", { class: "wui-settings-foot", hidden: true }, status2, revert, save2);
     const body = h("div", { class: "wui-settings-body" }, sections);
-    dialog.append(head, list4, body, foot);
-    function select(section, focus = false) {
-      current2 = section;
+    dialog.append(head, list5, body, foot);
+    function select(section2, focus = false) {
+      current2 = section2;
       sections.forEach((one3, i) => {
         one3.hidden = one3 !== current2;
-        tabs[i].setAttribute("aria-selected", String(one3 === current2));
-        tabs[i].tabIndex = one3 === current2 ? 0 : -1;
+        tabs2[i].setAttribute("aria-selected", String(one3 === current2));
+        tabs2[i].tabIndex = one3 === current2 ? 0 : -1;
       });
       title.textContent = sections.length === 1 || dialog.matches(".wui-settings-top, .wui-settings-small, .wui-settings-side") ? name : current2.dataset.title;
       body.scrollTop = 0;
-      const tab = tabs[sections.indexOf(current2)];
-      if (focus) tab.focus();
-      tab.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      const tab2 = tabs2[sections.indexOf(current2)];
+      if (focus) tab2.focus();
+      tab2.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
     function draw4() {
       const is = dirty().length > 0;
@@ -6167,8 +8442,8 @@
     }
     async function store2() {
       if (busy) return;
-      const waiting3 = dirty();
-      const wrong = waiting3.find((form) => !form.checkValidity());
+      const waiting4 = dirty();
+      const wrong = waiting4.find((form) => !form.checkValidity());
       if (wrong) {
         select(wrong.closest("section[data-title]"));
         wrong.reportValidity();
@@ -6178,14 +8453,14 @@
       revert.disabled = true;
       save2.setAttribute("aria-busy", "true");
       try {
-        for (const form of waiting3) {
+        for (const form of waiting4) {
           const sent = picture2(fields2(form));
           const values2 = valuesOf(fields2(form));
           const address2 = form.dataset.save;
           const http = globalThis.WebLogic?.http;
           if (http) await http.request(address2, { method: "POST", json: values2, key: `settings:${address2}` });
           else if (!(await fetch(address2, { method: "POST", body: JSON.stringify(values2), headers: { "Content-Type": "application/json" } })).ok) throw new Error("");
-          keep(sent);
+          keep2(sent);
           hide2();
           form.dispatchEvent(new CustomEvent("wui:settings", { bubbles: true, detail: { name: form.closest("section").id, values: values2 } }));
         }
@@ -6210,7 +8485,7 @@
       event.preventDefault();
       if (dirty().length) store2();
     });
-    on2(list4, "keydown", (event) => rove(event, tabs, { horizontal: getComputedStyle(list4).display === "flex" }) && select(sections[tabs.indexOf(document.activeElement)]));
+    on2(list5, "keydown", (event) => rove(event, tabs2, { horizontal: getComputedStyle(list5).display === "flex" }) && select(sections[tabs2.indexOf(document.activeElement)]));
     on2(dialog, "cancel", (event) => {
       if (event.target !== dialog) return;
       event.preventDefault();
@@ -6224,8 +8499,8 @@
     on2(document, "click", (event) => {
       const opener = event.target.closest?.(`[commandfor="${CSS.escape(dialog.id)}"]`);
       if (!opener) return;
-      const section = sections.find((one3) => one3.id === opener.dataset.tab);
-      select(section || current2);
+      const section2 = sections.find((one3) => one3.id === opener.dataset.tab);
+      select(section2 || current2);
       for (const one3 of dialog.querySelectorAll("[data-look]")) {
         const now = document.documentElement.getAttribute(`data-wui-${one3.dataset.look}`);
         if (one3.type === "radio") one3.checked = one3.value === now;
@@ -6244,7 +8519,7 @@
         one3.removeAttribute("aria-labelledby");
       }
       head.remove();
-      list4.remove();
+      list5.remove();
       foot.remove();
       undo();
     };
@@ -6260,16 +8535,16 @@
       fields2 = (form) => [...form.elements].filter((one3) => one3.name && !one3.name.startsWith("__") && one3.type !== "file" && !one3.matches('[data-look], [data-unwatched], [data-wl-save], [data-wui-send], button, [type="submit"]'));
       changed2 = (one3) => one3.type === "checkbox" || one3.type === "radio" ? one3.checked !== one3.defaultChecked : one3.localName === "select" ? [...one3.options].some((o) => o.selected !== o.defaultSelected) && !(![...one3.options].some((o) => o.defaultSelected) && one3.selectedIndex === 0) : one3.value !== one3.defaultValue;
       secret = (one3) => one3.type === "password" || one3.closest('[data-wui="password"]') !== null || /password$/.test(one3.autocomplete || "");
-      picture2 = (list4) => list4.map((one3) => ({ one: one3, checked: one3.checked, value: one3.value, selected: one3.localName === "select" ? [...one3.options].map((o) => o.selected) : null }));
+      picture2 = (list5) => list5.map((one3) => ({ one: one3, checked: one3.checked, value: one3.value, selected: one3.localName === "select" ? [...one3.options].map((o) => o.selected) : null }));
     }
   });
 
   // src/js/behaviours/sheet.js
   var sheet_exports = {};
   __export(sheet_exports, {
-    start: () => start32
+    start: () => start41
   });
-  function start32(dialog) {
+  function start41(dialog) {
     let pulled2 = false;
     const undo = classes(dialog, "wui-dialog", "wui-sheet");
     const grip = h("button", { type: "button", class: "wui-sheet-grip", "aria-label": t("close"), on: { click: (event) => pulled2 && event.detail ? pulled2 = false : dialog.close() } });
@@ -6308,12 +8583,12 @@
   // src/js/behaviours/slide.js
   var slide_exports = {};
   __export(slide_exports, {
-    start: () => start33
+    start: () => start42
   });
-  function start33(element) {
-    const made2 = wrap(element, "select", "wui-slide-choice");
-    if (!made2) return;
-    const { box, control: select } = made2;
+  function start42(element) {
+    const made3 = wrap(element, "select", "wui-slide-choice");
+    if (!made3) return;
+    const { box, control: select } = made3;
     let options = [];
     let buttons = [];
     const marker = h("i", { "aria-hidden": "true" });
@@ -6327,7 +8602,7 @@
       box.style.setProperty("--count", String(options.length));
     }
     build4();
-    const tab = select.tabIndex;
+    const tab2 = select.tabIndex;
     select.tabIndex = -1;
     select.setAttribute("aria-hidden", "true");
     function choose(index) {
@@ -6352,7 +8627,7 @@
     }
     const stop = new AbortController();
     const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal: stop.signal });
-    const place2 = (event) => {
+    const place3 = (event) => {
       const at = group3.getBoundingClientRect();
       const share = (event.clientX - at.x) / at.width;
       return (getComputedStyle(group3).direction === "rtl" ? 1 - share : share) * options.length - 0.5;
@@ -6376,14 +8651,14 @@
         group3.setPointerCapture(event.pointerId);
         hold(box, true);
       }
-      box.style.setProperty("--at", String(Math.min(options.length - 1, Math.max(0, place2(event)))));
+      box.style.setProperty("--at", String(Math.min(options.length - 1, Math.max(0, place3(event)))));
     });
     const end2 = (event) => {
       if (from2 === null) return;
       from2 = null;
       if (!dragged) return;
       hold(box, false);
-      if (event.type === "pointerup") choose(Math.min(options.length - 1, Math.max(0, Math.round(place2(event)))));
+      if (event.type === "pointerup") choose(Math.min(options.length - 1, Math.max(0, Math.round(place3(event)))));
       else draw4();
     };
     on2(group3, "pointerup", end2);
@@ -6393,8 +8668,8 @@
       else if (event.target.closest("button")) choose(buttons.indexOf(event.target.closest("button")));
     });
     on2(group3, "keydown", (event) => {
-      const open = buttons.filter((one3) => !one3.disabled);
-      if (rove(event, open, { horizontal: true }) || rove(event, open)) choose(buttons.indexOf(document.activeElement));
+      const open2 = buttons.filter((one3) => !one3.disabled);
+      if (rove(event, open2, { horizontal: true }) || rove(event, open2)) choose(buttons.indexOf(document.activeElement));
     });
     on2(select, "focus", () => buttons[Math.max(0, select.selectedIndex)]?.focus());
     on2(select, "change", draw4);
@@ -6409,9 +8684,9 @@
       stop.abort();
       other2.disconnect();
       group3.remove();
-      select.tabIndex = tab;
+      select.tabIndex = tab2;
       select.removeAttribute("aria-hidden");
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_slide = __esm({
@@ -6424,12 +8699,12 @@
   // src/js/behaviours/spark.js
   var spark_exports = {};
   __export(spark_exports, {
-    start: () => start34
+    start: () => start43
   });
-  function start34(svg2) {
-    const shape2 = (name, list4) => {
+  function start43(svg2) {
+    const shape2 = (name, list5) => {
       const node2 = document.createElementNS("http://www.w3.org/2000/svg", name);
-      node2.setAttribute("points", list4);
+      node2.setAttribute("points", list5);
       return node2;
     };
     const draw4 = () => {
@@ -6455,35 +8730,144 @@
     }
   });
 
+  // src/js/shared/spy.js
+  function spy(nav, options = {}) {
+    const had = got(nav, "spy");
+    if (had) return had;
+    const data2 = nav.dataset;
+    const root = find(options.root ?? data2.wuiRoot ?? null);
+    const offset = String(options.offset ?? data2.wuiOffset ?? "").trim();
+    const line2 = String(options.topMargin ?? data2.wuiTopMargin ?? (offset.endsWith("%") ? offset : "")).trim();
+    const margin = options.rootMargin ?? data2.wuiMargin ?? (offset ? `-${parseInt(offset, 10) || 0}px 0px -60%` : "-10% 0px -60%");
+    const threshold = Number(options.threshold ?? data2.wuiThreshold ?? 0);
+    const smooth = options.smooth ?? data2.wuiSmooth !== void 0;
+    let links2 = /* @__PURE__ */ new Map();
+    let observer2 = null;
+    let current2 = null;
+    const visible = /* @__PURE__ */ new Set();
+    function mark3(section2) {
+      const link2 = links2.get(section2);
+      if (!link2 || link2 === current2) return;
+      current2 = link2;
+      const above = /* @__PURE__ */ new Set();
+      for (let li = link2.closest("li")?.parentElement?.closest("li"); li && nav.contains(li); li = li.parentElement.closest("li")) {
+        const parent = li.querySelector(":scope > a");
+        if (parent) above.add(parent);
+      }
+      for (const one3 of links2.values()) {
+        if (one3 === link2) one3.setAttribute("aria-current", "location");
+        else one3.removeAttribute("aria-current");
+        one3.toggleAttribute("data-wui-within", above.has(one3));
+      }
+      fire(nav, "activate", { kind: "spy", link: link2, section: section2 });
+    }
+    function lineAt() {
+      const box = root ? root.getBoundingClientRect() : { top: 0, height: innerHeight };
+      const value = parseFloat(line2) || 0;
+      return box.top + (line2.endsWith("%") ? box.height * value / 100 : value);
+    }
+    function follow3() {
+      if (atEnd()) return;
+      const at = lineAt() + 1;
+      let found = null;
+      for (const section2 of links2.keys()) if (section2.checkVisibility() && section2.getBoundingClientRect().top <= at) found = section2;
+      mark3(found ?? links2.keys().next().value);
+    }
+    function refresh2() {
+      observer2?.disconnect();
+      visible.clear();
+      current2 = null;
+      links2 = new Map([...nav.querySelectorAll('a[href^="#"]')].map((link2) => [target(link2), link2]));
+      links2.delete(null);
+      links2.delete(void 0);
+      if (line2) return void follow3();
+      try {
+        observer2 = new IntersectionObserver(see, { root, rootMargin: margin, threshold });
+      } catch {
+        console.warn(`wui: "${margin}" is not a margin.`, nav);
+        observer2 = new IntersectionObserver(see, { root });
+      }
+      links2.forEach((_, section2) => observer2.observe(section2));
+    }
+    function see(entries) {
+      entries.forEach((entry2) => entry2.isIntersecting ? visible.add(entry2.target) : visible.delete(entry2.target));
+      const now = [...links2.keys()].filter((section2) => visible.has(section2)).sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+      const first = now.find((section2) => !now.some((other2) => other2 !== section2 && section2.contains(other2)));
+      if (!atEnd() && first) mark3(first);
+    }
+    function atEnd() {
+      const box = root ?? document.scrollingElement;
+      const last4 = [...links2.keys()].at(-1);
+      if (!last4?.checkVisibility() || box.scrollTop <= 0 || box.scrollTop + box.clientHeight < box.scrollHeight - 2) return false;
+      mark3(last4);
+      return true;
+    }
+    refresh2();
+    const stop = new AbortController();
+    let atBottom = false;
+    (root ?? window).addEventListener("scroll", () => {
+      if (line2) return void follow3();
+      const was = atBottom;
+      atBottom = atEnd();
+      if (was && !atBottom) refresh2();
+    }, { passive: true, signal: stop.signal });
+    if (smooth) nav.addEventListener("click", (event) => {
+      const link2 = event.target.closest('a[href^="#"]');
+      const section2 = link2 && target(link2);
+      if (!section2) return;
+      event.preventDefault();
+      section2.scrollIntoView({ behavior: still3.matches ? "auto" : "smooth", block: "start" });
+      if (!section2.hasAttribute("tabindex")) section2.tabIndex = -1;
+      section2.focus({ preventScroll: true });
+      history.pushState(history.state, "", link2.hash);
+    }, { signal: stop.signal });
+    if (line2) addEventListener("resize", follow3, { signal: stop.signal });
+    const changed3 = new MutationObserver(refresh2);
+    changed3.observe(nav, { childList: true, subtree: true });
+    return keep(nav, "spy", {
+      element: nav,
+      get current() {
+        return current2;
+      },
+      refresh: refresh2,
+      dispose() {
+        observer2?.disconnect();
+        changed3.disconnect();
+        stop.abort();
+        forget(nav, "spy");
+      }
+    });
+  }
+  var still3;
+  var init_spy = __esm({
+    "src/js/shared/spy.js"() {
+      init_component();
+      init_dom();
+      still3 = matchMedia("(prefers-reduced-motion: reduce)");
+    }
+  });
+
   // src/js/behaviours/spy.js
   var spy_exports = {};
   __export(spy_exports, {
-    start: () => start35
+    start: () => start44
   });
-  function start35(nav) {
-    const links2 = new Map([...nav.querySelectorAll('a[href^="#"]')].map((link2) => [target(link2), link2]));
-    links2.delete(null);
-    const visible = /* @__PURE__ */ new Set();
-    const observer2 = new IntersectionObserver((entries) => {
-      entries.forEach((entry2) => entry2.isIntersecting ? visible.add(entry2.target) : visible.delete(entry2.target));
-      const current2 = [...links2.keys()].find((section) => visible.has(section));
-      if (current2) links2.forEach((link2, section) => section === current2 ? link2.setAttribute("aria-current", "location") : link2.removeAttribute("aria-current"));
-    }, { rootMargin: "-10% 0px -60%" });
-    links2.forEach((_, section) => observer2.observe(section));
-    return () => observer2.disconnect();
+  function start44(nav) {
+    const made3 = spy(nav);
+    return () => made3.dispose();
   }
-  var init_spy = __esm({
+  var init_spy2 = __esm({
     "src/js/behaviours/spy.js"() {
-      init_dom();
+      init_spy();
     }
   });
 
   // src/js/behaviours/sure.js
   var sure_exports = {};
   __export(sure_exports, {
-    start: () => start36
+    start: () => start45
   });
-  function start36(button2) {
+  function start45(button2) {
     let timer2 = 0;
     let asked = 0;
     let before2 = [];
@@ -6537,14 +8921,14 @@
   // src/js/behaviours/table.js
   var table_exports = {};
   __export(table_exports, {
-    start: () => start37
+    start: () => start46
   });
-  function start37(table) {
+  function start46(table) {
     const all3 = table.querySelector('thead input[type="checkbox"]');
     const rows = () => [...table.querySelectorAll('tbody > tr:not([hidden]) > :first-child input[type="checkbox"]')].filter((box) => !box.matches(":disabled"));
     const count4 = document.querySelector(`[data-wui-count="${CSS.escape(table.id)}"]`);
     let last4 = null;
-    let shift = false;
+    let shift2 = false;
     const show2 = () => {
       const boxes = rows();
       const on3 = boxes.filter((box) => box.checked).length;
@@ -6558,7 +8942,7 @@
     const stop = new AbortController();
     const on2 = (type, handler) => table.addEventListener(type, handler, { signal: stop.signal });
     on2("click", (event) => {
-      shift = event.shiftKey;
+      shift2 = event.shiftKey;
     });
     on2("change", ({ target: target2 }) => {
       const boxes = rows();
@@ -6567,7 +8951,7 @@
       });
       else if (!boxes.includes(target2)) return;
       else {
-        if (shift && boxes.includes(last4)) {
+        if (shift2 && boxes.includes(last4)) {
           const [from2, to] = [boxes.indexOf(last4), boxes.indexOf(target2)].sort((a, b) => a - b);
           boxes.slice(from2, to + 1).forEach((box) => {
             box.checked = target2.checked;
@@ -6575,7 +8959,7 @@
         }
         last4 = target2;
       }
-      shift = false;
+      shift2 = false;
       show2();
     });
     const observer2 = new MutationObserver(show2);
@@ -6592,76 +8976,125 @@
     }
   });
 
+  // src/js/shared/tabs.js
+  function tabs(list5) {
+    const had = got(list5, "tabs");
+    if (had) return had;
+    const all3 = [...list5.querySelectorAll('a[href^="#"], button[data-wui-target]')].filter(section);
+    if (all3.length === 0) return null;
+    const holding = (hash) => {
+      const place3 = hash.length > 1 && target({ hash });
+      return place3 && all3.find((tab2) => section(tab2)?.contains(place3));
+    };
+    let current2 = holding(location.hash) || all3[0];
+    const fade = list5.classList.contains("wui-tabs-fade");
+    const draw4 = () => all3.forEach((tab2) => {
+      const on2 = tab2 === current2;
+      tab2.setAttribute("aria-selected", String(on2));
+      tab2.tabIndex = on2 ? 0 : -1;
+      const panel = section(tab2);
+      if (!panel) return;
+      tab2.id ||= `${panel.id}-tab`;
+      tab2.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab2.id);
+      panel.classList.toggle("wui-tab-fade", fade);
+      if (panel.hidden === on2) panel.hidden = !on2;
+    });
+    function select(tab2) {
+      const from2 = current2;
+      if (tab2 === from2) return Promise.resolve(false);
+      if (!fire(from2, "hide", { kind: "tab", related: tab2 }, true) || !fire(tab2, "show", { kind: "tab", related: from2 }, true)) return Promise.resolve(false);
+      current2 = tab2;
+      draw4();
+      fire(from2, "hidden", { kind: "tab", related: tab2 });
+      const panel = section(tab2);
+      return (panel ? settled(panel) : Promise.resolve()).then(() => {
+        fire(tab2, "shown", { kind: "tab", related: from2 });
+        return true;
+      });
+    }
+    list5.setAttribute("role", "tablist");
+    all3.forEach((tab2) => tab2.setAttribute("role", "tab"));
+    draw4();
+    const replaced = new MutationObserver(draw4);
+    new Set(all3.map((tab2) => section(tab2).parentElement)).forEach((parent) => replaced.observe(parent, { childList: true }));
+    const stop = new AbortController();
+    const signal = stop.signal;
+    function follow3(hash) {
+      const tab2 = holding(hash);
+      if (!tab2) return;
+      select(tab2);
+      if (current2 === tab2) target({ hash }).scrollIntoView({ block: "nearest" });
+    }
+    addEventListener("hashchange", () => follow3(location.hash), { signal });
+    document.addEventListener("click", (event) => {
+      const link2 = event.target.closest?.('a[href^="#"]');
+      if (link2 && !list5.contains(link2) && !event.defaultPrevented) follow3(link2.hash);
+    }, { signal });
+    list5.addEventListener("click", (event) => {
+      const tab2 = event.target.closest('[role="tab"]');
+      if (!tab2) return;
+      event.preventDefault();
+      select(tab2);
+    }, { signal });
+    list5.addEventListener("keydown", (event) => rove(event, all3, { horizontal: !list5.classList.contains("wui-tabs-standing") }) && select(document.activeElement), { signal });
+    all3.forEach((tab2) => keep(tab2, "tab", {
+      element: tab2,
+      get isShown() {
+        return current2 === tab2;
+      },
+      show: () => select(tab2),
+      dispose: () => forget(tab2, "tab")
+    }));
+    return keep(list5, "tabs", {
+      element: list5,
+      get current() {
+        return current2;
+      },
+      dispose() {
+        stop.abort();
+        replaced.disconnect();
+        all3.forEach((tab2) => forget(tab2, "tab"));
+        forget(list5, "tabs");
+      }
+    });
+  }
+  function tab(element) {
+    const list5 = element.closest('[data-wui="tabs"]');
+    if (list5) tabs(list5);
+    return got(element, "tab");
+  }
+  var section;
+  var init_tabs = __esm({
+    "src/js/shared/tabs.js"() {
+      init_component();
+      init_dom();
+      section = (tab2) => tab2.localName === "a" ? target(tab2) : document.getElementById((tab2.dataset.wuiTarget || "").replace(/^#/, ""));
+    }
+  });
+
   // src/js/behaviours/tabs.js
   var tabs_exports = {};
   __export(tabs_exports, {
-    start: () => start38
+    start: () => start47
   });
-  function start38(list4) {
-    const tabs = [...list4.querySelectorAll('a[href^="#"]')].filter(target);
-    if (tabs.length === 0) return;
-    const holding = (hash) => {
-      const place2 = hash.length > 1 && target({ hash });
-      return place2 && tabs.find((tab) => target(tab)?.contains(place2));
-    };
-    let current2 = holding(location.hash) || tabs[0];
-    const draw4 = () => tabs.forEach((tab) => {
-      const on2 = tab === current2;
-      tab.setAttribute("aria-selected", String(on2));
-      tab.tabIndex = on2 ? 0 : -1;
-      const panel = target(tab);
-      if (!panel) return;
-      tab.id ||= `${panel.id}-tab`;
-      tab.setAttribute("aria-controls", panel.id);
-      panel.setAttribute("role", "tabpanel");
-      panel.setAttribute("aria-labelledby", tab.id);
-      if (panel.hidden === on2) panel.hidden = !on2;
-    });
-    const select = (tab) => {
-      current2 = tab;
-      draw4();
-    };
-    list4.setAttribute("role", "tablist");
-    tabs.forEach((tab) => tab.setAttribute("role", "tab"));
-    draw4();
-    const replaced = new MutationObserver(draw4);
-    new Set(tabs.map((tab) => target(tab).parentElement)).forEach((parent) => replaced.observe(parent, { childList: true }));
-    const stop = new AbortController();
-    function follow3(hash) {
-      const tab = holding(hash);
-      if (!tab) return;
-      select(tab);
-      target({ hash }).scrollIntoView({ block: "nearest" });
-    }
-    addEventListener("hashchange", () => follow3(location.hash), { signal: stop.signal });
-    document.addEventListener("click", (event) => {
-      const link2 = event.target.closest?.('a[href^="#"]');
-      if (link2 && !list4.contains(link2) && !event.defaultPrevented) follow3(link2.hash);
-    }, { signal: stop.signal });
-    list4.addEventListener("click", (event) => {
-      const tab = event.target.closest('[role="tab"]');
-      if (!tab) return;
-      event.preventDefault();
-      select(tab);
-    }, { signal: stop.signal });
-    list4.addEventListener("keydown", (event) => rove(event, tabs, { horizontal: !list4.classList.contains("wui-tabs-standing") }) && select(document.activeElement), { signal: stop.signal });
-    return () => {
-      stop.abort();
-      replaced.disconnect();
-    };
+  function start47(list5) {
+    const made3 = tabs(list5);
+    return made3 ? () => made3.dispose() : void 0;
   }
-  var init_tabs = __esm({
+  var init_tabs2 = __esm({
     "src/js/behaviours/tabs.js"() {
-      init_dom();
+      init_tabs();
     }
   });
 
   // src/js/behaviours/tally.js
   var tally_exports = {};
   __export(tally_exports, {
-    start: () => start39
+    start: () => start48
   });
-  function start39(element) {
+  function start48(element) {
     const calm3 = matchMedia("(prefers-reduced-motion: reduce)");
     const unit2 = element.dataset.unit || "";
     const parse4 = () => Number(element.dataset.wuiValue ?? element.textContent.replace(unit2, "").replace(/[^\d.-]/g, ""));
@@ -6703,9 +9136,9 @@
   // src/js/behaviours/tile.js
   var tile_exports = {};
   __export(tile_exports, {
-    start: () => start40
+    start: () => start49
   });
-  function start40(label3) {
+  function start49(label3) {
     const input = label3.querySelector("input");
     if (!input) return;
     const [on2, off2] = (label3.dataset.words || "On/Off").split("/");
@@ -6743,64 +9176,24 @@
   // src/js/behaviours/tip.js
   var tip_exports = {};
   __export(tip_exports, {
-    start: () => start41
+    start: () => start50
   });
-  function start41(element) {
-    const text3 = element.getAttribute("title");
-    if (!text3) return;
-    const tip = h("div", { popover: "manual", id: id("tip"), class: "wui-tip", role: "tooltip" }, text3);
-    element.removeAttribute("title");
-    const described = element.getAttribute("aria-describedby");
-    element.setAttribute("aria-describedby", `${described || ""} ${tip.id}`.trim());
-    element.after(tip);
-    anchor(element, tip);
-    let timer2 = 0;
-    const show2 = (wait2) => {
-      clearTimeout(timer2);
-      timer2 = setTimeout(() => tip.isConnected && !tip.matches(":popover-open") && tip.showPopover(), wait2);
-    };
-    const hide2 = () => {
-      clearTimeout(timer2);
-      if (tip.matches(":popover-open")) tip.hidePopover();
-    };
-    const leave = () => {
-      clearTimeout(timer2);
-      timer2 = setTimeout(hide2, 200);
-    };
-    const stop = new AbortController();
-    const on2 = (target2, type, handler, capture = false) => target2.addEventListener(type, handler, { signal: stop.signal, capture });
-    on2(element, "pointerenter", () => show2(300));
-    on2(element, "focus", () => element.matches(":focus-visible") && show2(0));
-    on2(element, "pointerleave", leave);
-    on2(tip, "pointerenter", () => clearTimeout(timer2));
-    on2(tip, "pointerleave", leave);
-    for (const type of ["blur", "click"]) on2(element, type, hide2);
-    on2(document, "keydown", (event) => {
-      if (event.key !== "Escape" || !tip.matches(":popover-open")) return;
-      event.preventDefault();
-      hide2();
-    }, true);
-    return () => {
-      stop.abort();
-      clearTimeout(timer2);
-      tip.remove();
-      element.setAttribute("title", text3);
-      if (described) element.setAttribute("aria-describedby", described);
-      else element.removeAttribute("aria-describedby");
-    };
+  function start50(element) {
+    const made3 = tooltip(element);
+    return () => made3.dispose();
   }
   var init_tip = __esm({
     "src/js/behaviours/tip.js"() {
-      init_dom();
+      init_popover();
     }
   });
 
   // src/js/behaviours/unlock.js
   var unlock_exports = {};
   __export(unlock_exports, {
-    start: () => start42
+    start: () => start51
   });
-  function start42(button2) {
+  function start51(button2) {
     const undo = classes(button2, "wui-unlock");
     const handle = h("i", { class: `wui-icon-${button2.dataset.icon || "right"}`, "aria-hidden": "true" });
     const text3 = h("span", {}, ...button2.childNodes);
@@ -6877,9 +9270,9 @@
   // src/js/behaviours/widget.js
   var widget_exports = {};
   __export(widget_exports, {
-    start: () => start43
+    start: () => start52
   });
-  function start43(widget) {
+  function start52(widget) {
     const undo = classes(widget, "wui-card", "wui-widget");
     const tools = (widget.dataset.tools ?? "fold wide full close").split(" ");
     const title = widget.dataset.title || "";
@@ -6931,15 +9324,15 @@
       widget.hidden = true;
       say4();
       next2?.focus?.();
-      notify(`${title}: ${t("closed")}`, { tone: "neutral", action: { text: t("undo"), run: () => open() } });
+      notify(`${title}: ${t("closed")}`, { tone: "neutral", action: { text: t("undo"), run: () => open2() } });
     }
-    function open() {
+    function open2() {
       widget.hidden = false;
       say4();
       buttons.close.focus();
     }
     const stop = new AbortController();
-    widget.addEventListener("wui:open", open, { signal: stop.signal });
+    widget.addEventListener("wui:open", open2, { signal: stop.signal });
     widget.addEventListener("keydown", (event) => event.key === "Escape" && widget.popover === "manual" && full(false), { signal: stop.signal });
     document.addEventListener("focusin", ({ target: target2 }) => widget.popover === "manual" && !widget.contains(target2) && !target2.closest("dialog, [popover]") && full(false), { signal: stop.signal });
     const observer2 = new MutationObserver(draw4);
@@ -6966,9 +9359,9 @@
   // src/js/behaviours/ago.js
   var ago_exports = {};
   __export(ago_exports, {
-    start: () => start44
+    start: () => start53
   });
-  function start44(time2) {
+  function start53(time2) {
     const text3 = time2.textContent;
     const clock2 = ago(time2);
     const read6 = () => clock2.set(time2.dataset.wuiValue || time2.getAttribute("datetime"));
@@ -6991,12 +9384,12 @@
   // src/js/behaviours/bars.js
   var bars_exports = {};
   __export(bars_exports, {
-    start: () => start45
+    start: () => start54
   });
-  function start45(element) {
-    const made2 = wrap(element, 'input[type="range"]', "wui-bars");
-    if (!made2) return;
-    const { box, control: input } = made2;
+  function start54(element) {
+    const made3 = wrap(element, 'input[type="range"]', "wui-bars");
+    if (!made3) return;
+    const { box, control: input } = made3;
     const [min2, max2, step] = [Number(input.min || 0), Number(input.max || 100), Number(input.step) || 1];
     const count4 = Math.min(10, Math.round((max2 - min2) / step));
     const words5 = (input.dataset.words || "").split(",").map((one3) => one3.trim());
@@ -7020,7 +9413,7 @@
       input.value = String(min2 + Math.min(count4, Math.max(0, index)) * step);
       if (input.value !== old) input.dispatchEvent(new Event("input", { bubbles: true }));
     };
-    const place2 = (event) => {
+    const place3 = (event) => {
       const row = bars2.getBoundingClientRect();
       const share = (event.clientX - row.x) / row.width;
       return Math.ceil((getComputedStyle(bars2).direction === "rtl" ? 1 - share : share) * count4);
@@ -7035,10 +9428,10 @@
       before2 = input.value;
       bars2.setPointerCapture(event.pointerId);
       hold(box, true);
-      const to = place2(event);
+      const to = place3(event);
       put3(to === 1 && at() === 1 ? 0 : to);
     });
-    on2(bars2, "pointermove", (event) => before2 !== null && event.buttons && Math.abs(event.movementX) > 0 && put3(place2(event)));
+    on2(bars2, "pointermove", (event) => before2 !== null && event.buttons && Math.abs(event.movementX) > 0 && put3(place3(event)));
     on2(bars2, "lostpointercapture", () => {
       if (before2 !== null && input.value !== before2) input.dispatchEvent(new Event("change", { bubbles: true }));
       before2 = null;
@@ -7051,7 +9444,7 @@
       stop.abort();
       bars2.remove();
       text3.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_bars = __esm({
@@ -7065,13 +9458,13 @@
   // src/js/behaviours/small.js
   var small_exports = {};
   __export(small_exports, {
-    start: () => start46
+    start: () => start55
   });
-  function start46(element) {
+  function start55(element) {
     const battery = element.dataset.wui === "battery";
-    const made2 = wrap(element, "meter", battery ? "wui-battery" : "wui-signal");
-    if (!made2) return;
-    const { box, control: meter } = made2;
+    const made3 = wrap(element, "meter", battery ? "wui-battery" : "wui-signal");
+    if (!made3) return;
+    const { box, control: meter } = made3;
     const picture4 = battery ? h("i", { "aria-hidden": "true" }, h("b")) : h("i", { "aria-hidden": "true" }, h("b"), h("b"), h("b"), h("b"));
     const text3 = h("span", { "aria-hidden": "true" });
     box.append(picture4, text3);
@@ -7101,7 +9494,7 @@
       picture4.remove();
       text3.remove();
       box.removeAttribute("title");
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_small = __esm({
@@ -7151,16 +9544,16 @@
       init_dom();
       numberOf = (text3) => text3 === "" || text3 === null || text3 === void 0 || !Number.isFinite(Number(text3)) ? null : Number(text3);
       zones = (text3) => (text3 || "").split(";").map((one3) => one3.split(":").map((part) => part.trim())).filter(([from2]) => from2 !== "").map(([from2, name = "", tone2 = "neutral"]) => ({ from: Number(from2), name, tone: tone2 })).sort((a, b) => a.from - b.from);
-      zoneOf = (list4, value) => list4.filter((zone) => zone.from <= value).at(-1) || list4[0];
+      zoneOf = (list5, value) => list5.filter((zone) => zone.from <= value).at(-1) || list5[0];
     }
   });
 
   // src/js/behaviours/compass.js
   var compass_exports = {};
   __export(compass_exports, {
-    start: () => start47
+    start: () => start56
   });
-  function start47(element) {
+  function start56(element) {
     const names = t("compass").split(" ");
     let turned2 = null;
     const needle = svg("path", { d: "M50,16L58,44L50,38L42,44Z", class: "needle" });
@@ -7209,9 +9602,9 @@
   // src/js/behaviours/countdown.js
   var countdown_exports = {};
   __export(countdown_exports, {
-    start: () => start48
+    start: () => start57
   });
-  function start48(element) {
+  function start57(element) {
     const { dataset } = element;
     const name = element.textContent.trim();
     const control = "control" in dataset;
@@ -7268,19 +9661,19 @@
       clearInterval(timer2);
       draw4();
     }
-    const news = new MutationObserver(() => {
+    const news2 = new MutationObserver(() => {
       const seconds = numberOf(dataset.wuiValue);
       if (seconds === null) return;
       whole2 = Math.max(whole2, seconds);
       left = seconds;
       go();
     });
-    news.observe(element, { attributes: true, attributeFilter: ["data-wui-value"] });
+    news2.observe(element, { attributes: true, attributeFilter: ["data-wui-value"] });
     if (control) draw4();
     else run();
     return () => {
       clearInterval(timer2);
-      news.disconnect();
+      news2.disconnect();
       delete dataset.wuiDraws;
       element.classList.remove("wui-countdown", "wui-danger");
       element.removeAttribute("role");
@@ -7305,15 +9698,15 @@
   // src/js/behaviours/full.js
   var full_exports = {};
   __export(full_exports, {
-    start: () => start49
+    start: () => start58
   });
-  function start49(page) {
+  function start58(page) {
     const stop = new AbortController();
     const { signal } = stop;
     const all3 = (selector) => page.querySelectorAll(selector);
     for (const button2 of all3("[data-screen-back]")) button2.hidden = history.length < 2;
-    const waiting3 = page.querySelector('[data-wui="countdown"]') ? [...all3("[data-when-ready]")] : [];
-    const wait2 = (on2) => waiting3.forEach((one3) => on2 ? one3.setAttribute("aria-disabled", "true") : one3.removeAttribute("aria-disabled"));
+    const waiting4 = page.querySelector('[data-wui="countdown"]') ? [...all3("[data-when-ready]")] : [];
+    const wait2 = (on2) => waiting4.forEach((one3) => on2 ? one3.setAttribute("aria-disabled", "true") : one3.removeAttribute("aria-disabled"));
     wait2(true);
     page.addEventListener("wui:ended", () => wait2(false), { signal });
     const busy = (form2, on2) => {
@@ -7336,14 +9729,14 @@
     const rest = () => all3("form[data-sending]").forEach((form2) => busy(form2, false));
     addEventListener("pageshow", rest, { signal });
     let ready = null;
-    const alert = page.querySelector('.wui-alert.wui-danger[role="alert"]');
-    const form = alert?.parentElement.querySelector("form");
+    const alert2 = page.querySelector('.wui-alert.wui-danger[role="alert"]');
+    const form = alert2?.parentElement.querySelector("form");
     if (form) {
       const fields3 = [...form.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [readonly])')];
       const field2 = fields3.find((one3) => !one3.value) ?? fields3[0];
       if (field2) {
-        alert.id ||= "wui-full-error";
-        field2.setAttribute("aria-describedby", `${alert.id} ${field2.getAttribute("aria-describedby") ?? ""}`.trim());
+        alert2.id ||= "wui-full-error";
+        field2.setAttribute("aria-describedby", `${alert2.id} ${field2.getAttribute("aria-describedby") ?? ""}`.trim());
         field2.focus();
         if (field2.dataset.wui) {
           ready = new MutationObserver(() => {
@@ -7384,9 +9777,9 @@
   // src/js/behaviours/idle.js
   var idle_exports = {};
   __export(idle_exports, {
-    start: () => start50
+    start: () => start59
   });
-  function start50(element) {
+  function start59(element) {
     const number8 = (name, otherwise) => Number(element.dataset[name]) > 0 ? Number(element.dataset[name]) : otherwise;
     const after = number8("after", 1500);
     const warn = number8("warn", 60);
@@ -7394,7 +9787,7 @@
     const dialog = element.querySelector("[data-idle-dialog]");
     const left = element.querySelector("[data-idle-left]");
     const leave = element.querySelector("form[data-idle-leave]");
-    const keep2 = element.querySelector("form[data-idle-keep]");
+    const keep3 = element.querySelector("form[data-idle-keep]");
     if (!dialog || !leave) return console.warn("wui: idle needs a [data-idle-dialog] and a form[data-idle-leave].", element);
     const stop = new AbortController();
     const { signal } = stop;
@@ -7405,7 +9798,7 @@
     let told = 0;
     function touch() {
       kept2 = Date.now();
-      if (keep2) fetch(keep2.action, { method: "POST", body: new URLSearchParams(new FormData(keep2)), credentials: "same-origin" }).then((answer) => {
+      if (keep3) fetch(keep3.action, { method: "POST", body: new URLSearchParams(new FormData(keep3)), credentials: "same-origin" }).then((answer) => {
         if (answer.status === 401 || answer.status === 403) out();
       }).catch(() => {
       });
@@ -7480,33 +9873,33 @@
   // src/js/behaviours/feed.js
   var feed_exports = {};
   __export(feed_exports, {
-    start: () => start51
+    start: () => start60
   });
-  function start51(list4) {
-    const undo = classes(list4, "wui-timeline", "wui-feed");
-    const keep2 = Number(list4.dataset.keep || 20);
+  function start60(list5) {
+    const undo = classes(list5, "wui-timeline", "wui-feed");
+    const keep3 = Number(list5.dataset.keep || 20);
     const clocks = /* @__PURE__ */ new Map();
-    list4.dataset.empty ??= t("nothingYet");
-    if (!list4.hasAttribute("role")) list4.setAttribute("role", "log");
+    list5.dataset.empty ??= t("nothingYet");
+    if (!list5.hasAttribute("role")) list5.setAttribute("role", "log");
     const add = ({ text: text3, tone: tone2, icon: icon3, at = Date.now() }) => {
       const [, first, rest] = /^(\w+):\s*(.+)$/s.exec(String(text3)) || [];
       const known3 = !tone2 && TONES4.includes(first);
       const time2 = h("time", { "aria-live": "off" });
       const row = h("li", { class: `wui-${known3 ? first : TONES4.includes(tone2) ? tone2 : "neutral"}` }, h("span", { class: icon3 && /^[a-z]+$/.test(icon3) ? `wui-icon-${icon3}` : null }, known3 ? rest : String(text3)), time2);
-      list4.prepend(row);
+      list5.prepend(row);
       const clock2 = ago(time2);
       clock2.set(new Date(at).toISOString());
       clocks.set(row, clock2);
-      while (list4.children.length > keep2) {
-        clocks.get(list4.lastElementChild)?.stop();
-        clocks.delete(list4.lastElementChild);
-        list4.lastElementChild.remove();
+      while (list5.children.length > keep3) {
+        clocks.get(list5.lastElementChild)?.stop();
+        clocks.delete(list5.lastElementChild);
+        list5.lastElementChild.remove();
       }
     };
     const stop = new AbortController();
-    list4.addEventListener("wui:feed", ({ detail }) => add(detail), { signal: stop.signal });
-    for (const type of (list4.dataset.from || "").split(" ").filter(Boolean)) document.addEventListener(`wui:${type}`, ({ detail }) => add({ text: `${detail.name ?? ""} ${detail.what ?? detail.value ?? ""}`.trim(), tone: "info" }), { signal: stop.signal });
-    const off2 = list4.dataset.live ? on(list4.dataset.live, (value) => add({ text: value })) : () => {
+    list5.addEventListener("wui:feed", ({ detail }) => add(detail), { signal: stop.signal });
+    for (const type of (list5.dataset.from || "").split(" ").filter(Boolean)) document.addEventListener(`wui:${type}`, ({ detail }) => add({ text: `${detail.name ?? ""} ${detail.what ?? detail.value ?? ""}`.trim(), tone: "info" }), { signal: stop.signal });
+    const off2 = list5.dataset.live ? on(list5.dataset.live, (value) => add({ text: value })) : () => {
     };
     return () => {
       stop.abort();
@@ -7530,12 +9923,12 @@
   // src/js/behaviours/keypad.js
   var keypad_exports = {};
   __export(keypad_exports, {
-    start: () => start52
+    start: () => start61
   });
-  function start52(element) {
-    const made2 = wrap(element, "input", "wui-keypad");
-    if (!made2) return;
-    const { box, control: input } = made2;
+  function start61(element) {
+    const made3 = wrap(element, "input", "wui-keypad");
+    if (!made3) return;
+    const { box, control: input } = made3;
     const whole2 = Number(input.dataset.length || input.maxLength > 0 && input.maxLength || 0);
     const dots = h("div", { class: "wui-keypad-dots", "aria-hidden": "true" });
     const keys2 = h("div", { class: "wui-keypad-keys", role: "group", "aria-label": nameOf(input) });
@@ -7601,7 +9994,7 @@
       stop.abort();
       dots.remove();
       keys2.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_keypad = __esm({
@@ -7613,11 +10006,11 @@
   });
 
   // src/js/shared/send.js
-  function mark(name, state2, element) {
+  function mark2(name, state2, elements) {
     clearing.get(name)?.();
     clearing.delete(name);
     const all3 = new Set([...document.querySelectorAll("[data-wui-live]")].filter((one3) => one3.dataset.wuiLive === name));
-    if (element) all3.add(element);
+    for (const element of elements) all3.add(element);
     for (const one3 of all3) {
       const worn = wearer(one3);
       if (state2) worn.dataset.wuiState = state2;
@@ -7626,66 +10019,93 @@
       else one3.removeAttribute("aria-busy");
     }
   }
-  async function send(name, value, { to, wait: wait2 = "answer", timeout = 10, element = null, before: before2 = truth(name) } = {}) {
+  async function send(name, value, { to, wait: wait2 = "answer", timeout = 10, element = null, before: before2 = truth(name), each: each2 = false } = {}) {
     const earlier = going.get(name);
-    earlier?.stop.abort(new DOMException("Replaced", "AbortError"));
-    const stop = new AbortController();
-    const own5 = { value, before: earlier ? earlier.before : before2, asked: earlier ? [...earlier.asked, earlier.value] : [], stop };
+    const elements = new Set(earlier?.elements);
+    if (element) elements.add(element);
+    let replace;
+    const replaced = new Promise((_, reject) => {
+      replace = () => reject(new DOMException("Replaced", "AbortError"));
+    });
+    replaced.catch(() => {
+    });
+    const own5 = { value, before: earlier ? earlier.before : before2, latest: earlier?.latest, asked: earlier ? [...earlier.asked, earlier.value] : [], elements, replace };
+    const mine = () => going.get(name) === own5;
+    earlier?.replace();
     going.set(name, own5);
-    mark(name, "pending", element);
+    mark2(name, "pending", elements);
     const tell = (type, detail) => (element || document).dispatchEvent(new CustomEvent(type, { bubbles: true, detail: { name, value, ...detail } }));
     tell("wui:pending");
-    let latest;
     let confirm;
     const confirmed = new Promise((resolve) => {
       confirm = resolve;
     });
     guard(name, (incoming) => {
       if (!same(incoming, value) && (same(incoming, own5.before) || own5.asked.some((one3) => same(incoming, one3)))) {
-        latest = incoming;
+        own5.latest = incoming;
         return false;
       }
       own5.before = incoming;
-      latest = void 0;
+      own5.latest = void 0;
       if (wait2 === "live") confirm(incoming);
       return true;
     });
-    const timer2 = setTimeout(() => stop.abort(new DOMException(t("noAnswer"), "TimeoutError")), timeout * 1e3);
+    const stop = new AbortController();
     const ended = new Promise((_, reject) => stop.signal.addEventListener("abort", () => reject(stop.signal.reason), { once: true }));
-    try {
+    ended.catch(() => {
+    });
+    let timer2 = 0;
+    const request = (async () => {
+      if (!each2 && earlier) {
+        await earlier.answered;
+        if (!mine()) return null;
+      }
+      timer2 = setTimeout(() => stop.abort(new DOMException(t("noAnswer"), "TimeoutError")), timeout * 1e3);
       const [, kind = "http", address2 = to] = /^(?!https?:|wss?:)([a-z]+):(.*)$/.exec(to) || [];
       if (!ways2.has(kind)) throw new Error(`wui: there is no way called '${kind}'.`);
       const answer = await Promise.race([ways2.get(kind)({ [name]: value }, { signal: stop.signal, address: address2 }), ended]) || {};
       if (answer.ok === false) throw Object.assign(new Error(answer.message || ""), { answer });
-      const now = answer.value !== void 0 ? answer.value : answer.values?.[name] !== void 0 ? answer.values[name] : wait2 === "live" ? await Promise.race([confirmed, ended]) : value;
+      return answer;
+    })();
+    own5.answered = request.then((answer) => {
+      const newer = going.get(name);
+      if (!answer || mine() || !newer || wait2 === "live") return;
+      newer.before = answer.value !== void 0 ? answer.value : answer.values?.[name] !== void 0 ? answer.values[name] : value;
+      newer.latest = void 0;
+    }, () => {
+    }).finally(() => !mine() && clearTimeout(timer2));
+    try {
+      const answer = await Promise.race([request, replaced]);
+      const now = answer.value !== void 0 ? answer.value : answer.values?.[name] !== void 0 ? answer.values[name] : wait2 === "live" ? await Promise.race([confirmed, ended, replaced]) : value;
+      if (!mine()) await replaced;
       guard(name, null);
       going.delete(name);
       set({ ...answer.values || {}, [name]: now });
-      put(element, name, now);
+      for (const one3 of elements) put(one3, name, now);
       finish("done");
       tell("wui:done", { value: now, message: answer.message });
       return { value: now, message: answer.message };
     } catch (error) {
-      if (going.get(name) !== own5) throw error;
+      if (!mine()) throw error;
       guard(name, null);
       going.delete(name);
       const message2 = error?.problem?.detail || error?.problem?.title || error?.message || t("notDone");
-      const keep2 = element?.dataset.wuiFailed === "keep";
-      const back = latest !== void 0 ? latest : own5.before;
-      if (!keep2) {
+      const keep3 = element?.dataset.wuiFailed === "keep";
+      const back = own5.latest !== void 0 ? own5.latest : own5.before;
+      if (!keep3) {
         set(name, back);
-        put(element, name, back);
+        for (const one3 of elements) put(one3, name, back);
       }
-      finish("failed", keep2);
-      tell("wui:failed", { message: message2, keep: keep2 });
+      finish("failed", keep3);
+      tell("wui:failed", { message: message2, keep: keep3 });
       throw Object.assign(error instanceof Error ? error : new Error(message2), { reason: message2 });
     } finally {
-      clearTimeout(timer2);
+      if (mine() || !going.has(name)) clearTimeout(timer2);
     }
     function finish(how, stays = false) {
-      mark(name, how, element);
-      if (stays) return void clearing.set(name, on(name, (now) => !same(now, value) && mark(name, null, element)));
-      const timer3 = setTimeout(() => mark(name, null, element), how === "done" ? 1200 : 4e3);
+      mark2(name, how, elements);
+      if (stays) return void clearing.set(name, on(name, (now) => !same(now, value) && mark2(name, null, elements)));
+      const timer3 = setTimeout(() => mark2(name, null, elements), how === "done" ? 1200 : 4e3);
       clearing.set(name, () => clearTimeout(timer3));
     }
   }
@@ -7730,7 +10150,7 @@
       notify(`${label3()}: ${error.reason || t("notDone")}`, { tone: "danger", action: { text: t("again"), run: () => ask(element, { value }) } });
     }
   }
-  function start53() {
+  function start62() {
     document.addEventListener("change", ({ target: target2 }) => target2.dataset?.wuiSend !== void 0 && target2.localName !== "button" && ask(target2));
     document.addEventListener("click", (event) => {
       const button2 = event.target.closest?.("button[data-wui-send]");
@@ -7761,12 +10181,13 @@
       way("http", async (changes, { signal, address: address2 }) => {
         const http = globalThis.WebLogic?.http;
         if (http) {
-          const { data: data3 } = await http.request(address2, { method: "POST", json: changes, signal, headers: { Accept: "application/json" } });
+          const { data: data3, response } = await http.request(address2, { method: "POST", json: changes, signal, headers: { Accept: "application/json" } });
+          if (response?.redirected) throw new Error(t("notDone"));
           return data3;
         }
         const answer = await fetch(address2, { method: "POST", body: JSON.stringify(changes), signal, headers: { "Content-Type": "application/json", Accept: "application/json" } });
         const data2 = await answer.json().catch(() => null);
-        if (!answer.ok) throw Object.assign(new Error(data2?.detail || data2?.title || ""), { status: answer.status });
+        if (!answer.ok || answer.redirected) throw Object.assign(new Error(data2?.detail || data2?.title || ""), { status: answer.status });
         return data2;
       });
       same = (a, b) => String(a) === String(b);
@@ -7781,7 +10202,7 @@
     const name = element.dataset.name || element.getAttribute("name") || element.id || type;
     const event = new CustomEvent(`wui:${type}`, { bubbles: true, cancelable: true, detail: { name, what, ...detail } });
     if (!element.dispatchEvent(event) || !element.dataset.to) return;
-    send(name, what, { to: element.dataset.to }).catch((error) => error?.name !== "AbortError" && notify(error?.reason || t("notDone"), { tone: "danger" }));
+    send(name, what, { to: element.dataset.to, each: true }).catch((error) => error?.name !== "AbortError" && notify(error?.reason || t("notDone"), { tone: "danger" }));
   }
   var init_report = __esm({
     "src/js/shared/report.js"() {
@@ -7794,12 +10215,12 @@
   // src/js/behaviours/knob.js
   var knob_exports = {};
   __export(knob_exports, {
-    start: () => start54
+    start: () => start63
   });
-  function start54(element) {
-    const made2 = wrap(element, 'input[type="number"]', "wui-knob");
-    if (!made2) return;
-    const { box, control: input } = made2;
+  function start63(element) {
+    const made3 = wrap(element, 'input[type="number"]', "wui-knob");
+    if (!made3) return;
+    const { box, control: input } = made3;
     const wheel = svg("g", { class: "wheel" }, svg("circle", { cx: 50, cy: 50, r: 34, class: "body" }), ...Array.from({ length: 24 }, (_, i) => {
       const [a, b] = [point(i * 15, 33), point(i * 15, 29)];
       return svg("path", { d: `M${a}L${b}`, class: "rib" });
@@ -7877,7 +10298,7 @@
       clearTimeout(calm3);
       view2.remove();
       text3.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var NOTCH;
@@ -7894,9 +10315,9 @@
   // src/js/behaviours/limits.js
   var limits_exports = {};
   __export(limits_exports, {
-    start: () => start55
+    start: () => start64
   });
-  function start55(box) {
+  function start64(box) {
     const [low, high] = box.querySelectorAll('input[type="range"]');
     if (!high) return;
     box.classList.add("wui-dial", "wui-limits");
@@ -7911,7 +10332,7 @@
     const words5 = [low, high].map((input) => h("div", { class: "wui-limit" }, h("small", {}, nameOf(input)), h("strong", {})));
     const middle = h("div", { class: "wui-dial-middle", "aria-hidden": "true" }, words5);
     box.append(ring2, middle);
-    const place2 = (knob, value, radius = 42) => {
+    const place3 = (knob, value, radius = 42) => {
       const [x, y] = point(share(value) * 270 - 135, radius);
       knob.setAttribute("cx", x);
       knob.setAttribute("cy", y);
@@ -7930,15 +10351,15 @@
     function draw4() {
       const [a, b] = [share(low.value) * 100, share(high.value) * 100];
       span.setAttribute("stroke-dasharray", `0 ${a.toFixed(2)} ${(b - a).toFixed(2)} 200`);
-      place2(knobs[0], low.value);
-      place2(knobs[1], high.value);
+      place3(knobs[0], low.value);
+      place3(knobs[1], high.value);
       [low, high].forEach((input, i) => {
         words5[i].lastChild.textContent = say4(input);
         input.setAttribute("aria-valuetext", say4(input));
       });
       const measured2 = low.dataset.now;
       now.toggleAttribute("hidden", !measured2);
-      if (measured2) place2(now, Number(measured2), 33);
+      if (measured2) place3(now, Number(measured2), 33);
       box.toggleAttribute("data-off", locked(low));
     }
     const stop = new AbortController();
@@ -8007,9 +10428,9 @@
   // src/js/behaviours/main.js
   var main_exports = {};
   __export(main_exports, {
-    start: () => start56
+    start: () => start65
   });
-  function start56(input) {
+  function start65(input) {
     const group3 = document.getElementById(input.dataset.of);
     if (!group3) return;
     const all3 = () => [...group3.querySelectorAll('input[type="checkbox"]')].filter((one3) => one3 !== input && !one3.matches(":disabled"));
@@ -8047,9 +10468,9 @@
   // src/js/behaviours/mixer.js
   var mixer_exports = {};
   __export(mixer_exports, {
-    start: () => start57
+    start: () => start66
   });
-  function start57(box) {
+  function start66(box) {
     const undo = classes(box, "wui-mixer");
     const sliders = [...box.querySelectorAll('input[type="range"][data-channel]')];
     if (sliders.length === 0) return;
@@ -8118,12 +10539,12 @@
   // src/js/behaviours/mover.js
   var mover_exports = {};
   __export(mover_exports, {
-    start: () => start58
+    start: () => start67
   });
-  function start58(element) {
-    const made2 = wrap(element, 'input[type="range"]', "wui-mover");
-    if (!made2) return;
-    const { box, control: input } = made2;
+  function start67(element) {
+    const made3 = wrap(element, 'input[type="range"]', "wui-mover");
+    if (!made3) return;
+    const { box, control: input } = made3;
     const shape2 = PICTURES[input.dataset.shape] ? input.dataset.shape : "shutter";
     const picture4 = PICTURES[shape2]();
     const id2 = `wui-mover-${++last3}`;
@@ -8135,8 +10556,8 @@
     const act = (icon3, words5, run) => h("button", { type: "button", class: `wui-button wui-line wui-neutral wui-square wui-icon-${icon3}`, "aria-label": `${words5}: ${name}`, on: { click: run } });
     const go = (value) => change(input, String(value));
     const sideways = ["curtain", "gate", "door", "window", "valve"].includes(shape2);
-    const [open, stopIt, close] = [act(sideways ? "expand" : "up", t("openIt"), () => go(input.max || 100)), act("stop", t("stopIt"), halt), act(sideways ? "shrink" : "down", t("closeIt"), () => go(input.min || 0))];
-    const keys2 = h("div", { class: "wui-mover-keys", role: "group", "aria-label": name }, open, stopIt, close);
+    const [open2, stopIt, close] = [act(sideways ? "expand" : "up", t("openIt"), () => go(input.max || 100)), act("stop", t("stopIt"), halt), act(sideways ? "shrink" : "down", t("closeIt"), () => go(input.min || 0))];
+    const keys2 = h("div", { class: "wui-mover-keys", role: "group", "aria-label": name }, open2, stopIt, close);
     input.classList.add("wui-range");
     box.prepend(h("div", { class: "wui-mover-top" }, view2, h("div", {}, h("strong", {}, name), text3), keys2));
     const slats = input.dataset.slats && (input.form || document).querySelector(`[name="${CSS.escape(input.dataset.slats)}"]`);
@@ -8183,11 +10604,11 @@
       glide2(input.dataset.now ? share(input.dataset.now) : share(input.value));
       say4();
       const off2 = locked(input);
-      [open, stopIt, close].forEach((one3) => {
+      [open2, stopIt, close].forEach((one3) => {
         one3.disabled = off2;
       });
       if (!off2) {
-        open.disabled = share(input.value) === 1;
+        open2.disabled = share(input.value) === 1;
         close.disabled = share(input.value) === 0;
       }
     }
@@ -8195,15 +10616,15 @@
     input.addEventListener("input", draw4, { signal: stop.signal });
     slats?.addEventListener("input", () => paint3(shown ?? 0), { signal: stop.signal });
     watchState(input, draw4, stop.signal);
-    const news = new MutationObserver(draw4);
-    news.observe(input, { attributes: true, attributeFilter: ["data-now"] });
+    const news2 = new MutationObserver(draw4);
+    news2.observe(input, { attributes: true, attributeFilter: ["data-now"] });
     keepDrawn(element, input, draw4, stop.signal);
     return () => {
       stop.abort();
-      news.disconnect();
+      news2.disconnect();
       cancelAnimationFrame(frame4);
       box.firstChild.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var rect, line, g, range, PICTURES, last3;
@@ -8218,19 +10639,19 @@
       g = (name, ...children) => svg("g", { class: name }, ...children);
       range = (n, make2) => Array.from({ length: n }, (_, i) => make2(i));
       PICTURES = {
-        shutter: () => ({ parts: [rect(14, 10, 92, 72, { class: "sky" }), line(60, 10, 60, 82), g("moves", ...range(9, (i) => rect(14, 10 + i * 8, 92, 7, { class: "solid" })))], move: (el, open) => el.setAttribute("transform", `translate(0 ${-open * 72})`), clip: [14, 10, 92, 72] }),
-        screen: () => ({ parts: [rect(10, 6, 100, 6, { class: "solid" }), g("moves", rect(18, 12, 84, 62, { class: "paper" }), rect(16, 72, 88, 4, { class: "solid" }))], move: (el, open) => el.setAttribute("transform", `translate(0 ${-open * 64})`), clip: [10, 12, 100, 70] }),
-        blind: () => ({ parts: [rect(14, 10, 92, 72, { class: "sky" }), g("moves", ...range(9, (i) => rect(14, 10 + i * 8, 92, 5, { class: "solid slat" }))), rect(12, 6, 96, 5, { class: "solid" })], move: (el, open, tilt) => [...el.children].forEach((slat, i) => {
-          slat.setAttribute("y", 11 + i * 8 * (1 - open));
-          slat.setAttribute("height", 1.5 + Math.abs(tilt - 0.5) * 11 * (open > 0.9 ? 0.3 : 1));
+        shutter: () => ({ parts: [rect(14, 10, 92, 72, { class: "sky" }), line(60, 10, 60, 82), g("moves", ...range(9, (i) => rect(14, 10 + i * 8, 92, 7, { class: "solid" })))], move: (el, open2) => el.setAttribute("transform", `translate(0 ${-open2 * 72})`), clip: [14, 10, 92, 72] }),
+        screen: () => ({ parts: [rect(10, 6, 100, 6, { class: "solid" }), g("moves", rect(18, 12, 84, 62, { class: "paper" }), rect(16, 72, 88, 4, { class: "solid" }))], move: (el, open2) => el.setAttribute("transform", `translate(0 ${-open2 * 64})`), clip: [10, 12, 100, 70] }),
+        blind: () => ({ parts: [rect(14, 10, 92, 72, { class: "sky" }), g("moves", ...range(9, (i) => rect(14, 10 + i * 8, 92, 5, { class: "solid slat" }))), rect(12, 6, 96, 5, { class: "solid" })], move: (el, open2, tilt) => [...el.children].forEach((slat, i) => {
+          slat.setAttribute("y", 11 + i * 8 * (1 - open2));
+          slat.setAttribute("height", 1.5 + Math.abs(tilt - 0.5) * 11 * (open2 > 0.9 ? 0.3 : 1));
         }), clip: [12, 6, 96, 76] }),
-        curtain: () => ({ parts: [rect(14, 10, 92, 72, { class: "sky" }), g("moves", ...range(2, (side2) => g("half", ...range(4, (i) => rect(side2 ? 60 + i * 11.5 : 14 + i * 11.5, 10, 10.5, 72, { class: "solid" }))))), rect(8, 5, 104, 4, { class: "solid" })], move: (el, open) => [...el.children].forEach((half, side2) => half.setAttribute("transform", side2 ? `translate(${106 * open * 0.8} 0) scale(${1 - open * 0.8} 1)` : `translate(${14 * open * 0.8} 0) scale(${1 - open * 0.8} 1)`)) }),
-        awning: () => ({ parts: [rect(8, 10, 104, 7, { class: "solid" }), rect(30, 40, 60, 42, { class: "sky" }), g("moves", svg("path", { class: "solid striped" }))], move: (el, open) => el.firstChild.setAttribute("d", `M12,17H108L${108 + 6 * open},${19 + 26 * open}H${12 - 6 * open}Z`) }),
-        window: () => ({ parts: [rect(14, 10, 92, 72, { class: "frame" }), rect(20, 16, 80, 60, { class: "sky" }), g("moves", svg("path", { class: "pane" }))], move: (el, open) => el.firstChild.setAttribute("d", `M20,16L${100 - 34 * open},${16 + 12 * open}V${76 - 12 * open}L20,76Z`) }),
-        door: () => ({ parts: [rect(36, 8, 48, 76, { class: "frame" }), rect(40, 12, 40, 72, { class: "dark" }), g("moves", svg("path", { class: "solid" }))], move: (el, open) => el.firstChild.setAttribute("d", `M40,12L${80 - 28 * open},${12 + 7 * open}V${84 + 5 * open}L40,84Z`) }),
-        garage: () => ({ parts: [svg("path", { d: "M8,34L60,6L112,34V84H8Z", class: "frame" }), rect(20, 38, 80, 46, { class: "dark" }), g("moves", ...range(5, (i) => rect(20, 38 + i * 9.2, 80, 8.2, { class: "solid" })))], move: (el, open) => el.setAttribute("transform", `translate(0 ${-open * 46})`), clip: [20, 38, 80, 46] }),
-        gate: () => ({ parts: [rect(6, 26, 8, 58, { class: "solid" }), rect(106, 26, 8, 58, { class: "solid" }), g("moves", ...range(9, (i) => rect(16 + i * 10, 34, 5, 46, { class: "solid" })), rect(14, 42, 92, 4, { class: "solid" }), rect(14, 68, 92, 4, { class: "solid" }))], move: (el, open) => el.setAttribute("transform", `translate(${open * 90} 0)`), clip: [14, 20, 92, 66] }),
-        valve: () => ({ parts: [rect(4, 38, 112, 18, { class: "frame" }), svg("path", { d: "M8,47H112", class: "water" }), svg("circle", { cx: 60, cy: 47, r: 20, class: "solid" }), g("moves", rect(57, 18, 6, 58, { class: "handle" }))], move: (el, open) => el.setAttribute("transform", `rotate(${90 * open} 60 47)`) })
+        curtain: () => ({ parts: [rect(14, 10, 92, 72, { class: "sky" }), g("moves", ...range(2, (side2) => g("half", ...range(4, (i) => rect(side2 ? 60 + i * 11.5 : 14 + i * 11.5, 10, 10.5, 72, { class: "solid" }))))), rect(8, 5, 104, 4, { class: "solid" })], move: (el, open2) => [...el.children].forEach((half, side2) => half.setAttribute("transform", side2 ? `translate(${106 * open2 * 0.8} 0) scale(${1 - open2 * 0.8} 1)` : `translate(${14 * open2 * 0.8} 0) scale(${1 - open2 * 0.8} 1)`)) }),
+        awning: () => ({ parts: [rect(8, 10, 104, 7, { class: "solid" }), rect(30, 40, 60, 42, { class: "sky" }), g("moves", svg("path", { class: "solid striped" }))], move: (el, open2) => el.firstChild.setAttribute("d", `M12,17H108L${108 + 6 * open2},${19 + 26 * open2}H${12 - 6 * open2}Z`) }),
+        window: () => ({ parts: [rect(14, 10, 92, 72, { class: "frame" }), rect(20, 16, 80, 60, { class: "sky" }), g("moves", svg("path", { class: "pane" }))], move: (el, open2) => el.firstChild.setAttribute("d", `M20,16L${100 - 34 * open2},${16 + 12 * open2}V${76 - 12 * open2}L20,76Z`) }),
+        door: () => ({ parts: [rect(36, 8, 48, 76, { class: "frame" }), rect(40, 12, 40, 72, { class: "dark" }), g("moves", svg("path", { class: "solid" }))], move: (el, open2) => el.firstChild.setAttribute("d", `M40,12L${80 - 28 * open2},${12 + 7 * open2}V${84 + 5 * open2}L40,84Z`) }),
+        garage: () => ({ parts: [svg("path", { d: "M8,34L60,6L112,34V84H8Z", class: "frame" }), rect(20, 38, 80, 46, { class: "dark" }), g("moves", ...range(5, (i) => rect(20, 38 + i * 9.2, 80, 8.2, { class: "solid" })))], move: (el, open2) => el.setAttribute("transform", `translate(0 ${-open2 * 46})`), clip: [20, 38, 80, 46] }),
+        gate: () => ({ parts: [rect(6, 26, 8, 58, { class: "solid" }), rect(106, 26, 8, 58, { class: "solid" }), g("moves", ...range(9, (i) => rect(16 + i * 10, 34, 5, 46, { class: "solid" })), rect(14, 42, 92, 4, { class: "solid" }), rect(14, 68, 92, 4, { class: "solid" }))], move: (el, open2) => el.setAttribute("transform", `translate(${open2 * 90} 0)`), clip: [14, 20, 92, 66] }),
+        valve: () => ({ parts: [rect(4, 38, 112, 18, { class: "frame" }), svg("path", { d: "M8,47H112", class: "water" }), svg("circle", { cx: 60, cy: 47, r: 20, class: "solid" }), g("moves", rect(57, 18, 6, 58, { class: "handle" }))], move: (el, open2) => el.setAttribute("transform", `rotate(${90 * open2} 60 47)`) })
       };
       last3 = 0;
     }
@@ -8239,9 +10660,9 @@
   // src/js/behaviours/odometer.js
   var odometer_exports = {};
   __export(odometer_exports, {
-    start: () => start59
+    start: () => start68
   });
-  function start59(element) {
+  function start68(element) {
     const decimals2 = Number(element.dataset.decimals ?? 0);
     const digits2 = Number(element.dataset.digits ?? 6);
     let wheels = [];
@@ -8271,9 +10692,9 @@
   // src/js/behaviours/pad.js
   var pad_exports = {};
   __export(pad_exports, {
-    start: () => start60
+    start: () => start69
   });
-  function start60(box) {
+  function start69(box) {
     const transport = box.dataset.wui === "transport";
     const undo = classes(box, transport ? "wui-transport" : "wui-pad");
     if (!box.hasAttribute("role")) box.setAttribute("role", "group");
@@ -8357,19 +10778,19 @@
   // src/js/behaviours/pins.js
   var pins_exports = {};
   __export(pins_exports, {
-    start: () => start61
+    start: () => start70
   });
-  function start61(box) {
+  function start70(box) {
     const undo = classes(box, "wui-pins");
     const pins = () => [...box.querySelectorAll(":scope > [data-x]")];
-    const place2 = () => pins().forEach((pin) => {
+    const place3 = () => pins().forEach((pin) => {
       pin.style.setProperty("left", `${pin.dataset.x}%`);
       pin.style.setProperty("top", `${pin.dataset.y}%`);
     });
     const put3 = (pin, x, y) => {
       pin.dataset.x = Math.min(100, Math.max(0, x)).toFixed(1);
       pin.dataset.y = Math.min(100, Math.max(0, y)).toFixed(1);
-      place2();
+      place3();
     };
     const tell = (pin) => pin.dispatchEvent(new CustomEvent("wui:placed", { bubbles: true, detail: { id: pin.id || pin.dataset.id, x: Number(pin.dataset.x), y: Number(pin.dataset.y) } }));
     const editing = () => "edit" in box.dataset;
@@ -8404,9 +10825,9 @@
       put3(pin, Number(pin.dataset.x) + by[0], Number(pin.dataset.y) + by[1]);
       tell(pin);
     });
-    const observer2 = new MutationObserver(place2);
+    const observer2 = new MutationObserver(place3);
     observer2.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-x", "data-y"] });
-    place2();
+    place3();
     return () => {
       stop.abort();
       observer2.disconnect();
@@ -8422,9 +10843,9 @@
   // src/js/behaviours/press.js
   var press_exports = {};
   __export(press_exports, {
-    start: () => start62
+    start: () => start71
   });
-  function start62(button2) {
+  function start71(button2) {
     const run = button2.dataset.wui === "run";
     const undo = classes(button2, "wui-press");
     const stop = new AbortController();
@@ -8508,9 +10929,9 @@
   // src/js/behaviours/reading.js
   var reading_exports = {};
   __export(reading_exports, {
-    start: () => start63
+    start: () => start72
   });
-  function start63(element) {
+  function start72(element) {
     const { unit: unit2 = "", icon: icon3, other: second } = element.dataset;
     const [unit22, times2 = 1, plus = 0] = second ? second.split(":").map((part, i) => i ? Number(part) : part) : [];
     const digits2 = Number(element.dataset.decimals ?? 1);
@@ -8589,7 +11010,7 @@
   // src/js/behaviours/state.js
   var state_exports = {};
   __export(state_exports, {
-    start: () => start64
+    start: () => start73
   });
   function states(element) {
     const { kind, states: own5 } = element.dataset;
@@ -8600,7 +11021,7 @@
       return { value: String(i === 0), word: t(word5), icon: icon3, tone: tone2 };
     });
   }
-  function start64(element) {
+  function start73(element) {
     const all3 = states(element);
     const find2 = (value) => all3.find((one3) => one3.value === String(value)) || (["true", "false"].includes(all3[0].value) ? all3.find((one3) => one3.value === truth2(String(value))) : null) || { value, word: ["", "null", "unknown", "undefined"].includes(String(value)) ? t("unknown") : String(value), icon: "info", tone: "neutral" };
     const since = h("time", {});
@@ -8655,12 +11076,12 @@
   // src/js/behaviours/week.js
   var week_exports = {};
   __export(week_exports, {
-    start: () => start65
+    start: () => start74
   });
-  function start65(element) {
-    const made2 = wrap(element, "input", "wui-week");
-    if (!made2) return;
-    const { box, control: input } = made2;
+  function start74(element) {
+    const made3 = wrap(element, "input", "wui-week");
+    if (!made3) return;
+    const { box, control: input } = made3;
     const names = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i));
     const word5 = (day3, weekday) => day3.toLocaleDateString(language(), { weekday });
     let plan = /* @__PURE__ */ new Set();
@@ -8766,7 +11187,7 @@
     return () => {
       stop.abort();
       grid.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_week = __esm({
@@ -8780,27 +11201,27 @@
   // src/js/behaviours/zones.js
   var zones_exports = {};
   __export(zones_exports, {
-    start: () => start66
+    start: () => start75
   });
-  function start66(element) {
-    const made2 = wrap(element, "meter", "wui-zones");
-    if (!made2) return;
-    const { box, control: meter } = made2;
+  function start75(element) {
+    const made3 = wrap(element, "meter", "wui-zones");
+    if (!made3) return;
+    const { box, control: meter } = made3;
     const all3 = zones(meter.dataset.zones || element.dataset.zones);
     const top = h("div", { class: "wui-zones-top", "aria-hidden": "true" });
-    const mark2 = h("i", { class: "mark" });
+    const mark3 = h("i", { class: "mark" });
     const inside = (value) => Math.min(meter.max, Math.max(meter.min, value));
     const bar2 = h("div", { class: "wui-zones-bar", "aria-hidden": "true" }, all3.map((zone, i) => {
       const part = h("span", { class: `wui-${zone.tone}`, title: zone.name });
       part.style.setProperty("flex-grow", String((inside(all3[i + 1]?.from ?? meter.max) - (i ? inside(zone.from) : meter.min)) / (meter.max - meter.min || 1)));
       return part;
-    }), mark2);
+    }), mark3);
     box.append(top, bar2);
     const draw4 = () => {
       const zone = zoneOf(all3, meter.value);
       const text3 = meter.value.toLocaleString(language(), { maximumFractionDigits: Number(meter.dataset.decimals ?? 1) }) + (meter.dataset.unit || "");
       top.replaceChildren(h("span", {}, nameOf(meter)), h("strong", {}, text3), h("span", { class: `wui-badge wui-${zone?.tone || "neutral"}` }, zone?.name || ""));
-      mark2.style.setProperty("inset-inline-start", `${(meter.value - meter.min) / (meter.max - meter.min || 1) * 100}%`);
+      mark3.style.setProperty("inset-inline-start", `${(meter.value - meter.min) / (meter.max - meter.min || 1) * 100}%`);
       bar2.querySelectorAll("span").forEach((part, i) => part.toggleAttribute("data-here", all3[i] === zone));
       meter.textContent = `${text3} ${zone?.name || ""}`;
       meter.setAttribute("aria-valuetext", meter.textContent);
@@ -8814,7 +11235,7 @@
       observer2.disconnect();
       top.remove();
       bar2.remove();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var init_zones = __esm({
@@ -8829,13 +11250,13 @@
   // src/js/shared/overview.js
   function filters(label3, items2, changed3) {
     const only = /* @__PURE__ */ new Set();
-    const parts2 = new Map(items2.map(({ key, word: word5, icon: icon3, tone: tone2, mark: mark2 }) => {
+    const parts2 = new Map(items2.map(({ key, word: word5, icon: icon3, tone: tone2, mark: mark3 }) => {
       const count4 = h("b", {}, "0");
       const button2 = h("button", { type: "button", class: `wui-filter wui-${tone2}`, "aria-pressed": "false", on: { click: () => {
         if (!only.delete(key)) only.add(key);
         button2.setAttribute("aria-pressed", String(only.has(key)));
         changed3();
-      } } }, h("i", mark2 ? { "data-state": key, "aria-hidden": "true" } : { class: `wui-icon-${icon3}`, "aria-hidden": "true" }), h("span", {}, word5), count4);
+      } } }, h("i", mark3 ? { "data-state": key, "aria-hidden": "true" } : { class: `wui-icon-${icon3}`, "aria-hidden": "true" }), h("span", {}, word5), count4);
       return [key, { button: button2, count: count4, last: 0 }];
     }));
     return {
@@ -8870,13 +11291,13 @@
   // src/js/behaviours/addresses.js
   var addresses_exports = {};
   __export(addresses_exports, {
-    start: () => start67
+    start: () => start76
   });
-  function start67(element) {
-    const made2 = wrap(element, "ul, ol", "wui-addresses");
-    if (!made2) return;
-    const { box, control: list4 } = made2;
-    const known3 = [...list4.children].map((item) => {
+  function start76(element) {
+    const made3 = wrap(element, "ul, ol", "wui-addresses");
+    if (!made3) return;
+    const { box, control: list5 } = made3;
+    const known3 = [...list5.children].map((item) => {
       const [, from2, to, name2 = ""] = /^\s*(\d+\.\d+\.\d+\.\d+)(?:\s*[-–]\s*(?:\d+\.\d+\.\d+\.)?(\d+))?\s*(.*)$/s.exec(item.textContent) || [];
       return { from: number3(from2), last: to, name: name2.trim().replace(/\s+/g, " "), state: stateOf(item.dataset.state ?? "used") };
     }).filter((one3) => !Number.isNaN(one3.from));
@@ -8890,7 +11311,7 @@
     }
     for (const { from: from2, last: last4, name: name2, state: state2 } of known3) for (let at2 = from2; at2 <= (last4 ? from2 - from2 % 256 + Number(last4) : from2) && at2 < first + size2; at2++) if (at2 >= first) all3[at2 - first] = { state: state2, name: name2 };
     const stop = new AbortController();
-    const label3 = list4.getAttribute("aria-label") || "";
+    const label3 = list5.getAttribute("aria-label") || "";
     const count4 = Object.fromEntries(Object.keys(STATES).map((key) => [key, 0]));
     let here = Math.max(0, all3.findIndex((_, i) => words3(first + i) === element.dataset.value));
     let chosen3 = words3(first + here) === element.dataset.value ? here : -1;
@@ -8914,10 +11335,10 @@
       now.hidden = on3;
       table.hidden = !on3;
     });
-    const wasHidden = list4.hidden;
-    list4.hidden = true;
+    const wasHidden = list5.hidden;
+    list5.hidden = true;
     box.append(h("div", { class: "wui-overview-head" }, h("strong", { class: "wui-number" }, `${words3(first)}/${32 - Math.log2(size2)}`), legend.node, tool), grid, now, table);
-    const parts2 = [...box.children].filter((child3) => child3 !== list4);
+    const parts2 = [...box.children].filter((child3) => child3 !== list5);
     function row(i) {
       if (!rows) return;
       const { state: state2, name: called } = all3[i];
@@ -9011,21 +11432,21 @@
       const one3 = target2?.closest?.("[data-at]");
       return one3 && grid.contains(one3) ? Number(one3.dataset.at) : -1;
     };
-    let pressed = -1;
+    let pressed2 = -1;
     on2(grid, "pointerdown", (event) => {
-      pressed = event.button === 0 ? at(event.target) : -1;
+      pressed2 = event.button === 0 ? at(event.target) : -1;
     });
     on2(grid, "pointerover", (event) => event.pointerType === "mouse" && look2(at(event.target)));
     on2(grid, "pointermove", (event) => {
-      if (event.pointerType === "mouse" || pressed < 0) return;
+      if (event.pointerType === "mouse" || pressed2 < 0) return;
       look2(at(document.elementFromPoint(event.clientX, event.clientY)));
     });
     on2(grid, "pointerup", (event) => {
-      if (event.pointerType !== "mouse" && pressed >= 0 && seen2 >= 0 && seen2 !== pressed) choose(seen2);
-      pressed = -1;
+      if (event.pointerType !== "mouse" && pressed2 >= 0 && seen2 >= 0 && seen2 !== pressed2) choose(seen2);
+      pressed2 = -1;
     });
     on2(grid, "pointercancel", () => {
-      pressed = -1;
+      pressed2 = -1;
     });
     on2(grid, "pointerleave", rest);
     on2(grid, "click", (event) => at(event.target) >= 0 && choose(at(event.target)));
@@ -9071,8 +11492,8 @@
       off2();
       cancelAnimationFrame(frame4);
       parts2.forEach((part) => part.remove());
-      list4.hidden = wasHidden;
-      made2.unwrap();
+      list5.hidden = wasHidden;
+      made3.unwrap();
     };
   }
   var STATES, OTHER, stateOf, number3, words3;
@@ -9098,12 +11519,12 @@
   // src/js/behaviours/channels.js
   var channels_exports = {};
   __export(channels_exports, {
-    start: () => start68
+    start: () => start77
   });
-  function start68(element) {
-    const made2 = wrap(element, "table", "wui-channels");
-    if (!made2) return;
-    const { box, control: table } = made2;
+  function start77(element) {
+    const made3 = wrap(element, "table", "wui-channels");
+    if (!made3) return;
+    const { box, control: table } = made3;
     const undo = classes(table, "wui-table");
     const label3 = table.getAttribute("aria-label") || table.caption?.textContent.trim() || "Wi-Fi";
     const stop = new AbortController();
@@ -9185,7 +11606,7 @@
       const base = tall - text3 * 2;
       const left = measure("-80") + 8;
       const top = text3 * 2;
-      const x = (place2) => left + (place2 - band.from) / (band.to - band.from) * (wide - left);
+      const x = (place3) => left + (place3 - band.from) / (band.to - band.from) * (wide - left);
       const y = (dbm) => base - strength(dbm, high) * (base - top);
       paper2.setAttribute("viewBox", `0 0 ${wide} ${tall}`);
       paper2.setAttribute("height", tall);
@@ -9194,18 +11615,18 @@
       const every2 = [1, 2, 4].find((step) => step * unit2 > measure("100") + 9) || 4;
       const own5 = new Set(mine.filter((net) => net.own).map((net) => net.channel));
       const half = (channel) => measure(String(channel)) / 2 + 5;
-      const special2 = [quiet, ...own5].filter((one3, i, list4) => list4.indexOf(one3) === i && (i === 0 || Math.abs(x(band.at(one3)) - x(band.at(list4[0]))) > half(one3) + half(list4[0])));
+      const special2 = [quiet, ...own5].filter((one3, i, list5) => list5.indexOf(one3) === i && (i === 0 || Math.abs(x(band.at(one3)) - x(band.at(list5[0]))) > half(one3) + half(list5[0])));
       const marks2 = [];
       for (const dbm of [-40, -60, -80].filter((one3) => one3 <= high)) marks2.push(svg("path", { class: "line", d: `M${left} ${y(dbm)}H${wide}` }), svg("text", { x: left - 6, y: y(dbm), dy: ".35em", "text-anchor": "end" }, String(dbm)));
       marks2.push(svg("path", { class: "ground", d: `M${left} ${base}H${wide}` }));
       band.places.forEach((channel) => {
-        const place2 = x(band.at(channel));
-        marks2.push(svg("path", { class: "tick", d: `M${place2} ${base}v4` }));
+        const place3 = x(band.at(channel));
+        marks2.push(svg("path", { class: "tick", d: `M${place3} ${base}v4` }));
         const first = name === "5" ? PARTS2.find(([from2, to]) => from2 <= channel && channel <= to)[0] : 1;
         const chosen3 = special2.includes(channel);
-        if (!chosen3 && ((channel - first) / (name === "5" ? 4 : 1) % every2 || special2.some((one3) => Math.abs(x(band.at(one3)) - place2) < half(one3) + half(channel)))) return;
-        if (channel === quiet) marks2.push(svg("rect", { class: "quiet", x: place2 - half(channel), y: base + 5, width: half(channel) * 2, height: text3 * 1.4, rx: 4 }));
-        marks2.push(svg("text", { class: chosen3 ? channel === quiet ? "best" : "mine" : "number", x: place2, y: base + 5 + text3 * 1.07, "text-anchor": "middle" }, String(channel)));
+        if (!chosen3 && ((channel - first) / (name === "5" ? 4 : 1) % every2 || special2.some((one3) => Math.abs(x(band.at(one3)) - place3) < half(one3) + half(channel)))) return;
+        if (channel === quiet) marks2.push(svg("rect", { class: "quiet", x: place3 - half(channel), y: base + 5, width: half(channel) * 2, height: text3 * 1.4, rx: 4 }));
+        marks2.push(svg("text", { class: chosen3 ? channel === quiet ? "best" : "mine" : "number", x: place3, y: base + 5 + text3 * 1.07, "text-anchor": "middle" }, String(channel)));
       });
       back.replaceChildren(...marks2);
       const wanted2 = [];
@@ -9266,13 +11687,13 @@
       if (!bands.hidden) views.forEach(picture4);
       detail();
     }
-    const later2 = () => {
+    const later3 = () => {
       frame4 ||= requestAnimationFrame(draw4);
     };
     function under(view2, event) {
       if (!view2.where) return null;
-      const place2 = view2.svg.getBoundingClientRect();
-      const [px2, py] = [event.clientX - place2.x, event.clientY - place2.y];
+      const place3 = view2.svg.getBoundingClientRect();
+      const [px2, py] = [event.clientX - place3.x, event.clientY - place3.y];
       const all3 = nets.filter((net) => net.band === view2.name).map((net) => ({ net, from: view2.where.x(net.span[0]), to: view2.where.x(net.span[1]), high: view2.where.high(net.dbm) })).filter(({ from: from2, to }) => px2 >= from2 && px2 <= to);
       return (all3.filter(({ high: high2 }) => high2 <= py + 4).sort((a, b) => b.high - a.high)[0] || all3.sort((a, b) => a.high - b.high)[0])?.net.row || null;
     }
@@ -9286,21 +11707,21 @@
       for (const type of ["pointermove", "pointerdown"]) on2(view2.plot, type, (event) => show2(under(view2, event)));
       on2(view2.plot, "pointerleave", (event) => event.pointerType === "mouse" && show2(null));
       on2(view2.plot, "keydown", (event) => {
-        const list4 = nets.filter((net2) => net2.band === view2.name).sort((a, b) => a.span[0] + a.span[1] - b.span[0] - b.span[1] || b.dbm - a.dbm);
-        const i = list4.findIndex((net2) => net2.row === here);
-        const to = { ArrowRight: i + 1, ArrowLeft: i < 0 ? list4.length - 1 : i - 1, Home: 0, End: list4.length - 1 }[event.key];
-        if (to === void 0 || list4.length === 0) return;
+        const list5 = nets.filter((net2) => net2.band === view2.name).sort((a, b) => a.span[0] + a.span[1] - b.span[0] - b.span[1] || b.dbm - a.dbm);
+        const i = list5.findIndex((net2) => net2.row === here);
+        const to = { ArrowRight: i + 1, ArrowLeft: i < 0 ? list5.length - 1 : i - 1, Home: 0, End: list5.length - 1 }[event.key];
+        if (to === void 0 || list5.length === 0) return;
         event.preventDefault();
-        const net = list4[Math.min(list4.length - 1, Math.max(0, to))];
+        const net = list5[Math.min(list5.length - 1, Math.max(0, to))];
         show2(net.row);
         status2.textContent = describe(net);
       });
       on2(view2.plot, "blur", () => show2(null));
     }
     on2(element, "wui:refresh", draw4);
-    const changed3 = new MutationObserver(later2);
+    const changed3 = new MutationObserver(later3);
     changed3.observe(table, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-own", "data-wui-value"] });
-    const sizes = new ResizeObserver(later2);
+    const sizes = new ResizeObserver(later3);
     sizes.observe(bands);
     draw4();
     return () => {
@@ -9312,7 +11733,7 @@
       else behind.remove();
       for (const part of [head, bands, status2]) part.remove();
       undo();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var LOW, HIGH, TALL, PARTS2, BANDS, HILL, strength;
@@ -9342,14 +11763,14 @@
           mhz: 20,
           places: PARTS2.flatMap(([from2, to]) => Array.from({ length: (Math.min(to, 165) - from2) / 4 + 1 }, (_, i) => from2 + i * 4)),
           at: (channel) => {
-            const [from2, , place2] = PARTS2.findLast(([start103]) => start103 <= channel) || PARTS2[0];
-            return place2 + (channel - from2) / 4;
+            const [from2, , place3] = PARTS2.findLast(([start112]) => start112 <= channel) || PARTS2[0];
+            return place3 + (channel - from2) / 4;
           },
           // Wide channels stand on fixed blocks: 40 MHz is 36+40, 80 MHz is 36 to 48.
           span(channel, width) {
-            const [from2, , place2] = PARTS2.findLast(([start103]) => start103 <= channel) || PARTS2[0];
+            const [from2, , place3] = PARTS2.findLast(([start112]) => start112 <= channel) || PARTS2[0];
             const many = Math.max(1, Math.round(width / 20));
-            const block2 = place2 + Math.floor((channel - from2) / 4 / many) * many;
+            const block2 = place3 + Math.floor((channel - from2) / 4 / many) * many;
             return [block2 - 0.5, block2 + many - 0.5];
           },
           try(width) {
@@ -9369,7 +11790,7 @@
   // src/js/behaviours/log.js
   var log_exports = {};
   __export(log_exports, {
-    start: () => start69
+    start: () => start78
   });
   function moment(value) {
     const at = new Date(typeof value === "number" && value < 1e11 ? value * 1e3 : value ?? Date.now());
@@ -9397,19 +11818,19 @@
     const rest = [...item.childNodes].filter((node2) => node2 !== time2 && node2 !== from2).map((node2) => node2.textContent).join("").trim().replace(/\s+/g, " ");
     return { ...read4({ time: time2?.dateTime || void 0, level: item.dataset.level, from: from2?.textContent, text: rest })[0], said: time2 && !time2.dateTime ? time2.textContent : null };
   }
-  function start69(element) {
-    const made2 = wrap(element, "ol, ul", "wui-log");
-    if (!made2) return;
-    const { box, control: list4 } = made2;
-    const before2 = [...list4.childNodes];
-    const hadTab = list4.getAttribute("tabindex");
-    const hadRole = list4.getAttribute("role");
-    const keep2 = Math.max(1, Number(element.dataset.keep) || 500);
+  function start78(element) {
+    const made3 = wrap(element, "ol, ul", "wui-log");
+    if (!made3) return;
+    const { box, control: list5 } = made3;
+    const before2 = [...list5.childNodes];
+    const hadTab = list5.getAttribute("tabindex");
+    const hadRole = list5.getAttribute("role");
+    const keep3 = Math.max(1, Number(element.dataset.keep) || 500);
     const clock2 = new Intl.DateTimeFormat(language(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
     const stop = new AbortController();
     const lines2 = [];
     const count4 = { error: 0, warning: 0, info: 0, debug: 0 };
-    let waiting3 = [];
+    let waiting4 = [];
     let late = 0;
     let fresh2 = 0;
     let shown = 0;
@@ -9428,16 +11849,16 @@
     const none = h("p", { class: "wui-log-none", "aria-hidden": "true" });
     const status2 = h("p", { class: "wui-sr", role: "status" });
     const frameBox = h("div", { class: "wui-log-frame" });
-    list4.replaceChildren();
-    list4.setAttribute("role", "log");
-    list4.setAttribute("aria-live", "off");
-    if (hadTab === null) list4.tabIndex = 0;
+    list5.replaceChildren();
+    list5.setAttribute("role", "log");
+    list5.setAttribute("aria-live", "off");
+    if (hadTab === null) list5.tabIndex = 0;
     if (element.dataset.rows) box.style.setProperty("--rows", String(Number(element.dataset.rows) || 12));
-    list4.replaceWith(frameBox);
-    frameBox.append(list4, none, down2);
+    list5.replaceWith(frameBox);
+    frameBox.append(list5, none, down2);
     box.append(top, frameBox, status2);
     const fits2 = (line2) => levels.has(line2.level) && (!find2 || line2.from.search(find2) >= 0 || line2.text.search(find2) >= 0);
-    function mark2(node2, text3) {
+    function mark3(node2, text3) {
       if (!find2) return void (node2.textContent = text3);
       const parts2 = [];
       let at = 0;
@@ -9451,8 +11872,8 @@
       const [icon3, tone2, word5] = LEVELS[line2.level];
       const [from2, text3] = [h("b", {}), h("span", { class: "text" })];
       line2.row = h("li", { class: `wui-${tone2}`, "data-level": line2.level }, h("time", { datetime: line2.time.toISOString() }, line2.said ?? clock2.format(line2.time)), h("i", { class: `wui-icon-${icon3}` }, t(word5)), from2, text3);
-      mark2(from2, line2.from);
-      mark2(text3, line2.text);
+      mark3(from2, line2.from);
+      mark3(text3, line2.text);
       line2.row.hidden = !fits2(line2);
       return line2.row;
     }
@@ -9474,29 +11895,29 @@
       if (down2.hidden !== (follow3 || shown === 0)) {
         const focused = down2 === document.activeElement;
         down2.hidden = follow3 || shown === 0;
-        if (focused && down2.hidden) list4.focus({ preventScroll: true });
+        if (focused && down2.hidden) list5.focus({ preventScroll: true });
       }
       put3(down2, fresh2 ? `${number8(fresh2)} ${t("logNew")}` : t("logEnd"));
       none.hidden = shown > 0;
       put3(none, shown ? "" : t(sifted ? "nothing" : "nothingYet"));
     }
     const toEnd = () => {
-      list4.scrollTop = list4.scrollHeight;
+      list5.scrollTop = list5.scrollHeight;
     };
     function flush2() {
       frame4 = 0;
       if (paused) return say4();
-      const more = waiting3.slice(-keep2);
-      waiting3 = [];
-      const over = lines2.splice(0, Math.max(0, lines2.length + more.length - keep2));
+      const more = waiting4.slice(-keep3);
+      waiting4 = [];
+      const over = lines2.splice(0, Math.max(0, lines2.length + more.length - keep3));
       if (over.length) {
-        const tall = follow3 ? 0 : list4.scrollHeight;
+        const tall = follow3 ? 0 : list5.scrollHeight;
         for (const line2 of over) {
           count4[line2.level]--;
           if (!line2.row.hidden) shown--;
           line2.row.remove();
         }
-        if (!follow3) list4.scrollTop -= tall - list4.scrollHeight;
+        if (!follow3) list5.scrollTop -= tall - list5.scrollHeight;
       }
       for (const line2 of more) {
         make2(line2);
@@ -9505,13 +11926,13 @@
         shown++;
         if (!follow3) fresh2++;
       }
-      list4.append(...more.map((line2) => line2.row));
+      list5.append(...more.map((line2) => line2.row));
       lines2.push(...more);
       fresh2 = Math.min(fresh2, shown);
       if (follow3) toEnd();
       say4();
     }
-    const later2 = () => {
+    const later3 = () => {
       frame4 ||= requestAnimationFrame(flush2);
     };
     function add(value) {
@@ -9521,10 +11942,10 @@
       } catch {
         return;
       }
-      waiting3.push(...found.slice(-keep2));
+      waiting4.push(...found.slice(-keep3));
       if (paused) late += found.length;
-      if (waiting3.length > keep2 * 2) waiting3 = waiting3.slice(-keep2);
-      later2();
+      if (waiting4.length > keep3 * 2) waiting4 = waiting4.slice(-keep3);
+      later3();
     }
     function sift(words5) {
       shown = 0;
@@ -9533,8 +11954,8 @@
         line2.row.hidden = !fits2(line2);
         if (!line2.row.hidden) shown++;
         if (words5) {
-          mark2(line2.row.children[2], line2.from);
-          mark2(line2.row.children[3], line2.text);
+          mark3(line2.row.children[2], line2.from);
+          mark3(line2.row.children[3], line2.text);
         }
       }
       if (follow3) toEnd();
@@ -9562,9 +11983,9 @@
         look2();
       }
     });
-    on2(list4, "scroll", () => {
-      if (list4.clientHeight === 0) return;
-      const end2 = list4.scrollHeight - list4.scrollTop - list4.clientHeight < 12;
+    on2(list5, "scroll", () => {
+      if (list5.clientHeight === 0) return;
+      const end2 = list5.scrollHeight - list5.scrollTop - list5.clientHeight < 12;
       if (end2 === follow3) return;
       follow3 = end2;
       fresh2 = 0;
@@ -9573,7 +11994,7 @@
     on2(down2, "click", () => {
       follow3 = true;
       fresh2 = 0;
-      list4.focus({ preventScroll: true });
+      list5.focus({ preventScroll: true });
       toEnd();
       say4();
     });
@@ -9598,10 +12019,10 @@
     });
     on2(element, "wui:log", ({ detail }) => add(detail));
     const sizes = new ResizeObserver(() => follow3 && toEnd());
-    sizes.observe(list4);
+    sizes.observe(list5);
     const off2 = element.dataset.live ? each(element.dataset.live, add) : () => {
     };
-    waiting3 = before2.filter((node2) => node2.localName === "li").map(written);
+    waiting4 = before2.filter((node2) => node2.localName === "li").map(written);
     flush2();
     return () => {
       stop.abort();
@@ -9609,21 +12030,21 @@
       sizes.disconnect();
       clearTimeout(typing);
       cancelAnimationFrame(frame4);
-      if (frameBox.contains(list4)) {
-        list4.replaceChildren(...before2);
-        frameBox.replaceWith(list4);
+      if (frameBox.contains(list5)) {
+        list5.replaceChildren(...before2);
+        frameBox.replaceWith(list5);
       } else frameBox.remove();
-      for (const [name, had] of [["role", hadRole], ["tabindex", hadTab]]) if (had === null) list4.removeAttribute(name);
-      else list4.setAttribute(name, had);
-      list4.removeAttribute("aria-live");
+      for (const [name, had] of [["role", hadRole], ["tabindex", hadTab]]) if (had === null) list5.removeAttribute(name);
+      else list5.setAttribute(name, had);
+      list5.removeAttribute("aria-live");
       top.remove();
       status2.remove();
       box.style.removeProperty("--rows");
       box.removeAttribute("data-paused");
-      made2.unwrap();
+      made3.unwrap();
     };
   }
-  var LEVELS, NAMES, LONGEST, clean;
+  var LEVELS, NAMES, LONGEST2, clean;
   var init_log = __esm({
     "src/js/behaviours/log.js"() {
       init_dom();
@@ -9634,8 +12055,8 @@
       init_wrap();
       LEVELS = { error: ["close", "danger", "logError"], warning: ["warning", "warning", "logWarning"], info: ["info", "info", "logInfo"], debug: ["more", "neutral", "logDebug"] };
       NAMES = new Map(Object.entries({ error: "error err danger fatal critical crit alert emergency emerg panic 0 1 2 3", warning: "warning warn 4", info: "info information notice success ok 5 6", debug: "debug trace verbose 7" }).flatMap(([level, names]) => names.split(" ").map((name) => [name, level])));
-      LONGEST = 4e3;
-      clean = (text3) => String(text3 ?? "").replace(/\u001b\[[\d;]*[A-Za-z]/g, "").slice(0, LONGEST);
+      LONGEST2 = 4e3;
+      clean = (text3) => String(text3 ?? "").replace(/\u001b\[[\d;]*[A-Za-z]/g, "").slice(0, LONGEST2);
     }
   });
 
@@ -9669,14 +12090,14 @@
       node2.span = max(node2.w, node2.inner);
     };
     roots.forEach((root) => measure(root, 0));
-    const tops = rows.reduce((list4, height) => [...list4, list4.at(-1) + height + rowGap], [0]);
-    const place2 = (node2, from3, depth) => {
+    const tops = rows.reduce((list5, height) => [...list5, list5.at(-1) + height + rowGap], [0]);
+    const place3 = (node2, from3, depth) => {
       node2.y = tops[depth];
       const alone = node2.units.length === 1 && node2.units[0].leaves;
       let at = from3 + (alone ? 0 : (node2.span - node2.inner) / 2);
       const middles = [];
       for (const unit2 of node2.units) {
-        if (!unit2.leaves) middles.push(place2(unit2, at, depth + 1));
+        if (!unit2.leaves) middles.push(place3(unit2, at, depth + 1));
         else middles.push(at + spine);
         unit2.at = at;
         at += unit2.span + gap;
@@ -9685,23 +12106,23 @@
       node2.x = min(max(middle - node2.w / 2, from3), from3 + node2.span - node2.w);
       const foot = node2.y + node2.h;
       for (const unit2 of node2.units) {
-        const start103 = alone ? node2.x + spine : node2.x + node2.w / 2;
+        const start112 = alone ? node2.x + spine : node2.x + node2.w / 2;
         if (unit2.leaves) {
           let y = tops[depth + 1] - (alone ? rowGap * 0.15 : 0);
           for (const leaf of unit2.leaves) {
-            Object.assign(leaf, { hooked: true, x: unit2.at + spine + arm, y, line: hook(start103, foot, unit2.at + spine, tops[depth + 1] - rowGap * 0.3, unit2.at + spine + arm, y + leaf.h / 2, 0.8 * em) });
+            Object.assign(leaf, { hooked: true, x: unit2.at + spine + arm, y, line: hook(start112, foot, unit2.at + spine, tops[depth + 1] - rowGap * 0.3, unit2.at + spine + arm, y + leaf.h / 2, 0.8 * em) });
             y += leaf.h + step;
           }
         } else {
           const [x, half] = [unit2.x + unit2.w / 2, (foot + unit2.y) / 2];
-          unit2.line = curve(start103, foot, start103, half, x, half, x, unit2.y);
+          unit2.line = curve(start112, foot, start112, half, x, half, x, unit2.y);
         }
       }
       return node2.x + node2.w / 2;
     };
     let from2 = 0;
     for (const root of roots) {
-      place2(root, from2, 0);
+      place3(root, from2, 0);
       from2 += root.span + gap;
     }
   }
@@ -9713,14 +12134,14 @@
       node2.kids.forEach((kid) => measure(kid, depth + 1));
     };
     roots.forEach((root) => measure(root, 0));
-    const lefts = columns.reduce((list4, width) => [...list4, list4.at(-1) + width + gap], [0]);
+    const lefts = columns.reduce((list5, width) => [...list5, list5.at(-1) + width + gap], [0]);
     let y = 0;
     let last4 = null;
-    const place2 = (node2, depth, parent) => {
+    const place3 = (node2, depth, parent) => {
       node2.w = columns[depth];
       node2.x = lefts[depth];
       if (node2.kids.length) {
-        node2.kids.forEach((kid) => place2(kid, depth + 1, node2));
+        node2.kids.forEach((kid) => place3(kid, depth + 1, node2));
         const [first, end2] = [node2.kids[0], node2.kids.at(-1)];
         node2.y = (first.y + first.h / 2 + end2.y + end2.h / 2) / 2 - node2.h / 2;
       } else {
@@ -9734,7 +12155,7 @@
         kid.line = curve(ax, ay, (ax + bx) / 2, ay, (ax + bx) / 2, by, bx, by);
       }
     };
-    roots.forEach((root) => place2(root, 0, null));
+    roots.forEach((root) => place3(root, 0, null));
   }
   function ring(roots, { em }) {
     let centre = roots.length === 1 ? roots[0] : { kids: roots, w: 0, h: 0, r: 0, none: true };
@@ -9798,24 +12219,24 @@
     lines2(before2.at(-1) || centre);
     return radii.slice(1).map((radius) => [wide * radius, radius]);
   }
-  function list2(roots, { em, width }) {
+  function list3(roots, { em, width }) {
     const [spine, arm, step] = [1.3 * em, 0.55 * em, 0.45 * em];
     let y = 0;
-    const place2 = (node2, depth) => {
+    const place3 = (node2, depth) => {
       Object.assign(node2, { x: depth * (spine + arm), y });
       node2.w = max(6 * em, width - node2.x);
       y += node2.h + step;
       for (const kid of node2.kids) {
         const chain = node2.kids.length === 1 && kid.hub;
-        place2(kid, chain ? depth : depth + 1);
+        place3(kid, chain ? depth : depth + 1);
         const [x, foot] = [node2.x + spine, node2.y + node2.h];
         kid.hooked = !chain;
         kid.line = chain ? curve(x, foot, x, foot, x, kid.y, x, kid.y) : hook(x, foot, x, foot, kid.x, kid.y + kid.h / 2, 0.7 * em);
       }
     };
-    roots.forEach((root) => place2(root, 0));
+    roots.forEach((root) => place3(root, 0));
   }
-  function place(roots, options) {
+  function place2(roots, options) {
     const all3 = [];
     const walk = (node2) => {
       all3.push(node2);
@@ -9825,7 +12246,7 @@
     };
     roots.forEach(walk);
     if (!all3.length) return { width: 0, height: 0, rings: [] };
-    const rings = { down, side, ring, list: list2 }[options.way](roots, options) || [];
+    const rings = { down, side, ring, list: list3 }[options.way](roots, options) || [];
     const [left, top] = [min(...all3.map((n) => n.x)), min(...all3.map((n) => n.y))];
     const width = max(...all3.map((n) => n.x + n.w)) - left;
     const height = max(...all3.map((n) => n.y + n.h)) - top;
@@ -9860,7 +12281,7 @@
   // src/js/behaviours/netmap.js
   var netmap_exports = {};
   __export(netmap_exports, {
-    start: () => start70
+    start: () => start79
   });
   function listOf(data2) {
     const nodes = new Map((Array.isArray(data2?.nodes) ? data2.nodes : []).filter((node2) => node2?.id !== void 0).map((node2) => [String(node2.id), node2]));
@@ -9874,19 +12295,19 @@
     const all3 = [...nodes.values()];
     const first = all3.find((node2) => node2.root) || all3.find((node2) => node2.kind === "internet") || all3.find((node2) => !heads.has(String(node2.id))) || all3[0];
     const items2 = /* @__PURE__ */ new Map();
-    const list4 = h("ul");
+    const list5 = h("ul");
     const used = /* @__PURE__ */ new Set();
     const add = (id2, link2, parent) => {
       const node2 = nodes.get(id2);
       const item = h("li", { "data-id": id2, "data-kind": node2.kind, "data-icon": node2.icon, "data-note": node2.note, "data-value": node2.state ?? link2?.state, "data-load": link2?.load ?? node2.load }, String(node2.name ?? id2));
       items2.set(id2, item);
-      if (!parent) list4.append(item);
+      if (!parent) list5.append(item);
       else (parent.querySelector(":scope > ul") || parent.appendChild(h("ul"))).append(item);
     };
-    for (const start103 of [first, ...all3]) {
-      if (!start103 || items2.has(String(start103.id))) continue;
-      add(String(start103.id), null, null);
-      const queue = [String(start103.id)];
+    for (const start112 of [first, ...all3]) {
+      if (!start112 || items2.has(String(start112.id))) continue;
+      add(String(start112.id), null, null);
+      const queue = [String(start112.id)];
       for (let id2 = queue.shift(); id2 !== void 0; id2 = queue.shift()) {
         for (const [next2, link2] of near.get(id2)) {
           if (items2.has(next2)) continue;
@@ -9901,22 +12322,22 @@
       const item = items2.get(link2.from);
       item.dataset.also = `${item.dataset.also || ""} ${link2.to}`.trim();
     }
-    return list4;
+    return list5;
   }
-  function start70(element) {
+  function start79(element) {
     const inside = element.querySelector('script[type="application/json"]');
     const fresh2 = element.localName !== "ul" && !element.querySelector("ul") ? element.appendChild(h("ul")) : null;
-    const made2 = wrap(element, "ul", "wui-map");
-    const { box } = made2;
-    let list4 = made2.control;
+    const made3 = wrap(element, "ul", "wui-map");
+    const { box } = made3;
+    let list5 = made3.control;
     const settings2 = element.dataset;
     const stop = new AbortController();
     const { signal } = stop;
     const lines2 = svg("svg", { "aria-hidden": "true" });
     const world = h("div", { class: "wui-map-world" }, lines2);
-    const port = h("div", { class: "wui-map-port", role: "group", "aria-label": element.getAttribute("aria-label") || list4.getAttribute("aria-label") }, world);
+    const port = h("div", { class: "wui-map-port", role: "group", "aria-label": element.getAttribute("aria-label") || list5.getAttribute("aria-label") }, world);
     const tool = (icon3, word5, run2) => h("button", { type: "button", class: `wui-tool wui-icon-${icon3}`, "aria-label": t(word5), title: t(word5), on: { click: run2 } });
-    const zooms = [tool("minus", "netZoomOut", () => zoom(1 / 1.35)), tool("plus", "netZoomIn", () => zoom(1.35)), tool("fit", "netFit", () => fit(true))];
+    const zooms = [tool("minus", "netZoomOut", () => zoom(1 / 1.35)), tool("plus", "netZoomIn", () => zoom(1.35)), tool("fit", "netFit", () => fit2(true))];
     const swap = tool("menu", "netAsList", () => {
       choice = port.dataset.look === "list" ? look2() === "list" ? "down" : look2() : "list";
       arrange(true);
@@ -9924,8 +12345,8 @@
     const said = h("p", { class: "wui-map-said" });
     const told = h("span", { class: "wui-sr", role: "status" });
     const foot = h("div", { class: "wui-map-foot" }, said, h("div", { class: "wui-tools" }, zooms, swap), told);
-    list4.after(port, foot);
-    world.append(list4);
+    list5.after(port, foot);
+    world.append(list5);
     const nodes = /* @__PURE__ */ new Map();
     let roots = [];
     let chosen3 = null;
@@ -9987,7 +12408,7 @@
       const focus = [...nodes.values()].find((node2) => node2.card === document.activeElement)?.id;
       const old = new Map([...nodes].map(([id2, node2]) => [id2, node2.now]));
       release2();
-      roots = [...list4.children].filter((one3) => one3.localName === "li").map((one3, i) => read6(one3, null, i));
+      roots = [...list5.children].filter((one3) => one3.localName === "li").map((one3, i) => read6(one3, null, i));
       extras = [];
       for (const node2 of nodes.values()) {
         node2.now = old.get(node2.id) || null;
@@ -10086,19 +12507,19 @@
       const text3 = chosen3 && chosen3.load !== null ? `${Math.round(chosen3.load)}% ${t("netLoad")}` : "";
       if (rate.textContent !== text3) rate.textContent = text3;
     }
-    let news = /* @__PURE__ */ new Map();
+    let news2 = /* @__PURE__ */ new Map();
     let newsTimer = 0;
     function tell(node2) {
-      news.set(node2, node2.state);
+      news2.set(node2, node2.state);
       newsTimer ||= setTimeout(() => {
         newsTimer = 0;
-        const list_ = [...news].filter(([one3]) => nodes.get(one3.id) === one3);
-        news = /* @__PURE__ */ new Map();
+        const list_ = [...news2].filter(([one3]) => nodes.get(one3.id) === one3);
+        news2 = /* @__PURE__ */ new Map();
         told.textContent = list_.length > 3 ? count4(nodes.values()).map(([state2, sum2]) => `${sum2} ${t(STATES2[state2][0])}`).join(", ") : list_.map(([one3]) => `${one3.name}: ${t(STATES2[one3.state]?.[0] || "unknown")}`).join(", ");
       }, 2500);
     }
     const way2 = (node2) => node2 ? [...way2(node2.parent), node2] : [];
-    function mark2() {
+    function mark3() {
       const on3 = new Set(way2(chosen3));
       const kept2 = new Set(chosen3 ? below2(chosen3) : []);
       for (const node2 of nodes.values()) {
@@ -10121,7 +12542,7 @@
         folds.set(one3.id, false);
         opened = true;
       }
-      mark2();
+      mark3();
       if (opened && !quiet) arrange(true);
       drawWay();
       summary();
@@ -10153,11 +12574,11 @@
       const all3 = visible();
       for (const node2 of all3) node2.card.style.removeProperty("width");
       if (kind === "list") {
-        place(roots, options(em));
+        place2(roots, options(em));
         for (const node2 of all3) node2.card.style.setProperty("width", `${node2.w}px`);
       }
       for (const node2 of all3) [node2.w, node2.h, node2.r] = [node2.card.offsetWidth + 1, node2.card.offsetHeight, node2.sign.offsetHeight / 2];
-      return place(roots, options(em));
+      return place2(roots, options(em));
     }
     const pad = () => width < 480 ? 7 : 20;
     const room2 = (natural) => (width - 2 * pad()) / natural.width;
@@ -10226,12 +12647,12 @@
         node2.card.style.setProperty("width", `${node2.w}px`);
         const goal2 = [node2.x, node2.y, ...node2.line || []];
         const origin = node2.parent?.now || node2.parent && [node2.parent.x, node2.parent.y];
-        const start104 = node2.now || (origin && smooth ? [origin[0], origin[1], ...(node2.line || []).map((_, i) => node2.line[i % 2])] : goal2);
-        return [node2, [goal2, start104.length === goal2.length ? start104 : goal2]];
+        const start113 = node2.now || (origin && smooth ? [origin[0], origin[1], ...(node2.line || []).map((_, i) => node2.line[i % 2])] : goal2);
+        return [node2, [goal2, start113.length === goal2.length ? start113 : goal2]];
       }));
       const height = tall(kind);
       const goal = home(height);
-      const start103 = { ...view2 };
+      const start112 = { ...view2 };
       port.style.setProperty("height", `${height}px`);
       const step = (share2) => {
         const mix = (a, b) => a + (b - a) * share2;
@@ -10241,7 +12662,7 @@
         }
         drawWay();
         for (const { from: a, to: b, line: line2 } of extras) if (a.now && b.now) line2.setAttribute("d", beside(a, b));
-        if (goal) look_({ x: mix(start103.x, goal.x), y: mix(start103.y, goal.y), k: mix(start103.k, goal.k) });
+        if (goal) look_({ x: mix(start112.x, goal.x), y: mix(start112.y, goal.y), k: mix(start112.k, goal.k) });
       };
       if (smooth) glide2(step);
       else step(1);
@@ -10293,8 +12714,8 @@
       return inside_(goal, height);
     }
     function inside_(goal, height = port.clientHeight) {
-      const keep2 = (at, whole2, all3) => whole2 <= all3 ? (all3 - whole2) / 2 : Math.min(pad(), Math.max(all3 - whole2 - pad(), at));
-      return { k: goal.k, x: keep2(goal.x, size2.width * goal.k, width), y: keep2(goal.y, size2.height * goal.k, height) };
+      const keep3 = (at, whole2, all3) => whole2 <= all3 ? (all3 - whole2) / 2 : Math.min(pad(), Math.max(all3 - whole2 - pad(), at));
+      return { k: goal.k, x: keep3(goal.x, size2.width * goal.k, width), y: keep3(goal.y, size2.height * goal.k, height) };
     }
     function look_(goal) {
       Object.assign(view2, goal);
@@ -10303,8 +12724,8 @@
       port.toggleAttribute("data-large", port.dataset.look !== "list" && (size2.width * view2.k > width + 1 || size2.height * view2.k > port.clientHeight + 1));
     }
     function glideTo(goal) {
-      const start103 = { ...view2 };
-      glide2((share2) => look_({ x: start103.x + (goal.x - start103.x) * share2, y: start103.y + (goal.y - start103.y) * share2, k: start103.k + (goal.k - start103.k) * share2 }));
+      const start112 = { ...view2 };
+      glide2((share2) => look_({ x: start112.x + (goal.x - start112.x) * share2, y: start112.y + (goal.y - start112.y) * share2, k: start112.k + (goal.k - start112.k) * share2 }));
     }
     const limits = () => [Math.min(everything(), LEAST), 2.5];
     function zoomed(by, x = width / 2, y = port.clientHeight / 2) {
@@ -10316,7 +12737,7 @@
       const at = chosen3 && chosen3.now ? middle(chosen3).map((v, i) => v * view2.k + (i ? view2.y : view2.x)) : [];
       glideTo(zoomed(by, ...at));
     }
-    function fit() {
+    function fit2() {
       cancel();
       glideTo(inside_(middleOf(everything(), port.clientHeight)));
     }
@@ -10397,7 +12818,7 @@
       } else if (event.key === "Home") [to] = roots;
       else if (event.key === "End") to = visible().at(-1);
       else if (event.key === "Escape" && chosen3) choose(null);
-      else if (!flat && ["+", "=", "-", "0"].includes(event.key)) event.key === "0" ? fit() : zoom(event.key === "-" ? 1 / 1.35 : 1.35);
+      else if (!flat && ["+", "=", "-", "0"].includes(event.key)) event.key === "0" ? fit2() : zoom(event.key === "-" ? 1 / 1.35 : 1.35);
       else return;
       event.preventDefault();
       if (!to) return;
@@ -10502,7 +12923,7 @@
     }
     function take(data2) {
       const next_ = listOf(data2);
-      list4.replaceChildren(...next_.childNodes);
+      list5.replaceChildren(...next_.childNodes);
       build4();
     }
     const watch2 = new MutationObserver((changes) => {
@@ -10544,7 +12965,7 @@
     });
     port.toggleAttribute("data-rtl", getComputedStyle(world).direction === "rtl");
     load2();
-    watch2.observe(list4, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-value", "data-load", "data-note", "data-id", "data-kind", "data-icon", "data-also"] });
+    watch2.observe(list5, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-value", "data-load", "data-note", "data-id", "data-kind", "data-icon", "data-also"] });
     sizes.observe(port);
     sight.observe(port);
     on2(document, "visibilitychange", runAll);
@@ -10562,12 +12983,12 @@
       for (const one3 of [watch2, asked, sizes, sight]) one3.disconnect();
       release2();
       if (fresh2) fresh2.remove();
-      else port.before(list4);
+      else port.before(list5);
       port.remove();
       foot.remove();
       delete box.dataset.active;
       delete box.dataset.choosing;
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var KINDS2, STATES2, SAME, stateOf2, loadOf, DOTS, LEAST, calm2;
@@ -10612,7 +13033,7 @@
     observer2.observe(element, { attributes: true, attributeFilter: names });
     signal.addEventListener("abort", () => observer2.disconnect());
   }
-  function look(plot, { name, count: count4, at, place: place2, tell, begin: begin2 = () => {
+  function look(plot, { name, count: count4, at, place: place3, tell, begin: begin2 = () => {
   }, end: end2 = () => {
   } }, signal) {
     const tip = h("div", { class: "wui-over-tip", hidden: true });
@@ -10629,9 +13050,9 @@
       now = Math.min(count4() - 1, Math.max(0, i));
       const { title, lines: lines2 } = tell(now);
       tip.replaceChildren(h("p", {}, title), ...lines2.map(([tone2, word5, text3]) => h("p", { class: tone2 }, word5 && h("span", {}, word5), text3 && h("strong", {}, text3))));
-      if (plot.clientWidth > 380) plot.dataset.side = place2(now) > 0.5 ? "left" : "right";
+      if (plot.clientWidth > 380) plot.dataset.side = place3(now) > 0.5 ? "left" : "right";
       else delete plot.dataset.side;
-      const share = `${(place2(now) * 100).toFixed(2)}%`;
+      const share = `${(place3(now) * 100).toFixed(2)}%`;
       for (const part of [tip, line2]) {
         part.style.setProperty("--at", share);
         part.hidden = false;
@@ -10693,11 +13114,11 @@
   // src/js/behaviours/ping.js
   var ping_exports = {};
   __export(ping_exports, {
-    start: () => start71
+    start: () => start80
   });
-  function start71(element) {
+  function start80(element) {
     const { name, caption, undo } = figure(element, "wui-ping");
-    const keep2 = Math.min(500, Math.max(2, Number(element.dataset.keep) || 60));
+    const keep3 = Math.min(500, Math.max(2, Number(element.dataset.keep) || 60));
     const slow = Number(element.dataset.slow) || Infinity;
     const stop = new AbortController();
     const { signal } = stop;
@@ -10706,7 +13127,7 @@
     let frame4 = 0;
     const latest = h("strong", {});
     const top = h("small", { class: "wui-ping-top", "aria-hidden": "true" });
-    const bars2 = Array.from({ length: keep2 }, () => h("i"));
+    const bars2 = Array.from({ length: keep3 }, () => h("i"));
     const row = h("div", { class: "wui-ping-row", "aria-hidden": "true" }, bars2);
     const plot = h("div", { class: "wui-over-plot" }, top, row);
     const facts = ["Lowest", "Average", "Highest", "Jitter", "Lost"].map((key) => ({ word: t(`flow${key}`), value: h("dd", {}) }));
@@ -10721,7 +13142,7 @@
       const { high: most } = numbers(0, Math.max(high, 1) * 1.02, 2);
       top.textContent = came.length ? ms(most) : "";
       bars2.forEach((bar2, i) => {
-        const at = i - keep2 + shown.length;
+        const at = i - keep3 + shown.length;
         const value = shown[at];
         const look_ = at < 0 ? "none" : value === null ? "lost" : value >= slow ? "slow" : "";
         if (bar2.dataset.is !== look_) bar2.dataset.is = look_;
@@ -10743,16 +13164,16 @@
       });
       facts[4].value.className = lost ? "wui-danger wui-icon-warning" : "";
     }
-    const later2 = () => {
+    const later3 = () => {
       if (!frame4 && !document.hidden) frame4 = requestAnimationFrame(draw4);
     };
     const looking = look(plot, {
       name,
       count: () => shown.length,
-      at: (share) => Math.max(0, Math.min(keep2 - 1, Math.floor(share * keep2)) - keep2 + shown.length),
-      place: (i) => (keep2 - shown.length + i + 0.5) / keep2,
+      at: (share) => Math.max(0, Math.min(keep3 - 1, Math.floor(share * keep3)) - keep3 + shown.length),
+      place: (i) => (keep3 - shown.length + i + 0.5) / keep3,
       tell(i) {
-        bars2.forEach((bar2, k) => bar2.toggleAttribute("data-here", k === keep2 - shown.length + i));
+        bars2.forEach((bar2, k) => bar2.toggleAttribute("data-here", k === keep3 - shown.length + i));
         const back = shown.length - 1 - i;
         return { title: back ? t("flowBefore").replace("{n}", String(back)) : t("flowNewest"), lines: [[`wui-${toneOf2(shown[i]) || "neutral"}`, null, shown[i] === null ? t("flowNoAnswer") : ms(shown[i])]] };
       },
@@ -10763,19 +13184,19 @@
     }, signal);
     const fill5 = () => {
       const text3 = element.dataset.values || "";
-      values2 = text3.trim() ? text3.split(",").map(one).slice(-keep2) : [];
+      values2 = text3.trim() ? text3.split(",").map(one).slice(-keep3) : [];
       looking.hide();
       draw4();
     };
     const off2 = element.dataset.live ? on(element.dataset.live, (value) => {
       values2.push(one(value));
-      if (values2.length > keep2) values2.shift();
-      later2();
+      if (values2.length > keep3) values2.shift();
+      later3();
     }) : () => {
     };
     watch(element, ["data-values"], fill5, signal);
     element.addEventListener("wui:refresh", () => draw4(), { signal });
-    document.addEventListener("visibilitychange", later2, { signal });
+    document.addEventListener("visibilitychange", later3, { signal });
     fill5();
     return () => {
       stop.abort();
@@ -10803,12 +13224,12 @@
   });
 
   // src/js/shared/front.js
-  function front(element, { className, values: values2, hint, keyOf, build: build4, draw: draw4, label: label3, about: about2, sum: sum2 }) {
-    const made2 = wrap(element, "ol, ul", `wui-front ${className}`);
-    if (!made2) return void 0;
-    const { box, control: list4 } = made2;
-    const wasHidden = list4.hidden;
-    list4.hidden = true;
+  function front(element, { className, values: values2, hint: hint2, keyOf, build: build4, draw: draw4, label: label3, about: about2, sum: sum2 }) {
+    const made3 = wrap(element, "ol, ul", `wui-front ${className}`);
+    if (!made3) return void 0;
+    const { box, control: list5 } = made3;
+    const wasHidden = list5.hidden;
+    list5.hidden = true;
     const foot = h("div", { class: "wui-front-sum", id: id("front") });
     const panel = h("div", { class: "wui-front-panel", role: "listbox", "aria-describedby": foot.id });
     const line2 = h("div", { class: "wui-front-about" });
@@ -10822,7 +13243,7 @@
     const find2 = (key) => items2.find((item) => item.key === key);
     const tell = () => {
       const item = find2(chosen3);
-      line2.replaceChildren(...item ? about2(item) : [h("span", { class: "wui-muted" }, hint)]);
+      line2.replaceChildren(...item ? about2(item) : [h("span", { class: "wui-muted" }, hint2)]);
     };
     const total = () => {
       const parts2 = sum2(items2);
@@ -10847,7 +13268,7 @@
         notice.textContent = text3;
       }
     };
-    const mark2 = () => {
+    const mark3 = () => {
       const stop2 = find2(chosen3) || items2.find((item) => item.node === document.activeElement) || items2[0];
       for (const item of items2) {
         item.node.setAttribute("aria-selected", String(item.key === chosen3));
@@ -10859,13 +13280,13 @@
       const key = item ? item.key : null;
       if (key === chosen3) return;
       chosen3 = key;
-      if (key === null) delete list4.dataset.chosen;
-      else list4.dataset.chosen = key;
-      mark2();
-      report(list4, "choose", key ?? "", item ? { label: item.name, state: item.state, item: item.li } : {});
+      if (key === null) delete list5.dataset.chosen;
+      else list5.dataset.chosen = key;
+      mark3();
+      report(list5, "choose", key ?? "", item ? { label: item.name, state: item.state, item: item.li } : {});
     };
     const follow3 = (li, key) => {
-      const name = list4.dataset.live || list4.dataset.name;
+      const name = list5.dataset.live || list5.dataset.name;
       if (!name) return;
       for (const what of values2) {
         const take = (value) => {
@@ -10880,13 +13301,13 @@
       const focus = items2.find((item) => item.node === document.activeElement)?.key;
       stops2.forEach((stop2) => stop2());
       stops2 = [];
-      items2 = [...list4.children].filter((one3) => one3.localName === "li").map((li, i) => ({ li, key: String(keyOf(li, i)), row: 0 }));
+      items2 = [...list5.children].filter((one3) => one3.localName === "li").map((li, i) => ({ li, key: String(keyOf(li, i)), row: 0 }));
       for (const { li, key } of items2) follow3(li, key);
-      panel.setAttribute("aria-label", list4.getAttribute("aria-label") || list4.dataset.name || t("choose"));
+      panel.setAttribute("aria-label", list5.getAttribute("aria-label") || list5.dataset.name || t("choose"));
       items2 = build4(items2, panel) || items2;
       items2.forEach(paint3);
-      chosen3 = list4.dataset.chosen ?? null;
-      mark2();
+      chosen3 = list5.dataset.chosen ?? null;
+      mark3();
       total();
       if (focus !== void 0) (find2(focus) || items2[0])?.node.focus({ preventScroll: true });
     };
@@ -10917,7 +13338,7 @@
     const observer2 = new MutationObserver((changes) => {
       const touched = /* @__PURE__ */ new Set();
       for (const { target: target2, attributeName } of changes) {
-        if (target2 === list4) {
+        if (target2 === list5) {
           if (attributeName !== "data-chosen") return all3();
           continue;
         }
@@ -10926,21 +13347,21 @@
         if (item) touched.add(item);
       }
       touched.forEach(paint3);
-      if ((list4.dataset.chosen ?? null) !== chosen3) {
-        chosen3 = list4.dataset.chosen ?? null;
-        mark2();
+      if ((list5.dataset.chosen ?? null) !== chosen3) {
+        chosen3 = list5.dataset.chosen ?? null;
+        mark3();
       } else if ([...touched].some((item) => item.key === chosen3)) tell();
       if (touched.size) total();
     });
-    observer2.observe(list4, { subtree: true, childList: true, characterData: true, attributes: true });
+    observer2.observe(list5, { subtree: true, childList: true, characterData: true, attributes: true });
     all3();
     return () => {
       stop.abort();
       observer2.disconnect();
       stops2.forEach((end2) => end2());
       for (const part of [panel, line2, foot, notice]) part.remove();
-      list4.hidden = wasHidden;
-      made2.unwrap();
+      list5.hidden = wasHidden;
+      made3.unwrap();
     };
   }
   function next({ key, currentTarget }, item, items2) {
@@ -10996,7 +13417,7 @@
   // src/js/behaviours/ports.js
   var ports_exports = {};
   __export(ports_exports, {
-    start: () => start72
+    start: () => start81
   });
   function build2(items2, panel, rows) {
     const groups = [];
@@ -11047,18 +13468,18 @@
     if (watt || budget) parts2.push(h("span", {}, h("i", { class: "wui-icon-bolt", "aria-hidden": "true" }), h("bdi", {}, h("strong", {}, digits(watt)), budget ? ` / ${digits(budget)} W` : " W")));
     return parts2;
   }
-  function start72(element) {
-    const list4 = element.matches("ol, ul") ? element : element.querySelector("ol, ul");
+  function start81(element) {
+    const list5 = element.matches("ol, ul") ? element : element.querySelector("ol, ul");
     return front(element, {
       className: "wui-ports",
       values: ["state", "load", "speed", "poe"],
       hint: t("choosePort"),
       keyOf: (li, i) => li.dataset.port ?? i + 1,
-      build: (items2, panel) => build2(items2, panel, Math.min(4, Math.max(1, Math.round(number4(list4.dataset.rows) ?? 2)))),
+      build: (items2, panel) => build2(items2, panel, Math.min(4, Math.max(1, Math.round(number4(list5.dataset.rows) ?? 2)))),
       draw,
       label: label2,
       about,
-      sum: (items2) => sum(items2, number4(list4.dataset.power))
+      sum: (items2) => sum(items2, number4(list5.dataset.power))
     });
   }
   var digits, long, short, word, lines, copper, fibre, label2;
@@ -11102,13 +13523,13 @@
   // src/js/behaviours/rack.js
   var rack_exports = {};
   __export(rack_exports, {
-    start: () => start73
+    start: () => start82
   });
-  function start73(element) {
-    const list4 = element.matches("ol, ul") ? element : element.querySelector("ol, ul");
-    if (!list4) return void 0;
-    const parts2 = () => zones(list4.dataset.zones || `0:${t("sNormal")}:success; 35:${t("warm")}:warning; 45:${t("hot")}:danger`);
-    const degrees = (value) => value.toLocaleString(language(), { maximumFractionDigits: 0 }) + (list4.dataset.unit ?? " °C");
+  function start82(element) {
+    const list5 = element.matches("ol, ul") ? element : element.querySelector("ol, ul");
+    if (!list5) return void 0;
+    const parts2 = () => zones(list5.dataset.zones || `0:${t("sNormal")}:success; 35:${t("warm")}:warning; 45:${t("hot")}:danger`);
+    const degrees = (value) => value.toLocaleString(language(), { maximumFractionDigits: 0 }) + (list5.dataset.unit ?? " °C");
     const heat2 = ({ li }) => {
       const value = number4(li.dataset.temperature);
       return value === null ? null : { value, text: degrees(value), zone: zoneOf(parts2(), value) };
@@ -11116,7 +13537,7 @@
     let height = 0;
     let free = 0;
     function build4(items2, panel) {
-      height = whole(list4.dataset.units, 1, 12);
+      height = whole(list5.dataset.units, 1, 12);
       for (const item of items2) {
         item.at = whole(item.li.dataset.at, 1, 1);
         item.size = whole(item.li.dataset.size, 1, 1);
@@ -11125,7 +13546,7 @@
       height = Math.min(height, 60);
       items2 = items2.filter((item) => item.at + item.size - 1 <= height).sort((a, b) => b.at + b.size - a.at - a.size);
       const taken = new Array(height + 1).fill(0);
-      const place3 = (node2, at, size2) => node2.style.setProperty("grid-row", `${height - at - size2 + 2} / span ${size2}`);
+      const place4 = (node2, at, size2) => node2.style.setProperty("grid-row", `${height - at - size2 + 2} / span ${size2}`);
       for (let i = 0; i < items2.length; ) {
         const lanes = [];
         let low = items2[i].at;
@@ -11146,7 +13567,7 @@
         const from2 = unit2;
         while (unit2 < height && !taken[unit2 + 1]) unit2++;
         const node2 = h("span", { class: "wui-rack-free", "aria-hidden": "true" }, `${units(unit2 - from2 + 1)} ${t("free")}`);
-        place3(node2, from2, unit2 - from2 + 1);
+        place4(node2, from2, unit2 - from2 + 1);
         holes.push(node2);
       }
       free = taken.filter((one3, unit2) => unit2 && !one3).length;
@@ -11166,14 +13587,14 @@
           FRONTS.includes(face) && item.lanes.length === 1 && h("i", { class: "face", "data-front": face }),
           h("span", { class: "numbers" }, item.value, item.heat)
         );
-        place3(item.node, item.at, item.size);
+        place4(item.node, item.at, item.size);
         item.node.style.setProperty("--lanes", String(item.lanes.length));
         item.node.style.setProperty("--lane", String(item.lane));
       }
       const post5 = (side2) => Array.from({ length: height }, (_, i) => {
-        const mark2 = h("span", { class: `wui-rack-unit ${side2}`, "aria-hidden": "true" }, String(i + 1));
-        place3(mark2, i + 1, 1);
-        return mark2;
+        const mark3 = h("span", { class: `wui-rack-unit ${side2}`, "aria-hidden": "true" }, String(i + 1));
+        place4(mark3, i + 1, 1);
+        return mark3;
       });
       panel.style.setProperty("--units", String(height));
       panel.replaceChildren(...post5("first"), ...post5("last"), ...holes, ...items2.map((item) => item.node));
@@ -11190,7 +13611,7 @@
       const warm = seen2 && seen2.zone.from !== parts2()[0]?.from;
       item.heat.className = `heat${warm ? ` wui-${seen2.zone.tone} wui-icon-thermometer` : ""}`;
     }
-    const place2 = ({ at, size: size2 }) => size2 > 1 ? `${at}–${at + size2 - 1}` : String(at);
+    const place3 = ({ at, size: size2 }) => size2 > 1 ? `${at}–${at + size2 - 1}` : String(at);
     return front(element, {
       className: "wui-rack",
       values: ["state", "value", "temperature"],
@@ -11201,12 +13622,12 @@
       // Not the values: they change all the time, and are read in the line below.
       label: (item) => {
         const seen2 = heat2(item);
-        return [nameOfItem(item.li), word2(item.state), `${t("unitAt")} ${place2(item)}`, seen2 && seen2.zone.from !== parts2()[0]?.from && seen2.zone.name].filter(Boolean).join(", ");
+        return [nameOfItem(item.li), word2(item.state), `${t("unitAt")} ${place3(item)}`, seen2 && seen2.zone.from !== parts2()[0]?.from && seen2.zone.name].filter(Boolean).join(", ");
       },
       about: (item) => {
         const seen2 = heat2(item);
         return [
-          h("div", { class: "wui-front-head" }, h("span", { class: "wui-front-key" }, place2(item)), h("span", { class: "wui-front-name" }, h("strong", {}, item.name), item.li.dataset.about && h("small", { class: "wui-muted" }, item.li.dataset.about)), badge(item.state, word2(item.state))),
+          h("div", { class: "wui-front-head" }, h("span", { class: "wui-front-key" }, place3(item)), h("span", { class: "wui-front-name" }, h("strong", {}, item.name), item.li.dataset.about && h("small", { class: "wui-muted" }, item.li.dataset.about)), badge(item.state, word2(item.state))),
           h("div", { class: "wui-front-facts" }, fact(t("height"), units(item.size)), item.li.dataset.value && fact(item.li.dataset.valueName || t("value"), item.li.dataset.value), seen2 && fact(t("temperature"), seen2.text, h("span", { class: `wui-badge wui-${seen2.zone.tone}` }, seen2.zone.name)))
         ];
       },
@@ -11239,9 +13660,9 @@
   // src/js/behaviours/traffic.js
   var traffic_exports = {};
   __export(traffic_exports, {
-    start: () => start74
+    start: () => start83
   });
-  function start74(element) {
+  function start83(element) {
     const { name, caption, undo } = figure(element, "wui-traffic");
     const kind = element.dataset.unit === "byte" ? "byterate" : "rate";
     const span = Math.max(5, Number(element.dataset.seconds) || 60) * 1e3;
@@ -11293,8 +13714,8 @@
       const from2 = seen2.findIndex((one3) => one3.at >= to - span);
       return from2 < 0 ? [0, -1] : [from2, seen2.findLastIndex((one3) => one3.at <= to)];
     };
-    function rescale(list4) {
-      const [down2, up] = SIDES.map((side2) => list4.reduce((most, one3) => Math.max(most, one3[side2]), 0));
+    function rescale(list5) {
+      const [down2, up] = SIDES.map((side2) => list5.reduce((most, one3) => Math.max(most, one3[side2]), 0));
       const { step } = numbers(0, Math.max(1e3, (down2 + up) * 1.05), 6);
       const steps = [down2, up].map((most) => Math.max(1, Math.ceil(most * 1.04 / step - 1e-9)));
       if (scale && scale.step === step && String(scale.steps) === String(steps)) return;
@@ -11303,9 +13724,9 @@
       scale = { step, steps, total, middle: steps[0] * step / total };
       const marks2 = [];
       for (let i = -steps[1]; i <= steps[0]; i++) {
-        const mark2 = h("i", { class: i ? null : "middle" }, (i === steps[0] || i === -steps[1]) && h("small", {}, say(Math.abs(i) * step, kind, { trim: true })));
-        mark2.style.setProperty("top", `${(steps[0] - i) / (steps[0] + steps[1]) * 100}%`);
-        marks2.push(mark2);
+        const mark3 = h("i", { class: i ? null : "middle" }, (i === steps[0] || i === -steps[1]) && h("small", {}, say(Math.abs(i) * step, kind, { trim: true })));
+        mark3.style.setProperty("top", `${(steps[0] - i) / (steps[0] + steps[1]) * 100}%`);
+        marks2.push(mark3);
       }
       lines2.replaceChildren(...marks2);
       const to = `translateY(${scale.middle * SIZE}px)`;
@@ -11321,23 +13742,23 @@
       const old = clock2 - newest > gap();
       element.toggleAttribute("data-quiet", old);
       clearTimeout(quiet);
-      if (!old) quiet = setTimeout(later2, gap() - (clock2 - newest) + 50);
-      const list4 = seen2.filter((one3) => one3.at >= clock2 - span - 4e3);
+      if (!old) quiet = setTimeout(later3, gap() - (clock2 - newest) + 50);
+      const list5 = seen2.filter((one3) => one3.at >= clock2 - span - 4e3);
       for (const side2 of SIDES) {
         const { number: number8, unit: unit2 } = parts(now[side2], kind);
         put2(shown[side2].number, number8);
         put2(shown[side2].unit, unit2);
-        put2(shown[side2].peak, list4.length ? say(list4.reduce((most, one3) => Math.max(most, one3[side2]), 0), kind) : "–");
+        put2(shown[side2].peak, list5.length ? say(list5.reduce((most, one3) => Math.max(most, one3[side2]), 0), kind) : "–");
       }
       if (looking.on) return;
-      rescale(list4);
+      rescale(list5);
       const wanted2 = calm3.matches ? 0 : Math.min(3e3, every2 * 1.3 + 150);
       if (Math.abs(wanted2 - lag) > lag * 0.5 || !wanted2) lag = wanted2;
       const frame4 = Number(document.timeline.currentTime) || performance.now();
       base = clock2 - (performance.now() - frame4) - lag;
       const curve2 = getComputedStyle(element).getPropertyValue("--wui-chart-curve").trim();
       const runs = [];
-      list4.forEach((one3, i) => i && one3.at - list4[i - 1].at <= gap() ? runs.at(-1).push(one3) : runs.push([one3]));
+      list5.forEach((one3, i) => i && one3.at - list5[i - 1].at <= gap() ? runs.at(-1).push(one3) : runs.push([one3]));
       const across = (at) => Number((SIZE - (base - at) / span * SIZE).toFixed(1));
       for (const [way2, side2] of [[-1, "down"], [1, "up"]]) {
         const pieces = runs.map((run) => {
@@ -11351,11 +13772,11 @@
       moving?.cancel();
       moving = null;
       if (calm3.matches) sliding?.cancel();
-      if (calm3.matches || !list4.length) return;
+      if (calm3.matches || !list5.length) return;
       moving = picture4.animate([{ transform: "translateX(0)" }, { transform: "translateX(-100%)" }], { duration: span, fill: "forwards" });
       moving.startTime = frame4;
     }
-    function later2() {
+    function later3() {
       if (timer2 || document.hidden || !visible) return;
       timer2 = setTimeout(() => {
         timer2 = 0;
@@ -11412,8 +13833,8 @@
       const text3 = (element.dataset.values || "").trim();
       if (!text3) return;
       const clock2 = Date.now();
-      const list4 = text3.split(",").map((one3) => one3.split("/").map(Number));
-      seen2 = list4.map(([down2, up = 0], i) => ({ at: clock2 - (list4.length - 1 - i) * every2, down: down2 || 0, up: up || 0 })).slice(-400);
+      const list5 = text3.split(",").map((one3) => one3.split("/").map(Number));
+      seen2 = list5.map(([down2, up = 0], i) => ({ at: clock2 - (list5.length - 1 - i) * every2, down: down2 || 0, up: up || 0 })).slice(-400);
       [now.down, now.up] = [seen2.at(-1).down, seen2.at(-1).up];
     }
     let together = false;
@@ -11427,16 +13848,16 @@
         together = false;
         if (signal.aborted) return;
         take(Date.now(), { down: now.down ?? 0, up: now.up ?? 0 });
-        later2();
+        later3();
       });
     }));
     const watcher = new IntersectionObserver((entries) => {
       visible = entries.at(-1).isIntersecting;
-      if (visible) later2();
+      if (visible) later3();
       else moving?.pause();
     });
     watcher.observe(plot);
-    document.addEventListener("visibilitychange", () => later2(), { signal });
+    document.addEventListener("visibilitychange", () => later3(), { signal });
     calm3.addEventListener("change", () => draw4(), { signal });
     element.addEventListener("wui:refresh", () => draw4(), { signal });
     watch(element, ["data-values"], () => {
@@ -11485,7 +13906,7 @@
   // src/js/behaviours/uptime.js
   var uptime_exports = {};
   __export(uptime_exports, {
-    start: () => start75
+    start: () => start84
   });
   function one2(value) {
     if (value !== null && typeof value === "object") return { ...one2(value.share ?? null), text: value.text };
@@ -11501,14 +13922,14 @@
       return [];
     }
   }
-  function start75(element) {
+  function start84(element) {
     const { name, caption, undo } = figure(element, "wui-uptime");
     const per = Object.hasOwn(PERIODS, element.dataset.per) ? element.dataset.per : "day";
-    const [seconds, shift] = PERIODS[per];
+    const [seconds, shift2] = PERIODS[per];
     const stop = new AbortController();
     const { signal } = stop;
     let bars2 = [];
-    let keep2 = 0;
+    let keep3 = 0;
     let added = 0;
     const share = h("strong", {});
     const last4 = h("span", {});
@@ -11526,7 +13947,7 @@
     }
     const from2 = (date3, by) => {
       const d = new Date(date3);
-      shift(d, by);
+      shift2(d, by);
       return d;
     };
     const now = () => element.dataset.end ? from2(new Date(element.dataset.end).getTime() || Date.now(), added) : from2(Date.now(), 0);
@@ -11582,29 +14003,29 @@
       },
       end() {
         row.querySelector("[data-here]")?.removeAttribute("data-here");
-        if (waiting3.length) add();
+        if (waiting4.length) add();
         else draw4();
       }
     }, signal);
-    let waiting3 = [];
+    let waiting4 = [];
     function add(value) {
-      if (value) waiting3.push(value);
-      if (looking.on) return void (waiting3 = waiting3.slice(-keep2));
-      for (const bar2 of waiting3) {
+      if (value) waiting4.push(value);
+      if (looking.on) return void (waiting4 = waiting4.slice(-keep3));
+      for (const bar2 of waiting4) {
         bars2.push(bar2);
         added++;
         row.append(make2());
       }
-      waiting3 = [];
-      bars2 = bars2.slice(-keep2);
+      waiting4 = [];
+      bars2 = bars2.slice(-keep3);
       while (row.children.length > bars2.length) row.firstChild.remove();
       draw4();
     }
     const fill5 = () => {
       bars2 = read5(element.dataset.values);
-      keep2 = Math.max(1, Number(element.dataset.keep) || Math.max(30, bars2.length));
-      bars2 = bars2.slice(-keep2);
-      [waiting3, added] = [[], 0];
+      keep3 = Math.max(1, Number(element.dataset.keep) || Math.max(30, bars2.length));
+      bars2 = bars2.slice(-keep3);
+      [waiting4, added] = [[], 0];
       looking.hide();
       draw4();
     };
@@ -11661,16 +14082,16 @@
   // src/js/behaviours/filter.js
   var filter_exports = {};
   __export(filter_exports, {
-    start: () => start76
+    start: () => start85
   });
-  function start76(input) {
-    const list4 = document.getElementById(input.dataset.of);
-    if (!list4) return;
-    const entries = () => input.dataset.items ? [...list4.querySelectorAll(input.dataset.items)] : [...list4.children];
+  function start85(input) {
+    const list5 = document.getElementById(input.dataset.of);
+    if (!list5) return;
+    const entries = () => input.dataset.items ? [...list5.querySelectorAll(input.dataset.items)] : [...list5.children];
     const status2 = h("span", { class: "wui-muted wui-filter-count", role: "status" });
     const nothing = h("p", { class: "wui-muted", hidden: true }, t("nothing"));
     (input.closest(".wui-adorn, .wui-group") || input).after(status2);
-    list4.after(nothing);
+    list5.after(nothing);
     function draw4() {
       const words5 = plain(input.value).split(/\s+/).filter(Boolean);
       const all3 = entries();
@@ -11681,7 +14102,7 @@
         one3.hidden = !fits2;
         left += fits2;
       }
-      for (const group3 of list4.querySelectorAll("[data-filter-group]")) group3.hidden = !all3.some((one3) => !one3.hidden && group3.contains(one3));
+      for (const group3 of list5.querySelectorAll("[data-filter-group]")) group3.hidden = !all3.some((one3) => !one3.hidden && group3.contains(one3));
       status2.textContent = words5.length ? `${left} / ${all3.length}` : `${all3.length}`;
       nothing.hidden = left > 0;
     }
@@ -11700,7 +14121,7 @@
       entries().forEach((one3) => {
         one3.hidden = false;
       });
-      list4.querySelectorAll("[data-filter-group]").forEach((group3) => {
+      list5.querySelectorAll("[data-filter-group]").forEach((group3) => {
         group3.hidden = false;
       });
       status2.remove();
@@ -11880,22 +14301,22 @@
     context.drawImage(cover, left, top);
     context.restore();
   }
-  function drawMark(context, mark2, points, scale) {
-    const width = Math.max(1, (mark2.width || 1) * scale);
+  function drawMark(context, mark3, points, scale) {
+    const width = Math.max(1, (mark3.width || 1) * scale);
     context.save();
     context.lineCap = context.lineJoin = "round";
-    context.strokeStyle = context.fillStyle = mark2.ink;
+    context.strokeStyle = context.fillStyle = mark3.ink;
     context.lineWidth = width;
-    if (mark2.kind === "text") {
-      const size2 = Math.max(6, mark2.size * scale);
+    if (mark3.kind === "text") {
+      const size2 = Math.max(6, mark3.size * scale);
       context.font = `700 ${size2}px system-ui, "Segoe UI", sans-serif`;
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.lineWidth = size2 / 6;
-      context.strokeStyle = bright(mark2.ink) ? "#1b1b1b" : "#ffffff";
-      context.strokeText(mark2.text, points[0].x, points[0].y);
-      context.fillText(mark2.text, points[0].x, points[0].y);
-    } else if (mark2.kind === "arrow") {
+      context.strokeStyle = bright(mark3.ink) ? "#1b1b1b" : "#ffffff";
+      context.strokeText(mark3.text, points[0].x, points[0].y);
+      context.fillText(mark3.text, points[0].x, points[0].y);
+    } else if (mark3.kind === "arrow") {
       const [a, b] = points;
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
       const head = Math.min(width * 4.5, Math.hypot(b.x - a.x, b.y - a.y));
@@ -11906,7 +14327,7 @@
       context.fill();
     } else {
       if (points.length === 1) points = [points[0], { x: points[0].x + 0.1, y: points[0].y }];
-      trace(context, points, mark2.kind === "box");
+      trace(context, points, mark3.kind === "box");
       context.stroke();
     }
     context.restore();
@@ -11924,18 +14345,18 @@
     context.drawImage(small, 0, 0);
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (colours) tune(canvas, state2);
-    if (marks2) overlay(canvas, state2.marks, matrix);
+    if (marks2) overlay2(canvas, state2.marks, matrix);
     if (!whole2 && state2.shape === "circle") round(canvas);
     return { canvas, matrix };
   }
-  function overlay(canvas, marks2, matrix) {
+  function overlay2(canvas, marks2, matrix) {
     const context = canvas.getContext("2d", { willReadFrequently: true });
     const scale = Math.hypot(matrix.a, matrix.b);
-    const hidden = (mark2) => mark2.kind === "blur" || mark2.kind === "pixel";
-    for (const mark2 of [...marks2.filter(hidden), ...marks2.filter((one3) => !hidden(one3))]) {
-      const points = mark2.points.map(([x, y]) => matrix.transformPoint({ x, y }));
-      if (hidden(mark2)) hide(canvas, points, mark2.kind);
-      else drawMark(context, mark2, points, scale);
+    const hidden = (mark3) => mark3.kind === "blur" || mark3.kind === "pixel";
+    for (const mark3 of [...marks2.filter(hidden), ...marks2.filter((one3) => !hidden(one3))]) {
+      const points = mark3.points.map(([x, y]) => matrix.transformPoint({ x, y }));
+      if (hidden(mark3)) hide(canvas, points, mark3.kind);
+      else drawMark(context, mark3, points, scale);
     }
   }
   function round(canvas) {
@@ -11973,9 +14394,9 @@
       const fixedY = at.includes("n") ? bottom : at.includes("s") ? top : (top + bottom) / 2;
       const roomX = at.includes("w") ? fixedX : at.includes("e") ? 1 - fixedX : 2 * Math.min(fixedX, 1 - fixedX);
       const roomY = at.includes("n") ? fixedY : at.includes("s") ? 1 - fixedY : 2 * Math.min(fixedY, 1 - fixedY);
-      const fit = Math.min(1, roomX / w, roomY / h2);
-      w *= fit;
-      h2 *= fit;
+      const fit2 = Math.min(1, roomX / w, roomY / h2);
+      w *= fit2;
+      h2 *= fit2;
       left = at.includes("w") ? fixedX - w : at.includes("e") ? fixedX : fixedX - w / 2;
       top = at.includes("n") ? fixedY - h2 : at.includes("s") ? fixedY : fixedY - h2 / 2;
       return { x: left, y: top, w, h: h2 };
@@ -12023,7 +14444,7 @@
   __export(editor_exports, {
     bytes: () => bytes,
     openEditor: () => openEditor,
-    start: () => start77
+    start: () => start86
   });
   function slider(label3, min2, max2, step, unit2, input, commit) {
     const name = id("slider");
@@ -12056,7 +14477,7 @@
     let fileName = "";
     let see = false;
     let state2 = fresh();
-    let start103 = fresh();
+    let start112 = fresh();
     let saved = fresh();
     let past = [];
     let future = [];
@@ -12072,7 +14493,7 @@
     let shown = null;
     let base = null;
     let baseKey = "";
-    let place2 = null;
+    let place3 = null;
     let draft = null;
     let cursor = null;
     let frame4 = 0;
@@ -12101,7 +14522,7 @@
     const compare = button("eye", word3("compare"), () => {
     }, { "aria-pressed": "false" });
     const reset = button("refresh", word3("reset"), () => {
-      change2(copy(start103));
+      change2(copy(start112));
       say4(word3("reset"));
     });
     const zoomOut = button("zoomout", t("netZoomOut"), () => zoomTo(zoom / 1.4));
@@ -12165,17 +14586,17 @@
     const estimate = h("p", { class: "wui-editor-estimate", role: "status", dir: "auto" });
     const sizePanel = [h("div", { class: "wui-editor-group", role: "group", "aria-label": word3("size") }, h("span", { class: "wui-editor-caption", "aria-hidden": "true" }, word3("size")), sizes), estimate, h("p", { class: "wui-editor-hint" }, word3("private"))];
     const panels = { crop: cutPanel, turn: turnPanel, light: lightPanel, looks: looksPanel, draw: drawPanel, size: sizePanel };
-    const tabs = [];
+    const tabs2 = [];
     const panes = [];
     for (const [name, icon3] of TOOLS) {
       if (name === "crop" && host.shapeOnly && host.shape === "circle") panels.crop = [h("p", { class: "wui-editor-hint" }, word3("cutHint"))];
-      const tab = h("button", { type: "button", role: "tab", id: id("tab"), class: "wui-editor-tab", "data-tool": name, on: { click: () => choose(name) } }, h("i", { class: `wui-icon-${icon3}`, "aria-hidden": "true" }), h("span", {}, word3(name)));
-      const pane = h("div", { role: "tabpanel", id: id("pane"), class: "wui-editor-pane", "aria-labelledby": tab.id, "data-pane": name }, panels[name]);
-      tab.setAttribute("aria-controls", pane.id);
-      tabs.push(tab);
+      const tab2 = h("button", { type: "button", role: "tab", id: id("tab"), class: "wui-editor-tab", "data-tool": name, on: { click: () => choose(name) } }, h("i", { class: `wui-icon-${icon3}`, "aria-hidden": "true" }), h("span", {}, word3(name)));
+      const pane = h("div", { role: "tabpanel", id: id("pane"), class: "wui-editor-pane", "aria-labelledby": tab2.id, "data-pane": name }, panels[name]);
+      tab2.setAttribute("aria-controls", pane.id);
+      tabs2.push(tab2);
       panes.push(pane);
     }
-    const rail = h("div", { class: "wui-editor-tabs", role: "tablist", "aria-label": word3("tools") }, tabs);
+    const rail = h("div", { class: "wui-editor-tabs", role: "tablist", "aria-label": word3("tools") }, tabs2);
     const body = h("div", { class: "wui-editor-body" }, h("div", { class: "wui-editor-view" }, stage, facts), h("div", { class: "wui-editor-side" }, rail, h("div", { class: "wui-editor-panes" }, panes)));
     const root = h("div", { class: "wui-editor", role: "group", "aria-label": host.label || word3("name"), "aria-busy": "true" }, bar2, body, status2);
     for (const type2 of ["input", "change"]) on2(root, type2, (event) => event.stopPropagation());
@@ -12225,7 +14646,7 @@
     function sync() {
       undoButton.disabled = !past.length;
       redoButton.disabled = !future.length;
-      reset.disabled = same2(state2, start103);
+      reset.disabled = same2(state2, start112);
       for (const one3 of shapeChips) {
         one3.setAttribute("aria-pressed", String(one3.dataset.shape === state2.shape));
         one3.hidden = host.shapeOnly && one3.dataset.shape !== state2.shape;
@@ -12255,10 +14676,10 @@
       draft = null;
       cursor = null;
       TOOLS.forEach(([one3], i) => {
-        tabs[i].setAttribute("aria-selected", String(one3 === name));
-        tabs[i].tabIndex = one3 === name ? 0 : -1;
+        tabs2[i].setAttribute("aria-selected", String(one3 === name));
+        tabs2[i].tabIndex = one3 === name ? 0 : -1;
         panes[i].hidden = one3 !== name;
-        if (one3 === name && focus) tabs[i].focus();
+        if (one3 === name && focus) tabs2[i].focus();
       });
       zoom = 1;
       pan = [0, 0];
@@ -12282,7 +14703,7 @@
         }
         const canvas = h("canvas", { width: base.canvas.width, height: base.canvas.height });
         canvas.getContext("2d", { willReadFrequently: true }).drawImage(base.canvas, 0, 0);
-        overlay(canvas, marks2, base.matrix);
+        overlay2(canvas, marks2, base.matrix);
         if (!whole2 && state2.shape === "circle") round(canvas);
         shown = { canvas, matrix: base.matrix };
       }
@@ -12305,28 +14726,28 @@
       const { canvas } = shown;
       stage.style.setProperty("--tall", (canvas.height / canvas.width).toFixed(3));
       const margin = tool === "crop" ? 18 : 8;
-      const fit = Math.min((width - margin * 2) / canvas.width, (height - margin * 2) / canvas.height);
-      const scale = fit * zoom;
+      const fit2 = Math.min((width - margin * 2) / canvas.width, (height - margin * 2) / canvas.height);
+      const scale = fit2 * zoom;
       const [w, hh] = [canvas.width * scale, canvas.height * scale];
       const reach = [Math.max(0, (w - width) / 2 + margin), Math.max(0, (hh - height) / 2 + margin)];
       pan = pan.map((value, i) => Math.max(-reach[i], Math.min(reach[i], value)));
-      place2 = { x: (width - w) / 2 + pan[0], y: (height - hh) / 2 + pan[1], w, h: hh, scale };
+      place3 = { x: (width - w) / 2 + pan[0], y: (height - hh) / 2 + pan[1], w, h: hh, scale };
       const context = picture4.getContext("2d");
       context.setTransform(density, 0, 0, density, 0, 0);
       context.clearRect(0, 0, width, height);
       context.imageSmoothingQuality = "high";
-      context.drawImage(canvas, place2.x, place2.y, w, hh);
+      context.drawImage(canvas, place3.x, place3.y, w, hh);
       cut.hidden = tool !== "crop" || comparing;
       if (!cut.hidden) {
         const { crop } = state2;
-        for (const [name, value] of [["left", place2.x + crop.x * w], ["top", place2.y + crop.y * hh], ["width", crop.w * w], ["height", crop.h * hh]]) cut.style.setProperty(name, `${value}px`);
+        for (const [name, value] of [["left", place3.x + crop.x * w], ["top", place3.y + crop.y * hh], ["width", crop.w * w], ["height", crop.h * hh]]) cut.style.setProperty(name, `${value}px`);
         cut.toggleAttribute("data-circle", state2.shape === "circle");
       }
       marker.hidden = !cursor || tool !== "draw";
       if (!marker.hidden) {
         const at = shown.matrix.transformPoint(cursor);
-        marker.style.setProperty("left", `${place2.x + at.x * scale}px`);
-        marker.style.setProperty("top", `${place2.y + at.y * scale}px`);
+        marker.style.setProperty("left", `${place3.x + at.x * scale}px`);
+        marker.style.setProperty("top", `${place3.y + at.y * scale}px`);
       }
     }
     function thumbs() {
@@ -12388,7 +14809,7 @@
         const blob = await encode(canvas, type(), host.quality);
         const file = new File([blob], renamed(fileName, blob.type), { type: blob.type });
         const taken = await host.done({ blob, file, width: canvas.width, height: canvas.height, state: copy(state2) });
-        if (taken !== false) start103 = copy(state2);
+        if (taken !== false) start112 = copy(state2);
         return taken !== false;
       } catch (error) {
         notify(error?.problem?.detail || error?.message || t("notDone"), { tone: "danger" });
@@ -12400,7 +14821,7 @@
       }
     }
     function leave() {
-      if (!same2(state2, start103) && !asked) {
+      if (!same2(state2, start112) && !asked) {
         asked = true;
         notify(word3("discard"), { tone: "warning" });
         say4(word3("discard"));
@@ -12410,7 +14831,7 @@
     }
     function zoomTo(value, around3) {
       const next2 = Math.max(1, Math.min(8, value));
-      if (place2 && around3) {
+      if (place3 && around3) {
         const k = next2 / zoom;
         const [cx, cy] = [stage.clientWidth / 2, stage.clientHeight / 2];
         pan = [around3[0] - cx - (around3[0] - cx - pan[0]) * k, around3[1] - cy - (around3[1] - cy - pan[1]) * k];
@@ -12426,8 +14847,8 @@
       return [event.clientX - box.x, event.clientY - box.y];
     };
     function toSource([x, y]) {
-      const cx = Math.max(0, Math.min(shown.canvas.width, (x - place2.x) / place2.scale));
-      const cy = Math.max(0, Math.min(shown.canvas.height, (y - place2.y) / place2.scale));
+      const cx = Math.max(0, Math.min(shown.canvas.width, (x - place3.x) / place3.scale));
+      const cy = Math.max(0, Math.min(shown.canvas.height, (y - place3.y) / place3.scale));
       const at = shown.matrix.inverse().transformPoint({ x: cx, y: cy });
       return [at.x, at.y];
     }
@@ -12449,12 +14870,12 @@
         change2({ ...state2, marks: [...state2.marks, { kind: "text", ink, size: unit2() * 16, text: words5.trim(), points: [at] }] });
         return null;
       }
-      const mark2 = { kind: pen, ink, width: unit2() * weight * 1.3 };
-      if (pen === "pen") mark2.points = [at];
-      else if (pen === "arrow") mark2.points = [at, at];
-      else mark2.points = corners(at, at);
-      mark2.from = at;
-      return mark2;
+      const mark3 = { kind: pen, ink, width: unit2() * weight * 1.3 };
+      if (pen === "pen") mark3.points = [at];
+      else if (pen === "arrow") mark3.points = [at, at];
+      else mark3.points = corners(at, at);
+      mark3.from = at;
+      return mark3;
     }
     function stretchTo(at) {
       if (draft.kind === "pen") draft.points = [...draft.points, at];
@@ -12465,18 +14886,18 @@
     }
     function end2() {
       if (!draft) return;
-      const { from: from2, to, ...mark2 } = draft;
+      const { from: from2, to, ...mark3 } = draft;
       draft = null;
       const far = to && Math.hypot(to[0] - from2[0], to[1] - from2[1]) > unit2() * 2;
-      if (far || mark2.kind === "pen") {
-        change2({ ...state2, marks: [...state2.marks, mark2] });
-        say4(`${word3(mark2.kind)}: ${word3("added")}`);
+      if (far || mark3.kind === "pen") {
+        change2({ ...state2, marks: [...state2.marks, mark3] });
+        say4(`${word3(mark3.kind)}: ${word3("added")}`);
       } else draw4();
     }
     const pointers = /* @__PURE__ */ new Map();
     let gesture = null;
     on2(stage, "pointerdown", (event) => {
-      if (!ready() || !place2 || event.pointerType === "mouse" && event.button > 1) return;
+      if (!ready() || !place3 || event.pointerType === "mouse" && event.button > 1) return;
       stage.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, inPicture(event));
       if (pointers.size === 2) {
@@ -12509,7 +14930,7 @@
         const [a, b] = [...pointers.values()];
         zoomTo(gesture.zoom * Math.hypot(a[0] - b[0], a[1] - b[1]) / gesture.apart, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
       } else if (gesture.kind === "cut") {
-        const [dx, dy] = [(at[0] - gesture.at[0]) / place2.w, (at[1] - gesture.at[1]) / place2.h];
+        const [dx, dy] = [(at[0] - gesture.at[0]) / place3.w, (at[1] - gesture.at[1]) / place3.h];
         live2({ crop: gesture.handle ? pulled(gesture.crop, gesture.handle, dx, dy, ratio()) : moved(gesture.crop, dx, dy) });
       } else if (gesture.kind === "draw" && draft) stretchTo(toSource(at));
       else if (gesture.kind === "pan" && zoom > 1) {
@@ -12547,16 +14968,16 @@
       say4(`${number5(width)} × ${number5(height)}`);
     });
     on2(stage, "keydown", (event) => {
-      if (!ready() || !place2 || event.target !== stage) return;
+      if (!ready() || !place3 || event.target !== stage) return;
       const way2 = ARROWS[event.key];
       if (tool === "draw") {
-        const centre = () => toSource([place2.x + place2.w / 2, place2.y + place2.h / 2]);
+        const centre = () => toSource([place3.x + place3.w / 2, place3.y + place3.h / 2]);
         if (way2) {
           event.preventDefault();
           cursor ||= { x: centre()[0], y: centre()[1] };
           const at = shown.matrix.transformPoint(cursor);
           const size2 = (event.shiftKey ? 0.1 : 0.02) * Math.max(shown.canvas.width, shown.canvas.height);
-          const next2 = toSource([place2.x + (at.x + way2[0] * size2) * place2.scale, place2.y + (at.y + way2[1] * size2) * place2.scale]);
+          const next2 = toSource([place3.x + (at.x + way2[0] * size2) * place3.scale, place3.y + (at.y + way2[1] * size2) * place3.scale]);
           cursor = { x: next2[0], y: next2[1] };
           if (draft) stretchTo(next2);
           draw4();
@@ -12608,12 +15029,12 @@
       else if (key === "o" && !event.repeat) hold2(true);
     });
     on2(root, "keyup", (event) => event.key.toLowerCase() === "o" && hold2(false));
-    on2(rail, "keydown", (event) => rove(event, tabs, { horizontal: true }) && choose(document.activeElement.dataset.tool));
+    on2(rail, "keydown", (event) => rove(event, tabs2, { horizontal: true }) && choose(document.activeElement.dataset.tool));
     const resize = new ResizeObserver(() => {
       if (ready()) draw4();
     });
     resize.observe(stage);
-    async function open(what, name = "", kept2 = null) {
+    async function open2(what, name = "", kept2 = null) {
       root.setAttribute("aria-busy", "true");
       wait2.hidden = false;
       wait2.textContent = t("loading");
@@ -12635,7 +15056,7 @@
         state2.shape = host.shape;
         state2.crop = largest(ratio(host.shape, false));
       }
-      start103 = copy(state2);
+      start112 = copy(state2);
       if (kept2) state2 = copy(kept2);
       saved = copy(state2);
       past = [];
@@ -12651,7 +15072,7 @@
     choose("crop");
     return {
       root,
-      open,
+      open: open2,
       leave,
       finish,
       destroy() {
@@ -12705,7 +15126,7 @@
     if (!reply.ok) throw new Error("");
     return reply;
   }
-  function start77(element) {
+  function start86(element) {
     const field2 = element.matches('input[type="file"]');
     const image = field2 ? null : element.querySelector("img");
     const address2 = element.dataset.src || image?.getAttribute("src");
@@ -12714,7 +15135,7 @@
     const inDialog = element.dataset.open === "dialog";
     const { save: save2 } = element.dataset;
     const name = element.dataset.name || (field2 ? element.name : "") || "picture";
-    const made2 = [];
+    const made3 = [];
     const undo = [];
     let editor2 = null;
     let chosen3 = null;
@@ -12807,7 +15228,7 @@
     if (field2) {
       undo.push(classes(element, "wui-input", "wui-file", "wui-editor-field"));
       element.after(card2);
-      made2.push(card2);
+      made3.push(card2);
       element.addEventListener("change", () => {
         const [file] = element.files;
         if (!file) return;
@@ -12845,7 +15266,7 @@
         again.addEventListener("click", edit, { signal: stop.signal });
         card2.hidden = false;
         element.insertBefore(card2, element.querySelector(":scope > figcaption"));
-        made2.push(card2);
+        made3.push(card2);
         if (!image) loadPicture(address2).then((picture4) => !stop.signal.aborted && draw4(picture4, element.getAttribute("aria-label") || fileName), () => {
         });
       } else {
@@ -12867,7 +15288,7 @@
     return () => {
       stop.abort();
       editor2?.destroy();
-      made2.forEach((node2) => node2.remove());
+      made3.forEach((node2) => node2.remove());
       undo.forEach((run) => run());
     };
   }
@@ -12909,9 +15330,9 @@
   // src/js/behaviours/dropzone.js
   var dropzone_exports = {};
   __export(dropzone_exports, {
-    start: () => start78
+    start: () => start87
   });
-  function start78(input) {
+  function start87(input) {
     if (input.type !== "file") return;
     const stop = new AbortController();
     const on2 = (target2, type, handler, more = {}) => target2.addEventListener(type, handler, { signal: stop.signal, ...more });
@@ -12933,13 +15354,13 @@
     const rules = h("small", { class: "wui-muted" }, [word4("dropHint"), Number.isFinite(most) && most > 1 ? `${t("fileCount")} ${most}.` : ""].filter(Boolean).join(" "));
     const art2 = h("span", { class: "wui-dropzone-art", "aria-hidden": "true" }, h("i"), h("i"), h("i", { class: "wui-icon-image" }));
     const area = h("div", { class: "wui-dropzone-area" }, art2, h("div", { class: "wui-dropzone-words" }, h("strong", {}, word4("drop")), rules), h("div", { class: "wui-dropzone-actions" }, choose, shoot, paste));
-    const list4 = h("ol", { class: "wui-dropzone-list", "aria-label": label3 });
+    const list5 = h("ol", { class: "wui-dropzone-list", "aria-label": label3 });
     const total = h("span", { class: "wui-muted", dir: "auto" });
     const clear = h("button", { type: "button", class: "wui-button wui-plain wui-neutral wui-small", on: { click: () => empty2() } }, word4("removeAll"));
     const send2 = save2 ? h("button", { type: "button", class: "wui-button wui-icon-upload", on: { click: () => post5() } }) : null;
     const foot = h("div", { class: "wui-dropzone-foot", hidden: true }, total, clear, send2);
     const status2 = h("p", { class: "wui-sr", role: "status" });
-    const box = h("div", { class: "wui-dropzone", role: "group", "aria-label": label3 }, area, camera, list4, foot, status2);
+    const box = h("div", { class: "wui-dropzone", role: "group", "aria-label": label3 }, area, camera, list5, foot, status2);
     const undo = classes(input, "wui-dropzone-field");
     input.after(box);
     const tabindex = input.getAttribute("tabindex");
@@ -12955,7 +15376,7 @@
     function draw4() {
       if (!save2) hold2();
       else input.value = "";
-      list4.replaceChildren(...items2.map((item) => item.row));
+      list5.replaceChildren(...items2.map((item) => item.row));
       items2.forEach((item, i) => {
         const main = i === 0 && most > 1 && input.dataset.main !== "off";
         item.row.toggleAttribute("data-main", main);
@@ -13154,10 +15575,10 @@
       delete box.dataset.over;
       add([...event.dataTransfer.files]);
     });
-    on2(list4, "keydown", (event) => {
+    on2(list5, "keydown", (event) => {
       const item = items2.find((one3) => one3.row === event.target);
       if (!item) return;
-      const rtl2 = getComputedStyle(list4).direction === "rtl";
+      const rtl2 = getComputedStyle(list5).direction === "rtl";
       const by = { ArrowLeft: rtl2 ? 1 : -1, ArrowRight: rtl2 ? -1 : 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
       if (by && event.altKey) move(item, by);
       else if (by) items2[items2.indexOf(item) + by]?.row.focus();
@@ -13166,7 +15587,7 @@
       else return;
       event.preventDefault();
     });
-    on2(list4, "pointerdown", (event) => {
+    on2(list5, "pointerdown", (event) => {
       const item = items2.find((one3) => one3.row.contains(event.target));
       if (!item || !event.target.closest(".wui-dropzone-thumb") || event.button !== 0 || most === 1) return;
       event.preventDefault();
@@ -13187,7 +15608,7 @@
         if (at < 0 || under === item.row) return;
         items2.splice(items2.indexOf(item), 1);
         items2.splice(at, 0, item);
-        under[at > [...list4.children].indexOf(item.row) ? "after" : "before"](item.row);
+        under[at > [...list5.children].indexOf(item.row) ? "after" : "before"](item.row);
       }, { signal: pull.signal });
       addEventListener("pointerup", done, { signal: pull.signal });
       addEventListener("pointercancel", done, { signal: pull.signal });
@@ -13228,7 +15649,7 @@
       init_wrap();
       init_editor();
       word4 = (key) => t(`ed_${key}`);
-      pictures = (list4) => [...list4 || []].filter((file) => file.type.startsWith("image/"));
+      pictures = (list5) => [...list5 || []].filter((file) => file.type.startsWith("image/"));
     }
   });
 
@@ -13250,7 +15671,7 @@
   });
 
   // src/js/shared/foldertree.js
-  function folderTree({ label: label3, rootName, read: read6, open, signal }) {
+  function folderTree({ label: label3, rootName, read: read6, open: open2, signal }) {
     const element = h("ul", { class: "wui-dirs", role: "tree", "aria-label": label3 });
     const nodes = /* @__PURE__ */ new Map();
     let current2 = "/";
@@ -13268,7 +15689,7 @@
     const root = make2("/", rootName);
     element.append(root.li);
     root.li.tabIndex = 0;
-    function forget(path6) {
+    function forget2(path6) {
       for (const [key, node2] of nodes) {
         if (key === path6 || key.startsWith(`${path6}/`)) {
           node2.li.remove();
@@ -13283,7 +15704,7 @@
       const names = folders.map((one3) => one3.name);
       for (const child3 of [...node2.group.children]) if (!names.includes(lastOf(child3.dataset.path))) {
         const held = child3.contains(document.activeElement);
-        forget(child3.dataset.path);
+        forget2(child3.dataset.path);
         if (held) node2.li.focus();
       }
       let before2 = node2.group.firstElementChild;
@@ -13367,34 +15788,34 @@
       }
       focus(li);
       expand(path6);
-      open(path6);
+      open2(path6);
     }, { signal });
     element.addEventListener("keydown", (event) => {
       const li = event.target.closest('[role="treeitem"]');
       if (!li || event.ctrlKey || event.metaKey || event.altKey) return;
-      const list4 = visible();
-      const at = list4.indexOf(li);
+      const list5 = visible();
+      const at = list5.indexOf(li);
       const rtl2 = getComputedStyle(element).direction === "rtl";
       const [into, out] = rtl2 ? ["ArrowLeft", "ArrowRight"] : ["ArrowRight", "ArrowLeft"];
       const open_ = li.getAttribute("aria-expanded");
-      if (event.key === "ArrowDown") focus(list4[at + 1]);
-      else if (event.key === "ArrowUp") focus(list4[at - 1]);
-      else if (event.key === "Home") focus(list4[0]);
-      else if (event.key === "End") focus(list4.at(-1));
+      if (event.key === "ArrowDown") focus(list5[at + 1]);
+      else if (event.key === "ArrowUp") focus(list5[at - 1]);
+      else if (event.key === "Home") focus(list5[0]);
+      else if (event.key === "End") focus(list5.at(-1));
       else if (event.key === into) {
         if (open_ === "false") expand(li.dataset.path);
-        else if (open_ === "true") focus(list4[at + 1]);
+        else if (open_ === "true") focus(list5[at + 1]);
       } else if (event.key === out) {
         if (open_ === "true") expand(li.dataset.path, false);
         else focus(li.parentElement.closest('[role="treeitem"]'));
       } else if (event.key === "Enter" || event.key === " ") {
         expand(li.dataset.path);
-        open(li.dataset.path);
+        open2(li.dataset.path);
       } else if (event.key.length === 1) {
         typed = (Date.now() - typedAt < 700 ? typed : "") + event.key.toLowerCase();
         typedAt = Date.now();
         const from2 = typed.length === 1 ? at + 1 : at;
-        focus([...list4.slice(from2), ...list4.slice(0, from2)].find((one3) => one3.getAttribute("aria-label").toLowerCase().startsWith(typed)));
+        focus([...list5.slice(from2), ...list5.slice(0, from2)].find((one3) => one3.getAttribute("aria-label").toLowerCase().startsWith(typed)));
       } else return;
       event.preventDefault();
       event.stopPropagation();
@@ -13407,7 +15828,7 @@
         else node2.loaded = false;
       }
     }
-    return { element, fill: fill5, show: show2, expand, stale, forget, focus: () => focus(element.querySelector('[tabindex="0"]')) };
+    return { element, fill: fill5, show: show2, expand, stale, forget: forget2, focus: () => focus(element.querySelector('[tabindex="0"]')) };
   }
   var tidy2, join, parentOf, lastOf, goodName;
   var init_foldertree = __esm({
@@ -13424,7 +15845,7 @@
   // src/js/behaviours/explorer.js
   var explorer_exports = {};
   __export(explorer_exports, {
-    start: () => start79
+    start: () => start88
   });
   function safe3(address2, { away = false, picture: picture4 = false } = {}) {
     if (typeof address2 !== "string" || !address2) return null;
@@ -13458,7 +15879,7 @@
       label3
     );
   }
-  function start79(element) {
+  function start88(element) {
     const src = element.dataset.src;
     if (!src) return void 0;
     const undo = classes(element, "wui-explorer");
@@ -13601,10 +16022,10 @@
     } } }, label3);
     const columns = [column("name", t("fmSort_name")), column("modified", t("fmSort_modified")), column("kind", t("fmSort_kind")), column("size", t("fmSort_size"))];
     const heads = h("div", { class: "wui-explorer-heads" }, columns);
-    const list4 = h("div", { class: "wui-explorer-list", role: "listbox", "aria-multiselectable": "true", id: id("files") });
+    const list5 = h("div", { class: "wui-explorer-list", role: "listbox", "aria-multiselectable": "true", id: id("files") });
     const note = h("div", { class: "wui-explorer-note", hidden: true });
     const dropHint = h("div", { class: "wui-explorer-drop", "aria-hidden": "true" }, h("span", { class: "wui-icon-upload" }, t("fmDropHere")));
-    const scroller = h("div", { class: "wui-explorer-scroll", "data-drop-here": true }, heads, list4, note);
+    const scroller = h("div", { class: "wui-explorer-scroll", "data-drop-here": true }, heads, list5, note);
     const main = h("div", { class: "wui-explorer-main" }, scroller, dropHint);
     const pane = h("aside", { class: "wui-explorer-pane", "aria-label": t("fmDetails") });
     const body = h("div", { class: "wui-explorer-body" }, side2, shade, main, pane);
@@ -13622,12 +16043,12 @@
       status2.textContent = "";
       status2.textContent = text3;
     };
-    function drawer(open2) {
-      if (Boolean(element.dataset.drawer) === open2) return;
-      if (open2) element.dataset.drawer = "open";
+    function drawer(open3) {
+      if (Boolean(element.dataset.drawer) === open3) return;
+      if (open3) element.dataset.drawer = "open";
       else delete element.dataset.drawer;
-      drawerButton.setAttribute("aria-expanded", String(open2));
-      if (open2) tree.focus();
+      drawerButton.setAttribute("aria-expanded", String(open3));
+      if (open3) tree.focus();
       else if (side2.contains(document.activeElement)) drawerButton.focus();
     }
     function view2(to) {
@@ -13659,14 +16080,14 @@
     }
     async function ask2(at, more = {}) {
       const data2 = await askServer(src, { path: at }, { signal, ...more });
-      const read6 = (list_, folder) => (Array.isArray(list_) ? list_ : []).map((one3) => typeof one3 === "string" ? { name: one3 } : one3).filter((one3) => goodName(one3?.name)).map((one3) => ({ ...one3, folder, kind: folder ? "folder" : kindOf(one3), size: folder ? NaN : Number(one3.size ?? NaN) }));
+      const read6 = (list_, folder) => (Array.isArray(list_) ? list_ : []).map((one3) => typeof one3 === "string" ? { name: one3 } : one3).filter((one3) => goodName(one3?.name)).map((one3) => ({ ...one3, folder, kind: folder ? "folder" : kindOf2(one3), size: folder ? NaN : Number(one3.size ?? NaN) }));
       return { path: tidy2(data2?.path ?? at), folders: read6(data2?.folders, true), files: read6(data2?.files, false), can: new Set(Array.isArray(data2?.can) ? data2.can : []) };
     }
     async function go(to, { push = true, quiet = false, focusName = null, selectNames = null, takeFocus = false } = {}) {
       to = tidy2(to);
       asking?.abort();
       const mine = asking = new AbortController();
-      const hadFocus = takeFocus || list4.contains(document.activeElement);
+      const hadFocus = takeFocus || list5.contains(document.activeElement);
       clearTimeout(loadingTimer);
       if (!quiet) loadingTimer = setTimeout(() => {
         main.setAttribute("aria-busy", "true");
@@ -13726,7 +16147,7 @@
       nav.scrollLeft = getComputedStyle(nav).direction === "rtl" ? -nav.scrollWidth : nav.scrollWidth;
       search.placeholder = fill3("fmSearchIn", { name: lastOf(path6) || rootName });
       search.setAttribute("aria-label", search.placeholder);
-      list4.setAttribute("aria-label", lastOf(path6) || rootName);
+      list5.setAttribute("aria-label", lastOf(path6) || rootName);
       upButton.disabled = path6 === "/";
     }
     const compare = () => {
@@ -13775,9 +16196,9 @@
       shown = entries.filter((entry2) => !words5 || entry2.name.toLocaleLowerCase(language()).includes(words5)).sort(compare());
       for (const name of selected) if (!shown.some((entry2) => entry2.name === name)) selected.delete(name);
       if (!shown.some((entry2) => entry2.name === active)) active = shown[0]?.name ?? null;
-      const hadFocus = list4.contains(document.activeElement);
+      const hadFocus = list5.contains(document.activeElement);
       options.clear();
-      list4.replaceChildren(...shown.map((entry2) => {
+      list5.replaceChildren(...shown.map((entry2) => {
         const node2 = card2(entry2);
         options.set(entry2.name, node2);
         return node2;
@@ -13790,10 +16211,10 @@
       note.replaceChildren(...empty2.filter(Boolean));
       note.hidden = empty2.length === 0;
       heads.hidden = shown.length === 0;
-      list4.tabIndex = shown.length ? -1 : 0;
+      list5.tabIndex = shown.length ? -1 : 0;
       newButton.hidden = !can.has("folder");
       uploadButton.hidden = !can.has("upload");
-      mark2();
+      mark3();
       if (hadFocus) focusActive();
     }
     function summary() {
@@ -13801,7 +16222,7 @@
       const files = shown.length - folders;
       return [folders ? count3(folders, "fmOneFolder", "fmManyFolders") : "", files || !folders ? count3(files, "fmOneFile", "fmManyFiles") : "", files ? bytes2(shown.reduce((sum2, one3) => sum2 + (one3.size || 0), 0)) : ""].filter(Boolean).join(" · ");
     }
-    function mark2() {
+    function mark3() {
       for (const [name, node2] of options) {
         node2.setAttribute("aria-selected", String(selected.has(name)));
         node2.tabIndex = name === active ? 0 : -1;
@@ -13813,7 +16234,7 @@
         picked.textContent = fill3("fmPicked", { n: some2.length.toLocaleString(language()) });
         const files = some2.filter((one3) => !one3.folder && safe3(one3.url, { away: true }));
         acts.replaceChildren(...[
-          some2.length === 1 && action2("eye", t("openIt"), () => open(some2[0])),
+          some2.length === 1 && action2("eye", t("openIt"), () => open2(some2[0])),
           files.length && action2("download", t("fmDownload"), () => download(files)),
           can.has("rename") && some2.length === 1 && action2("edit", t("fmRename"), () => rename(some2[0])),
           can.has("move") && action2("move", t("fmMoveTo"), () => moveDialog()),
@@ -13827,7 +16248,7 @@
       selected = new Set(add ? [...selected, ...names] : names);
       if (!selected.size) selecting = false;
       element.toggleAttribute("data-selecting", selecting);
-      mark2();
+      mark3();
       tell("wui:select", { path: path6, names: [...selected] });
     }
     const toggle = (name) => {
@@ -13844,14 +16265,14 @@
     function focusActive() {
       const node2 = options.get(active);
       if (node2) node2.focus();
-      else list4.focus();
+      else list5.focus();
     }
     function moveTo(to, event) {
       const entry2 = shown[Math.max(0, Math.min(shown.length - 1, to))];
       if (!entry2) return;
       active = entry2.name;
       if (event.shiftKey && event.type === "keydown" && anchor2) select(range2(anchor2, active));
-      else if (event.ctrlKey || event.metaKey || selecting) mark2();
+      else if (event.ctrlKey || event.metaKey || selecting) mark3();
       else {
         anchor2 = active;
         select([active]);
@@ -13859,7 +16280,7 @@
       focusActive();
       scrollToActive();
     }
-    function open(entry2) {
+    function open2(entry2) {
       if (entry2.folder) return void go(full(entry2), { takeFocus: true });
       if (tell("wui:open", { path: full(entry2), file: entry2 }, true)) view_(entry2);
     }
@@ -13929,12 +16350,12 @@
       const picture4 = one3.folder ? h("div", { class: "wui-explorer-plain" }, art(one3)) : inside(one3, paneAbort.signal, (text3) => {
         size2.textContent = text3;
       });
-      if (picture4.matches("img")) picture4.addEventListener("click", () => open(one3));
+      if (picture4.matches("img")) picture4.addEventListener("click", () => open2(one3));
       pane.replaceChildren(
         picture4,
         h("h3", {}, h("bdi", {}, one3.name)),
         facts(one3, extra),
-        h("div", { class: "wui-row" }, action2("eye", t("openIt"), () => open(one3)), !one3.folder && safe3(one3.url, { away: true }) ? action2("download", t("fmDownload"), () => download([one3])) : "")
+        h("div", { class: "wui-row" }, action2("eye", t("openIt"), () => open2(one3)), !one3.folder && safe3(one3.url, { away: true }) ? action2("download", t("fmDownload"), () => download([one3])) : "")
       );
     }
     let viewAbort = null;
@@ -14137,7 +16558,7 @@
       await change2("move", { path: from2, names, to }, {
         message: fill3("fmMoved", { n: names.length, name: lastOf(to) || rootName }),
         undo: () => change2("move", { path: to, names, to: from2 }, { then: { selectNames: names } }),
-        then: { focusName: null, takeFocus: list4.contains(document.activeElement) || document.activeElement === document.body }
+        then: { focusName: null, takeFocus: list5.contains(document.activeElement) || document.activeElement === document.body }
       });
     }
     function moveDialog() {
@@ -14173,7 +16594,7 @@
     function cutNow() {
       if (!can.has("move") || !selected.size) return;
       cut = { path: path6, names: [...selected] };
-      mark2();
+      mark3();
       announce(fill3("fmCutDone", { n: cut.names.length }));
     }
     function paste(into = path6) {
@@ -14324,7 +16745,7 @@
       light(null);
       upload([...event.dataTransfer.files], overFolder(event) ?? path6);
     });
-    on2(list4, "dragstart", (event) => event.preventDefault());
+    on2(list5, "dragstart", (event) => event.preventDefault());
     function openMenu(x, y) {
       const some2 = chosen3();
       const one3 = some2.length === 1 ? some2[0] : null;
@@ -14334,7 +16755,7 @@
       } } }, label3);
       const files = some2.filter((entry2) => !entry2.folder && safe3(entry2.url, { away: true }));
       const items2 = some2.length ? [
-        one3 && item("eye", t("openIt"), () => open(one3)),
+        one3 && item("eye", t("openIt"), () => open2(one3)),
         files.length && item("download", t("fmDownload"), () => download(files)),
         one3 && !one3.folder && safe3(one3.url, { away: true }) && item("link", t("fmCopyLink"), () => copy2(safe3(one3.url, { away: true }))),
         can.has("rename") && one3 && item("edit", t("fmRename"), () => rename(one3)),
@@ -14388,7 +16809,7 @@
     let holding = null;
     const itemOf = (target2) => target2.closest?.(".wui-explorer-item");
     const entryOf = (node2) => shown.find((entry2) => entry2.name === node2?.dataset.name);
-    on2(list4, "click", (event) => {
+    on2(list5, "click", (event) => {
       const node2 = itemOf(event.target);
       if (!node2) {
         if (!selecting) select([]);
@@ -14404,7 +16825,7 @@
         toggle(name);
       } else if (pointer === "touch" || event.detail === 0) {
         select([]);
-        open(entryOf(node2));
+        open2(entryOf(node2));
         return;
       } else {
         anchor2 = name;
@@ -14412,9 +16833,9 @@
       }
       options.get(name)?.focus({ preventScroll: true });
     });
-    on2(list4, "dblclick", (event) => {
+    on2(list5, "dblclick", (event) => {
       const node2 = itemOf(event.target);
-      if (node2 && pointer !== "touch" && !selecting && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.target.closest(".wui-explorer-mark")) open(entryOf(node2));
+      if (node2 && pointer !== "touch" && !selecting && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.target.closest(".wui-explorer-mark")) open2(entryOf(node2));
     });
     on2(scroller, "click", (event) => {
       if (event.target === scroller && !selecting) select([]);
@@ -14428,11 +16849,11 @@
         if (!selected.has(active)) {
           anchor2 = active;
           select([active]);
-        } else mark2();
+        } else mark3();
       } else select([]);
       openMenu(event.clientX, event.clientY);
     });
-    on2(list4, "pointerdown", (event) => {
+    on2(list5, "pointerdown", (event) => {
       pointer = event.pointerType;
       dragged = false;
       const node2 = itemOf(event.target);
@@ -14479,7 +16900,7 @@
         element.append(ghost);
         ghost.showPopover();
       };
-      const place2 = () => {
+      const place3 = () => {
         ghost.style.setProperty("transform", `translate(${x + 14}px, ${y + 10}px)`);
         const target2 = document.elementFromPoint(x, y)?.closest("[data-drop]");
         over = target2 && element.contains(target2) && fits2(target2.dataset.drop, path6, [...selected]) ? target2 : null;
@@ -14499,7 +16920,7 @@
           }
           if (far > (finger ? 12 : 6)) pull();
         }
-        if (ghost) place2();
+        if (ghost) place3();
       });
       also(window, "touchmove", (touch) => held && touch.cancelable && touch.preventDefault(), { passive: false });
       also(window, "pointerup", (up) => {
@@ -14520,10 +16941,10 @@
     });
     let typed = "";
     let typedAt = 0;
-    on2(list4, "keydown", (event) => {
+    on2(list5, "keydown", (event) => {
       const at = shown.findIndex((entry2) => entry2.name === active);
       const command = event.ctrlKey || event.metaKey;
-      const rtl2 = getComputedStyle(list4).direction === "rtl";
+      const rtl2 = getComputedStyle(list5).direction === "rtl";
       const nodes = [...options.values()];
       const columnsNow = look2.view === "list" ? 1 : Math.max(1, nodes.filter((node2) => node2.offsetTop === nodes[0]?.offsetTop).length);
       const page = columnsNow * Math.max(1, Math.floor(scroller.clientHeight / (nodes[0]?.offsetHeight || 40)) - 1);
@@ -14533,7 +16954,7 @@
       else if (by !== void 0) moveTo(at + by < 0 || at + by >= shown.length ? Math.abs(by) === 1 || Math.abs(by) === page ? at + by : at : at + by, event);
       else if (event.key === "Home") moveTo(0, event);
       else if (event.key === "End") moveTo(shown.length - 1, event);
-      else if (event.key === "Enter" && shown[at]) open(shown[at]);
+      else if (event.key === "Enter" && shown[at]) open2(shown[at]);
       else if (event.key === " " && shown[at]) {
         anchor2 = active;
         toggle(active);
@@ -14547,7 +16968,7 @@
       } else if (event.key === "F2") rename(shown[at]);
       else if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") {
         if (shown[at] && !selected.has(active)) select([active]);
-        const box = (options.get(active) ?? list4).getBoundingClientRect();
+        const box = (options.get(active) ?? list5).getBoundingClientRect();
         openMenu(box.x + box.width / 2, box.y + Math.min(box.height / 2, 40));
       } else if (event.key === "Escape") {
         if (!selected.size && !cut) return;
@@ -14631,7 +17052,7 @@
       undo();
     };
   }
-  var KINDS3, ICONS, HOLD3, PREVIEW_BYTES, extension, kindOf, kindName, bytes2, day, fill3, count3;
+  var KINDS3, ICONS, HOLD3, PREVIEW_BYTES, extension, kindOf2, kindName, bytes2, day, fill3, count3;
   var init_explorer = __esm({
     "src/js/behaviours/explorer.js"() {
       init_dom();
@@ -14656,7 +17077,7 @@
       HOLD3 = 420;
       PREVIEW_BYTES = 2e4;
       extension = (name) => name.includes(".") ? name.split(".").pop().toLowerCase() : "";
-      kindOf = (file) => Object.hasOwn(ICONS, file.kind) && file.kind !== "folder" ? file.kind : Object.keys(KINDS3).find((kind) => KINDS3[kind].split(" ").includes(extension(file.name))) ?? "other";
+      kindOf2 = (file) => Object.hasOwn(ICONS, file.kind) && file.kind !== "folder" ? file.kind : Object.keys(KINDS3).find((kind) => KINDS3[kind].split(" ").includes(extension(file.name))) ?? "other";
       kindName = (kind) => t(`fmKind_${kind}`);
       bytes2 = (size2) => {
         if (!Number.isFinite(size2)) return "";
@@ -14684,8 +17105,8 @@
     }
   }
   function pictureList(data2) {
-    const list4 = Array.isArray(data2) ? data2 : Array.isArray(data2?.pictures) ? data2.pictures : [];
-    return list4.filter((one3) => one3 && safeSrc(one3.src)).map((one3) => ({
+    const list5 = Array.isArray(data2) ? data2 : Array.isArray(data2?.pictures) ? data2.pictures : [];
+    return list5.filter((one3) => one3 && safeSrc(one3.src)).map((one3) => ({
       src: safeSrc(one3.src),
       alt: String(one3.alt ?? ""),
       caption: String(one3.caption ?? ""),
@@ -14727,27 +17148,27 @@
     });
   }
   function swipe(target2, done, signal) {
-    let start103 = null;
+    let start112 = null;
     target2.addEventListener("pointerdown", (event) => {
-      start103 = event.button === 0 && !event.target.closest("button, a") ? [event.clientX, event.clientY] : null;
+      start112 = event.button === 0 && !event.target.closest("button, a") ? [event.clientX, event.clientY] : null;
     }, { signal });
     target2.addEventListener("pointerup", (event) => {
-      if (!start103) return;
-      const [x, y] = [event.clientX - start103[0], event.clientY - start103[1]];
-      start103 = null;
+      if (!start112) return;
+      const [x, y] = [event.clientX - start112[0], event.clientY - start112[1]];
+      start112 = null;
       if (Math.abs(x) > 40 && Math.abs(x) > Math.abs(y) * 1.4) done(x < 0 === !rtl(target2) ? 1 : -1);
     }, { signal });
     target2.addEventListener("pointercancel", () => {
-      start103 = null;
+      start112 = null;
     }, { signal });
     target2.addEventListener("dragstart", (event) => event.preventDefault(), { signal });
   }
-  var still, rtl, arrow;
+  var still4, rtl, arrow;
   var init_pictures = __esm({
     "src/js/shared/pictures.js"() {
       init_ask();
       init_text();
-      still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+      still4 = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
       rtl = (element) => getComputedStyle(element).direction === "rtl";
       arrow = (event, element) => ({ ArrowRight: rtl(element) ? -1 : 1, ArrowLeft: rtl(element) ? 1 : -1 })[event.key] || 0;
     }
@@ -14756,9 +17177,9 @@
   // src/js/behaviours/camwall.js
   var camwall_exports = {};
   __export(camwall_exports, {
-    start: () => start80
+    start: () => start89
   });
-  function start80(wall) {
+  function start89(wall) {
     const undo = classes(wall, "wui-camwall");
     const stop = new AbortController();
     const { signal } = stop;
@@ -14885,13 +17306,13 @@
   // src/js/behaviours/collage.js
   var collage_exports = {};
   __export(collage_exports, {
-    start: () => start81
+    start: () => start90
   });
-  function start81(collage) {
+  function start90(collage) {
     const undo = classes(collage, "wui-collage");
     const stop = new AbortController();
     const { signal } = stop;
-    const made2 = [];
+    const made3 = [];
     let dialog = null;
     let at = 0;
     for (const child3 of [...collage.children]) {
@@ -14899,7 +17320,7 @@
       const button2 = h("button", { type: "button" });
       child3.before(button2);
       button2.append(child3);
-      made2.push({ button: button2, image: child3 });
+      made3.push({ button: button2, image: child3 });
     }
     const cells2 = () => [...collage.children].filter((one3) => one3 !== dialog && one3.querySelector("img"));
     const pictures2 = () => cells2().map((cell2) => {
@@ -14919,16 +17340,16 @@
       });
     }
     function show2(index) {
-      const list4 = pictures2();
-      at = (index % list4.length + list4.length) % list4.length;
-      const one3 = list4[at];
+      const list5 = pictures2();
+      at = (index % list5.length + list5.length) % list5.length;
+      const one3 = list5[at];
       dialog.querySelector("img").src = one3.src;
       dialog.querySelector("img").alt = one3.alt;
       dialog.querySelector(".wui-viewer-text").textContent = [one3.caption, one3.date].filter(Boolean).join(" · ");
-      dialog.querySelector(".wui-viewer-count").textContent = `${at + 1} / ${list4.length}`;
+      dialog.querySelector(".wui-viewer-count").textContent = `${at + 1} / ${list5.length}`;
       collage.dispatchEvent(new CustomEvent("wui:picture", { bubbles: true, detail: { index: at, src: one3.src, alt: one3.alt } }));
     }
-    function open(index) {
+    function open2(index) {
       const button2 = (icon3, label3, run, more = "") => h("button", { type: "button", class: `wui-pic-button wui-icon-${icon3} ${more}`, "aria-label": label3, on: { click: run } });
       const many = cells2().length > 1;
       const stage = h(
@@ -14971,7 +17392,7 @@
       const index = cells2().findIndex((cell2) => cell2.contains(event.target));
       if (index < 0) return;
       event.preventDefault();
-      open(index);
+      open2(index);
     }, { signal });
     collage.addEventListener("wui:refresh", dress, { signal });
     dress();
@@ -14984,7 +17405,7 @@
         cell2.removeAttribute("aria-label");
         delete cell2.dataset.more;
       }
-      for (const { button: button2, image } of made2) {
+      for (const { button: button2, image } of made3) {
         if (button2.contains(image) && collage.contains(button2)) button2.before(image);
         button2.remove();
       }
@@ -15004,14 +17425,14 @@
   // src/js/behaviours/faces.js
   var faces_exports = {};
   __export(faces_exports, {
-    start: () => start82
+    start: () => start91
   });
-  function start82(list4) {
-    const made2 = wrap(list4, "ul, ol", "wui-faces");
-    if (!made2) return;
-    const { box, control } = made2;
+  function start91(list5) {
+    const made3 = wrap(list5, "ul, ol", "wui-faces");
+    if (!made3) return;
+    const { box, control } = made3;
     const undo = classes(control, "wui-faces-list");
-    const max2 = Math.max(1, Number(list4.dataset.max) || 4);
+    const max2 = Math.max(1, Number(list5.dataset.max) || 4);
     const people = [...control.children].map((item) => {
       const picture4 = item.querySelector("img");
       const name = item.textContent.trim() || picture4?.alt || "";
@@ -15021,7 +17442,7 @@
       item.prepend(own5);
       return { item, picture: picture4, name, face, own: own5 };
     });
-    const total = Math.max(people.length, Number(list4.dataset.total) || 0);
+    const total = Math.max(people.length, Number(list5.dataset.total) || 0);
     const shown = people.slice(0, max2);
     const rest = total - shown.length;
     const label3 = control.getAttribute("aria-label") || t("picPeople");
@@ -15045,7 +17466,7 @@
       for (const { own: own5 } of people) own5.remove();
       button2.remove();
       undo();
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var initials2;
@@ -15062,20 +17483,20 @@
   // src/js/behaviours/frame.js
   var frame_exports = {};
   __export(frame_exports, {
-    start: () => start83
+    start: () => start92
   });
-  function start83(frame4) {
+  function start92(frame4) {
     const undo = classes(frame4, "wui-frame");
     const stop = new AbortController();
     const { signal } = stop;
     const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal });
     const seconds = frame4.dataset.seconds === void 0 ? 8 : Math.max(0, Number(frame4.dataset.seconds) || 0);
-    const made2 = /* @__PURE__ */ new Set();
+    const made3 = /* @__PURE__ */ new Set();
     let at = 0;
     let timer2 = 0;
     let seen2 = false;
     let held = false;
-    let paused = "paused" in frame4.dataset || still();
+    let paused = "paused" in frame4.dataset || still4();
     const pictures2 = () => [...frame4.querySelectorAll("img")];
     const stage = h("div", { class: "wui-frame-stage", tabindex: "0", role: "group", "aria-roledescription": t("picFrame"), "aria-label": frame4.getAttribute("aria-label") || t("picFrame") });
     const title = h("span", { class: "wui-frame-title" });
@@ -15095,30 +17516,30 @@
     frame4.prepend(stage);
     stage.after(bar2, caption);
     function draw4() {
-      const list4 = pictures2();
-      at = list4.length ? (at % list4.length + list4.length) % list4.length : 0;
-      list4.forEach((img, i) => {
+      const list5 = pictures2();
+      at = list5.length ? (at % list5.length + list5.length) % list5.length : 0;
+      list5.forEach((img, i) => {
         img.toggleAttribute("data-shown", i === at);
         if (i === at) img.removeAttribute("aria-hidden");
         else img.setAttribute("aria-hidden", "true");
       });
-      const now = list4[at];
+      const now = list5[at];
       title.textContent = now ? now.dataset.caption || own5?.textContent.trim() || now.alt : "";
       date3.textContent = day2(now?.dataset.date);
       date3.hidden = !date3.textContent;
       if (now?.dataset.date) date3.dateTime = now.dataset.date;
-      count4.textContent = list4.length > 1 ? `${at + 1} / ${list4.length}` : "";
+      count4.textContent = list5.length > 1 ? `${at + 1} / ${list5.length}` : "";
       caption.hidden = !now;
-      bar2.hidden = list4.length < 2;
-      none.hidden = list4.length > 0;
+      bar2.hidden = list5.length < 2;
+      none.hidden = list5.length > 0;
     }
     function go(index, byHand) {
-      const list4 = pictures2();
-      if (!list4.length) return;
-      at = (index % list4.length + list4.length) % list4.length;
+      const list5 = pictures2();
+      if (!list5.length) return;
+      at = (index % list5.length + list5.length) % list5.length;
       draw4();
       caption.setAttribute("aria-live", byHand ? "polite" : "off");
-      frame4.dispatchEvent(new CustomEvent("wui:picture", { bubbles: true, detail: { index: at, src: list4[at].getAttribute("src"), alt: list4[at].alt } }));
+      frame4.dispatchEvent(new CustomEvent("wui:picture", { bubbles: true, detail: { index: at, src: list5[at].getAttribute("src"), alt: list5[at].alt } }));
       if (byHand) plan();
     }
     function plan() {
@@ -15160,12 +17581,12 @@
       seen2 = value;
       plan();
     }, signal);
-    fromData(frame4, (list4) => {
-      made2.forEach((img) => img.remove());
-      made2.clear();
-      for (const one3 of list4) {
+    fromData(frame4, (list5) => {
+      made3.forEach((img) => img.remove());
+      made3.clear();
+      for (const one3 of list5) {
         const img = h("img", { src: one3.src, alt: one3.alt, "data-caption": one3.caption || null, "data-date": one3.date || null, decoding: "async" });
-        made2.add(img);
+        made3.add(img);
         none.before(img);
       }
       at = 0;
@@ -15178,7 +17599,7 @@
     return () => {
       stop.abort();
       clearTimeout(timer2);
-      made2.forEach((img) => img.remove());
+      made3.forEach((img) => img.remove());
       for (const img of stage.querySelectorAll("img")) {
         img.removeAttribute("data-shown");
         img.removeAttribute("aria-hidden");
@@ -15205,9 +17626,9 @@
   // src/js/behaviours/hero.js
   var hero_exports = {};
   __export(hero_exports, {
-    start: () => start84
+    start: () => start93
   });
-  function start84(hero) {
+  function start93(hero) {
     const undo = classes(hero, "wui-hero");
     const pictures2 = [...hero.querySelectorAll(":scope > img")];
     for (const image of pictures2) if (image.dataset.focus) image.style.setProperty("object-position", image.dataset.focus);
@@ -15257,12 +17678,12 @@
   // src/js/behaviours/hotspots.js
   var hotspots_exports = {};
   __export(hotspots_exports, {
-    start: () => start85
+    start: () => start94
   });
-  function start85(figure2) {
+  function start94(figure2) {
     const image = figure2.querySelector(":scope > img");
-    const list4 = figure2.querySelector(":scope > ol, :scope > ul");
-    if (!image || !list4) return;
+    const list5 = figure2.querySelector(":scope > ol, :scope > ul");
+    if (!image || !list5) return;
     const undo = classes(figure2, "wui-hotspots");
     const stop = new AbortController();
     const { signal } = stop;
@@ -15270,14 +17691,14 @@
     const stage = h("div", { class: "wui-hotspots-stage" });
     image.before(stage);
     stage.append(image);
-    let open = -1;
+    let open2 = -1;
     const places = (note) => (note.dataset.at || "").trim().split(/[\s,]+/).map(Number).filter(Number.isFinite);
-    const spots = [...list4.children].filter((note) => places(note).length === 2).map((note, i) => {
+    const spots = [...list5.children].filter((note) => places(note).length === 2).map((note, i) => {
       const [x, y] = places(note).map((value) => Math.max(0, Math.min(100, value)));
       const name = (note.querySelector("strong, h2, h3, h4") || note).textContent.trim().replace(/\s+/g, " ").slice(0, 60);
       const had = note.id;
       note.id ||= id("note");
-      const dot = h("button", { type: "button", class: "wui-hotspot", "aria-expanded": "false", "aria-controls": note.id, "aria-label": `${i + 1}: ${name}`, on: { click: () => show2(open === i ? -1 : i, true) } }, String(i + 1));
+      const dot = h("button", { type: "button", class: "wui-hotspot", "aria-expanded": "false", "aria-controls": note.id, "aria-label": `${i + 1}: ${name}`, on: { click: () => show2(open2 === i ? -1 : i, true) } }, String(i + 1));
       const close = h("button", { type: "button", class: "wui-close", "aria-label": `${t("close")}: ${name}`, on: { click: () => {
         show2(-1);
         dot.focus();
@@ -15293,9 +17714,9 @@
       stage.append(dot);
       return { note, dot, close, name, had };
     });
-    classes(list4, "wui-hotspots-notes");
+    classes(list5, "wui-hotspots-notes");
     function show2(index, focus = false) {
-      open = index;
+      open2 = index;
       spots.forEach(({ note, dot }, i) => {
         note.toggleAttribute("data-open", i === index);
         dot.setAttribute("aria-expanded", String(i === index));
@@ -15305,8 +17726,8 @@
       figure2.dispatchEvent(new CustomEvent("wui:hotspot", { bubbles: true, detail: { index, name: spots[index]?.name || "" } }));
     }
     on2(figure2, "keydown", (event) => {
-      if (event.key === "Escape" && open >= 0) {
-        const { dot } = spots[open];
+      if (event.key === "Escape" && open2 >= 0) {
+        const { dot } = spots[open2];
         show2(-1);
         dot.focus();
       } else {
@@ -15318,7 +17739,7 @@
       event.preventDefault();
       event.stopPropagation();
     });
-    on2(document, "pointerdown", ({ target: target2 }) => open >= 0 && !figure2.contains(target2) && show2(-1));
+    on2(document, "pointerdown", ({ target: target2 }) => open2 >= 0 && !figure2.contains(target2) && show2(-1));
     return () => {
       stop.abort();
       for (const { note, dot, close, had } of spots) {
@@ -15329,7 +17750,7 @@
         note.style.removeProperty("--y");
         if (!had) note.removeAttribute("id");
       }
-      list4.classList.remove("wui-hotspots-notes");
+      list5.classList.remove("wui-hotspots-notes");
       if (stage.contains(image)) stage.before(image);
       stage.remove();
       figure2.removeAttribute("data-open");
@@ -15348,9 +17769,9 @@
   // src/js/behaviours/magnifier.js
   var magnifier_exports = {};
   __export(magnifier_exports, {
-    start: () => start86
+    start: () => start95
   });
-  function start86(holder) {
+  function start95(holder) {
     const image = holder.querySelector("img");
     if (!image) return;
     const parent = image.parentElement;
@@ -15368,7 +17789,7 @@
     const status2 = h("span", { class: "wui-sr", role: "status" });
     image.before(stage);
     stage.append(image, lens, button2, status2);
-    function place2(finger = false) {
+    function place3(finger = false) {
       const box = image.getBoundingClientRect();
       const own5 = stage.getBoundingClientRect();
       if (!box.width) return;
@@ -15383,7 +17804,7 @@
     function show2(on_, finger) {
       if (on_ && !large.getAttribute("src")) large.src = safeSrc(image.dataset.large) || image.currentSrc || image.src;
       lens.hidden = !on_;
-      if (on_) place2(finger);
+      if (on_) place3(finger);
     }
     function hold2(value) {
       held = value;
@@ -15440,13 +17861,13 @@
       } else if (held && ["+", "=", "-"].includes(event.key)) {
         zoom = Math.max(1.5, Math.min(8, zoom + (event.key === "-" ? -0.5 : 0.5)));
         status2.textContent = `${zoom}×`;
-        place2();
+        place3();
       } else return;
       event.preventDefault();
       event.stopPropagation();
     });
     on2(stage, "dragstart", (event) => event.preventDefault());
-    const resize = new ResizeObserver(() => !lens.hidden && place2());
+    const resize = new ResizeObserver(() => !lens.hidden && place3());
     resize.observe(stage);
     return () => {
       stop.abort();
@@ -15471,14 +17892,14 @@
   // src/js/behaviours/memories.js
   var memories_exports = {};
   __export(memories_exports, {
-    start: () => start87
+    start: () => start96
   });
-  function start87(holder) {
+  function start96(holder) {
     const undo = classes(holder, "wui-memories");
     const stop = new AbortController();
     const { signal } = stop;
     const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal });
-    const made2 = /* @__PURE__ */ new Set();
+    const made3 = /* @__PURE__ */ new Set();
     const times2 = /* @__PURE__ */ new Set();
     let at = 0;
     const pile = h("div", { class: "wui-memories-pile", tabindex: "0", role: "group", "aria-label": holder.getAttribute("aria-label") || t("picStack"), "aria-description": t("picStackHelp") });
@@ -15516,7 +17937,7 @@
       const leaving = by > 0 ? all3[at] : null;
       at = (at + by + all3.length) % all3.length;
       draw4();
-      if (!still()) {
+      if (!still4()) {
         const side2 = rtl(holder) ? 1 : -1;
         if (leaving) leaving.animate([{ transform: `translate(${from2}px, 0)`, zIndex: all3.length + 1 }, { transform: `translate(${side2 * 70}%, 4%) rotate(${side2 * 10}deg)`, zIndex: all3.length + 1, offset: 0.45 }, {}], { duration: 420, easing: "ease-out" });
         else all3[at].animate([{ transform: `translate(${side2 * 70}%, 4%) rotate(${side2 * 10}deg)`, opacity: 0.4 }, {}], { duration: 320, easing: "ease-out" });
@@ -15560,17 +17981,17 @@
       event.preventDefault();
     });
     on2(holder, "wui:refresh", draw4);
-    fromData(holder, (list4) => {
-      made2.forEach((card2) => card2.remove());
-      made2.clear();
-      for (const one3 of list4) {
+    fromData(holder, (list5) => {
+      made3.forEach((card2) => card2.remove());
+      made3.clear();
+      for (const one3 of list5) {
         const card2 = h(
           "figure",
           {},
           h("img", { src: one3.src, alt: one3.alt, loading: "lazy" }),
           h("figcaption", {}, h("span", {}, one3.caption || one3.alt), one3.date && h("time", { datetime: one3.date }, day2(one3.date)))
         );
-        made2.add(card2);
+        made3.add(card2);
         pile.append(card2);
       }
       at = 0;
@@ -15580,7 +18001,7 @@
     draw4();
     return () => {
       stop.abort();
-      made2.forEach((card2) => card2.remove());
+      made3.forEach((card2) => card2.remove());
       times2.forEach((time2) => {
         time2.textContent = "";
       });
@@ -15606,18 +18027,18 @@
   // src/js/behaviours/spin.js
   var spin_exports = {};
   __export(spin_exports, {
-    start: () => start88
+    start: () => start97
   });
   function addresses(holder) {
     const pattern = holder.dataset.frames || "";
     const count4 = Math.min(360, Number(holder.dataset.count) || 0);
-    const list4 = /\{n+\}/.test(pattern) && count4 > 1 ? Array.from({ length: count4 }, (_, i) => pattern.replace(/\{(n+)\}/, (_all, n) => String(i + 1).padStart(n.length, "0"))) : [...holder.querySelectorAll(":scope > img")].map((img) => img.getAttribute("src"));
-    return list4.map(safeSrc).filter(Boolean);
+    const list5 = /\{n+\}/.test(pattern) && count4 > 1 ? Array.from({ length: count4 }, (_, i) => pattern.replace(/\{(n+)\}/, (_all, n) => String(i + 1).padStart(n.length, "0"))) : [...holder.querySelectorAll(":scope > img")].map((img) => img.getAttribute("src"));
+    return list5.map(safeSrc).filter(Boolean);
   }
-  function start88(holder) {
+  function start97(holder) {
     const first = holder.querySelector(":scope > img");
-    const list4 = addresses(holder);
-    if (!first || list4.length < 2) return;
+    const list5 = addresses(holder);
+    if (!first || list5.length < 2) return;
     const undo = classes(holder, "wui-spin");
     const stop = new AbortController();
     const { signal } = stop;
@@ -15630,8 +18051,8 @@
     let seen2 = false;
     const name = holder.getAttribute("aria-label") || first.alt || t("picTurn");
     const stage = h("div", { class: "wui-spin-stage", tabindex: "0", role: "slider", "aria-label": name, "aria-description": t("picTurnHelp"), "aria-valuemin": "0", "aria-valuemax": "359" });
-    const hint = h("span", { class: "wui-spin-hint wui-icon-rotate", "aria-hidden": "true" }, "360°");
-    const progress = h("progress", { class: "wui-progress", max: String(list4.length), value: "0", "aria-label": t("loading") });
+    const hint2 = h("span", { class: "wui-spin-hint wui-icon-rotate", "aria-hidden": "true" }, "360°");
+    const progress = h("progress", { class: "wui-progress", max: String(list5.length), value: "0", "aria-label": t("loading") });
     const button2 = (icon3, label3, run) => h("button", { type: "button", class: `wui-button wui-plain wui-neutral wui-square wui-icon-${icon3}`, "aria-label": label3, on: { click: run } });
     const play = button2("play", t("play"), () => turning(!playing));
     play.setAttribute("aria-pressed", "false");
@@ -15643,29 +18064,29 @@
       go(at + turnWay());
     }));
     first.before(stage);
-    stage.append(first, hint, progress);
+    stage.append(first, hint2, progress);
     stage.after(bar2);
     let ready = 0;
-    const frames2 = list4.map((address2) => {
+    const frames2 = list5.map((address2) => {
       const picture4 = new Image();
       picture4.onload = picture4.onerror = () => {
         progress.value = ++ready;
-        progress.hidden = ready === list4.length;
+        progress.hidden = ready === list5.length;
       };
       picture4.src = address2;
       return picture4;
     });
     function go(index) {
-      at = (index % list4.length + list4.length) % list4.length;
-      const degrees = Math.round(at * 360 / list4.length);
-      if (!frames2[at].complete || frames2[at].naturalWidth) first.setAttribute("src", list4[at]);
+      at = (index % list5.length + list5.length) % list5.length;
+      const degrees = Math.round(at * 360 / list5.length);
+      if (!frames2[at].complete || frames2[at].naturalWidth) first.setAttribute("src", list5[at]);
       stage.setAttribute("aria-valuenow", degrees);
       stage.setAttribute("aria-valuetext", `${degrees}°`);
       holder.dispatchEvent(new CustomEvent("wui:spin", { bubbles: true, detail: { frame: at, degrees } }));
     }
     function plan() {
       clearInterval(timer2);
-      if (playing && seen2) timer2 = setInterval(() => go(at + 1), Math.max(60, 6e3 / list4.length));
+      if (playing && seen2) timer2 = setInterval(() => go(at + 1), Math.max(60, 6e3 / list5.length));
     }
     function turning(value) {
       playing = value;
@@ -15684,10 +18105,10 @@
     });
     on2(stage, "pointermove", (event) => {
       if (drag?.id !== event.pointerId) return;
-      const by = Math.round((event.clientX - drag.x) / stage.clientWidth * list4.length);
-      const next2 = ((drag.at + by * turnWay()) % list4.length + list4.length) % list4.length;
+      const by = Math.round((event.clientX - drag.x) / stage.clientWidth * list5.length);
+      const next2 = ((drag.at + by * turnWay()) % list5.length + list5.length) % list5.length;
       if (next2 === at) return;
-      hint.hidden = true;
+      hint2.hidden = true;
       go(next2);
     });
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) on2(stage, type, () => {
@@ -15696,13 +18117,13 @@
     });
     on2(stage, "dragstart", (event) => event.preventDefault());
     on2(holder, "keydown", (event) => {
-      const eighth = Math.max(1, Math.round(list4.length / 8));
+      const eighth = Math.max(1, Math.round(list5.length / 8));
       const way2 = turnWay();
-      const next2 = { ArrowLeft: at - way2, ArrowRight: at + way2, ArrowUp: at + 1, ArrowDown: at - 1, PageUp: at + eighth, PageDown: at - eighth, Home: 0, End: list4.length - 1 }[event.key];
+      const next2 = { ArrowLeft: at - way2, ArrowRight: at + way2, ArrowUp: at + 1, ArrowDown: at - 1, PageUp: at + eighth, PageDown: at - eighth, Home: 0, End: list5.length - 1 }[event.key];
       if (next2 === void 0 || event.altKey || event.ctrlKey || event.metaKey) return;
       event.preventDefault();
       turning(false);
-      hint.hidden = true;
+      hint2.hidden = true;
       go(next2);
     });
     watchSeen(holder, (value) => {
@@ -15770,32 +18191,32 @@
     if (theme) dialog.setAttribute("data-wui-theme", theme);
     const cells2 = /* @__PURE__ */ new Map();
     function cell2(i, key = String(i)) {
-      let made2 = cells2.get(key);
-      if (made2) return made2;
+      let made3 = cells2.get(key);
+      if (made3) return made3;
       const item = items2[i];
       const large = h("img", { class: "wui-view-large", src: item.src, alt: item.alt || "", draggable: "false", decoding: "async" });
       const small = item.thumb && item.thumb !== item.src ? h("img", { class: "wui-view-small", src: item.thumb, alt: "", draggable: "false" }) : null;
       const box = h("div", { class: "wui-view-picture" }, small, large);
-      made2 = { node: h("div", { class: "wui-view-cell", "data-state": "loading" }, box), box, large };
+      made3 = { node: h("div", { class: "wui-view-cell", "data-state": "loading" }, box), box, large };
       const done2 = (state2) => () => {
-        made2.node.dataset.state = state2;
-        if (state2 === "failed" && !made2.node.querySelector("p")) made2.node.append(h("p", { class: "wui-view-failed" }, t("notLoaded")));
+        made3.node.dataset.state = state2;
+        if (state2 === "failed" && !made3.node.querySelector("p")) made3.node.append(h("p", { class: "wui-view-failed" }, t("notLoaded")));
       };
       large.addEventListener("load", done2("loaded"));
       large.addEventListener("error", done2("failed"));
-      cells2.set(key, made2);
-      return made2;
+      cells2.set(key, made3);
+      return made3;
     }
     function draw4() {
       const around3 = n > 1 ? [(index - 1 + n) % n, index, (index + 1) % n] : [index];
-      const nodes = around3.map((i, place3) => {
-        const one3 = cell2(i, n === 2 && place3 === 2 ? "twin" : String(i));
-        one3.node.dataset.place = String(n > 1 ? place3 - 1 : 0);
-        one3.node.inert = n > 1 && place3 !== 1;
+      const nodes = around3.map((i, place4) => {
+        const one3 = cell2(i, n === 2 && place4 === 2 ? "twin" : String(i));
+        one3.node.dataset.place = String(n > 1 ? place4 - 1 : 0);
+        one3.node.inert = n > 1 && place4 !== 1;
         return one3.node;
       });
       track.replaceChildren(...nodes);
-      for (const [key, made2] of [...cells2]) if (!nodes.includes(made2.node)) cells2.delete(key);
+      for (const [key, made3] of [...cells2]) if (!nodes.includes(made3.node)) cells2.delete(key);
       const item = items2[index];
       count4.textContent = n > 1 ? `${index + 1} / ${n}` : "";
       caption.textContent = item.caption || item.alt || "";
@@ -15819,7 +18240,7 @@
     async function go(by, from2 = 0) {
       if (moving || n < 2) return;
       const rtl2 = getComputedStyle(dialog).direction === "rtl" ? -1 : 1;
-      if (!still2()) {
+      if (!still5()) {
         moving = true;
         await track.animate([{ transform: `translateX(${from2}px)` }, { transform: `translateX(${-by * rtl2 * 100}%)` }], { duration: 260, easing: "cubic-bezier(.2,.7,.3,1)" }).finished.catch(() => {
         });
@@ -15834,8 +18255,8 @@
       const area = stage.getBoundingClientRect();
       const image = now?.large;
       const [w, h_] = [image?.naturalWidth || 4, image?.naturalHeight || 3];
-      const fit = Math.min(area.width / w, area.height / h_);
-      let [wide, high] = [w * fit, h_ * fit];
+      const fit2 = Math.min(area.width / w, area.height / h_);
+      let [wide, high] = [w * fit2, h_ * fit2];
       let turned2 = 1;
       if (turn % 180) {
         turned2 = Math.min(area.width / high, area.height / wide);
@@ -15843,7 +18264,7 @@
       }
       return { area, wide, high, turned: turned2 };
     }
-    function place2() {
+    function place3() {
       const now = cells2.get(String(index));
       if (!now) return;
       const { area, wide, high, turned: turned2 } = room2();
@@ -15865,19 +18286,19 @@
       scale = next_;
       if (scale === 1) x = y = 0;
       else run(false);
-      place2();
+      place3();
     }
     function reset() {
       scale = 1;
       x = y = turn = 0;
       for (const one3 of cells2.values()) one3.box.style.removeProperty("transform");
-      place2();
+      place3();
     }
     function spin() {
       turn = (turn + 90) % 360;
       scale = 1;
       x = y = 0;
-      place2();
+      place3();
     }
     function tick2() {
       clock2?.cancel();
@@ -15908,19 +18329,19 @@
       }
     }
     const hands = /* @__PURE__ */ new Map();
-    let start103 = null;
+    let start112 = null;
     let tapped = 0;
     let wait2 = 0;
     on2(stage, "pointerdown", (event) => {
       if (event.button !== 0 || moving) return;
       stage.setPointerCapture(event.pointerId);
       hands.set(event.pointerId, [event.clientX, event.clientY]);
-      if (hands.size === 1) start103 = { px: event.clientX, py: event.clientY, x, y, at: event.timeStamp, kind: null, target: event.target };
-      else if (start103) start103.kind = "pinch";
+      if (hands.size === 1) start112 = { px: event.clientX, py: event.clientY, x, y, at: event.timeStamp, kind: null, target: event.target };
+      else if (start112) start112.kind = "pinch";
     });
     on2(stage, "pointermove", (event) => {
       const old = hands.get(event.pointerId);
-      if (!old || !start103) return;
+      if (!old || !start112) return;
       if (hands.size === 2) {
         const other2 = [...hands].find(([key]) => key !== event.pointerId)[1];
         const before2 = Math.hypot(old[0] - other2[0], old[1] - other2[1]);
@@ -15932,26 +18353,26 @@
         return;
       }
       hands.set(event.pointerId, [event.clientX, event.clientY]);
-      const dx = event.clientX - start103.px;
-      const dy = event.clientY - start103.py;
-      if (!start103.kind && Math.hypot(dx, dy) > 8) {
-        start103.kind = scale > 1 ? "pan" : Math.abs(dx) > Math.abs(dy) ? "swipe" : dy > 0 && event.pointerType !== "mouse" ? "away" : "none";
-        if (start103.kind === "swipe") clock2?.pause();
+      const dx = event.clientX - start112.px;
+      const dy = event.clientY - start112.py;
+      if (!start112.kind && Math.hypot(dx, dy) > 8) {
+        start112.kind = scale > 1 ? "pan" : Math.abs(dx) > Math.abs(dy) ? "swipe" : dy > 0 && event.pointerType !== "mouse" ? "away" : "none";
+        if (start112.kind === "swipe") clock2?.pause();
       }
-      if (start103.kind === "pan") {
-        x = start103.x + dx;
-        y = start103.y + dy;
-        place2();
-      } else if (start103.kind === "swipe" && n > 1) track.style.setProperty("transform", `translateX(${dx}px)`);
-      else if (start103.kind === "away") {
+      if (start112.kind === "pan") {
+        x = start112.x + dx;
+        y = start112.y + dy;
+        place3();
+      } else if (start112.kind === "swipe" && n > 1) track.style.setProperty("transform", `translateX(${dx}px)`);
+      else if (start112.kind === "away") {
         track.style.setProperty("transform", `translateY(${Math.max(0, dy)}px)`);
         dialog.style.setProperty("--away", String(Math.max(0.3, 1 - dy / 500)));
       }
     });
     const lift = (event) => {
-      if (!hands.delete(event.pointerId) || !start103 || hands.size) return;
-      const was = start103;
-      start103 = null;
+      if (!hands.delete(event.pointerId) || !start112 || hands.size) return;
+      const was = start112;
+      start112 = null;
       const dx = event.clientX - was.px;
       const dy = event.clientY - was.py;
       const fast = Math.abs(dx) / Math.max(1, event.timeStamp - was.at) > 0.4;
@@ -15998,7 +18419,7 @@
       if (scale > 1 && step) {
         x += step[0];
         y += step[1];
-        place2();
+        place3();
       } else if (side2) go(side2 * rtl2);
       else if (event.key === "Home") show2(0);
       else if (event.key === "End") show2(n - 1);
@@ -16022,8 +18443,8 @@
       full.setAttribute("aria-label", t(is ? "leaveFull" : "full"));
       full.title = t(is ? "leaveFull" : "full");
     });
-    on2(window, "resize", () => place2());
-    on2(track, "load", () => place2(), { capture: true });
+    on2(window, "resize", () => place3());
+    on2(track, "load", () => place3(), { capture: true });
     let done = false;
     function close(fromBack = false) {
       if (done) return;
@@ -16059,13 +18480,13 @@
       return index;
     } };
   }
-  var MOST2, still2, waitingBack;
+  var MOST2, still5, waitingBack;
   var init_lightbox = __esm({
     "src/js/shared/lightbox.js"() {
       init_dom();
       init_text();
       MOST2 = 6;
-      still2 = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+      still5 = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
       waitingBack = 0;
     }
   });
@@ -16073,19 +18494,19 @@
   // src/js/behaviours/gallery.js
   var gallery_exports = {};
   __export(gallery_exports, {
-    start: () => start89
+    start: () => start98
   });
-  function start89(list4) {
+  function start98(list5) {
     const stop = new AbortController();
     const on2 = (target2, type, handler, more = {}) => target2.addEventListener(type, handler, { signal: stop.signal, ...more });
-    const undo = [classes(list4, "wui-gallery")];
-    const select = list4.dataset.select;
+    const undo = [classes(list5, "wui-gallery")];
+    const select = list5.dataset.select;
     const dressed = /* @__PURE__ */ new Map();
     let selecting = false;
     let view2 = null;
     let last4 = null;
     let held = false;
-    const items2 = () => [...list4.children].filter((one3) => one3.querySelector("img"));
+    const items2 = () => [...list5.children].filter((one3) => one3.querySelector("img"));
     const boxOf = (item) => item.querySelector('input[type="checkbox"]');
     const captionOf = (item) => item.dataset.caption ?? item.querySelector("figcaption")?.textContent.trim() ?? item.querySelector("img").alt;
     const entry2 = (item) => {
@@ -16095,10 +18516,10 @@
       return { item, src: pictureUrl(link2?.getAttribute("href")) || thumb, thumb, alt: image.alt, caption: captionOf(item) };
     };
     const sizes = new ResizeObserver((entries) => {
-      if (list4.dataset.look !== "masonry") return;
+      if (list5.dataset.look !== "masonry") return;
       for (const { target: target2, borderBoxSize } of entries) {
         const item = target2.parentElement;
-        const gap = parseFloat(getComputedStyle(list4).columnGap) || 0;
+        const gap = parseFloat(getComputedStyle(list5).columnGap) || 0;
         if (item) item.style.setProperty("grid-row-end", `span ${Math.max(1, Math.ceil((borderBoxSize[0].blockSize + gap) / 2))}`);
       }
     });
@@ -16159,8 +18580,8 @@
       told();
     } } }, t("viewAll"));
     const bar2 = select === void 0 ? null : h("div", { class: "wui-gallery-bar" }, toggle, count4, all3);
-    if (bar2) list4.before(bar2);
-    const actions = list4.dataset.actions ? document.getElementById(list4.dataset.actions) : null;
+    if (bar2) list5.before(bar2);
+    const actions = list5.dataset.actions ? document.getElementById(list5.dataset.actions) : null;
     const actionsWere = actions?.hidden;
     const picked = () => items2().filter((one3) => boxOf(one3)?.checked);
     function draw4() {
@@ -16169,8 +18590,8 @@
         if (boxOf(one3)?.checked) one3.dataset.picked = "";
         else delete one3.dataset.picked;
       }
-      if (selecting) list4.dataset.selecting = "";
-      else delete list4.dataset.selecting;
+      if (selecting) list5.dataset.selecting = "";
+      else delete list5.dataset.selecting;
       if (bar2) {
         toggle.setAttribute("aria-pressed", String(selecting));
         toggle.textContent = t(selecting ? "viewDone" : "viewSelect");
@@ -16182,7 +18603,7 @@
     const values2 = () => picked().map((one3) => boxOf(one3).value);
     const told = () => {
       draw4();
-      list4.dispatchEvent(new CustomEvent("wui:select", { bubbles: true, detail: { values: values2(), count: picked().length } }));
+      list5.dispatchEvent(new CustomEvent("wui:select", { bubbles: true, detail: { values: values2(), count: picked().length } }));
     };
     function tick2(item, yes2) {
       const box = boxOf(item);
@@ -16208,16 +18629,16 @@
       selecting = true;
       told();
     }
-    function open(item) {
+    function open2(item) {
       const shown = items2().map(entry2).filter((one3) => one3.src);
       const at = shown.findIndex((one3) => one3.item === item);
       if (at < 0) return;
-      if (!list4.dispatchEvent(new CustomEvent("wui:open", { bubbles: true, cancelable: true, detail: { index: at, src: shown[at].src } }))) return;
+      if (!list5.dispatchEvent(new CustomEvent("wui:open", { bubbles: true, cancelable: true, detail: { index: at, src: shown[at].src } }))) return;
       view2 = lightbox({
         items: shown,
         at,
-        home: list4,
-        seconds: Math.max(1, Number(list4.dataset.seconds) || 4),
+        home: list5,
+        seconds: Math.max(1, Number(list5.dataset.seconds) || 4),
         closed: (index) => {
           view2 = null;
           const back = shown[index].item;
@@ -16226,7 +18647,7 @@
       });
     }
     const itemOf = (target2) => items2().find((one3) => one3.contains(target2));
-    on2(list4, "click", (event) => {
+    on2(list5, "click", (event) => {
       const item = itemOf(event.target);
       if (!item) return;
       if (held) {
@@ -16252,12 +18673,12 @@
       }
       if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      open(item);
+      open2(item);
     });
     let timer2 = 0;
     let from2 = null;
     const rest = () => clearTimeout(timer2);
-    on2(list4, "pointerdown", (event) => {
+    on2(list5, "pointerdown", (event) => {
       held = false;
       const item = itemOf(event.target);
       if (select === void 0 || !item || event.pointerType === "mouse" || selecting) return;
@@ -16268,12 +18689,12 @@
         pick(item, false);
       }, HOLD4);
     });
-    on2(list4, "pointermove", (event) => from2 && Math.hypot(event.clientX - from2[0], event.clientY - from2[1]) > 10 && rest());
-    on2(list4, "pointerup", rest);
-    on2(list4, "pointercancel", rest);
-    on2(list4, "contextmenu", (event) => held && event.preventDefault());
-    on2(list4, "dragstart", (event) => selecting && event.preventDefault());
-    on2(list4, "keydown", (event) => {
+    on2(list5, "pointermove", (event) => from2 && Math.hypot(event.clientX - from2[0], event.clientY - from2[1]) > 10 && rest());
+    on2(list5, "pointerup", rest);
+    on2(list5, "pointercancel", rest);
+    on2(list5, "contextmenu", (event) => held && event.preventDefault());
+    on2(list5, "dragstart", (event) => selecting && event.preventDefault());
+    on2(list5, "keydown", (event) => {
       const item = itemOf(event.target);
       if (!item || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === " " && select !== void 0 && !event.target.matches("input")) {
@@ -16285,7 +18706,7 @@
         return mode(false);
       }
       const every2 = items2();
-      const rtl2 = getComputedStyle(list4).direction === "rtl";
+      const rtl2 = getComputedStyle(list5).direction === "rtl";
       let to = null;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") to = every2[every2.indexOf(item) + (event.key === "ArrowRight" !== rtl2 ? 1 : -1)];
       else if (event.key === "Home") to = every2[0];
@@ -16299,35 +18720,35 @@
       event.preventDefault();
       to?.querySelector("a[href], .wui-gallery-open")?.focus();
     });
-    let address2 = list4.dataset.more;
+    let address2 = list5.dataset.more;
     const moreButton = address2 ? h("button", { type: "button", class: "wui-button wui-line wui-neutral", on: { click: () => load2() } }, t("viewMore")) : null;
     const moreBar = moreButton && h("div", { class: "wui-gallery-more" }, moreButton);
-    if (moreBar) list4.after(moreBar);
+    if (moreBar) list5.after(moreBar);
     const added = [];
     async function load2() {
       moreButton.setAttribute("aria-busy", "true");
       moreButton.disabled = true;
       try {
         const data2 = await askServer(address2, {}, { signal: stop.signal });
-        const made2 = [];
+        const made3 = [];
         for (const one3 of Array.isArray(data2?.items) ? data2.items : []) {
           const src = pictureUrl(String(one3.thumb || one3.src || ""));
           const large = pictureUrl(String(one3.src || ""));
           if (!src || !large) continue;
           const number8 = (value) => Number(value) > 0 ? Math.round(Number(value)) : null;
-          made2.push(h(
-            list4.localName === "ul" || list4.localName === "ol" ? "li" : "figure",
+          made3.push(h(
+            list5.localName === "ul" || list5.localName === "ol" ? "li" : "figure",
             { "data-id": one3.id ?? null, "data-caption": one3.caption ?? null },
             h("a", { href: large }, h("img", { src, alt: String(one3.alt ?? ""), width: number8(one3.width), height: number8(one3.height), loading: "lazy" }))
           ));
         }
-        list4.append(...made2);
-        added.push(...made2);
-        made2.forEach(dress);
+        list5.append(...made3);
+        added.push(...made3);
+        made3.forEach(dress);
         draw4();
         address2 = typeof data2?.more === "string" ? data2.more : "";
-        if (document.activeElement === moreButton || document.activeElement === document.body) made2[0]?.querySelector("a").focus({ preventScroll: true });
-        list4.dispatchEvent(new CustomEvent("wui:more", { bubbles: true, detail: { added: made2.length } }));
+        if (document.activeElement === moreButton || document.activeElement === document.body) made3[0]?.querySelector("a").focus({ preventScroll: true });
+        list5.dispatchEvent(new CustomEvent("wui:more", { bubbles: true, detail: { added: made3.length } }));
         if (!address2) moreBar.hidden = true;
       } catch (error) {
         if (error?.name !== "AbortError") notify(t("notLoaded"), { tone: "danger" });
@@ -16337,14 +18758,14 @@
       }
     }
     const changes = new MutationObserver(() => {
-      for (const [item, back] of dressed) if (item.parentElement !== list4) {
+      for (const [item, back] of dressed) if (item.parentElement !== list5) {
         back();
         dressed.delete(item);
       }
       items2().forEach(dress);
       draw4();
     });
-    changes.observe(list4, { childList: true });
+    changes.observe(list5, { childList: true });
     const look2 = new MutationObserver(() => {
       for (const item of items2()) item.style.removeProperty("grid-row-end");
       for (const item of items2()) {
@@ -16353,9 +18774,9 @@
         sizes.observe(content2);
       }
     });
-    look2.observe(list4, { attributes: true, attributeFilter: ["data-look"] });
-    on2(list4, "wui:refresh", () => draw4());
-    if (list4.closest("form")) on2(list4.closest("form"), "reset", () => setTimeout(() => {
+    look2.observe(list5, { attributes: true, attributeFilter: ["data-look"] });
+    on2(list5, "wui:refresh", () => draw4());
+    if (list5.closest("form")) on2(list5.closest("form"), "reset", () => setTimeout(() => {
       selecting = false;
       draw4();
     }));
@@ -16374,7 +18795,7 @@
       bar2?.remove();
       moreBar?.remove();
       if (actions) actions.hidden = actionsWere;
-      delete list4.dataset.selecting;
+      delete list5.dataset.selecting;
       undo.forEach((run) => run());
     };
   }
@@ -16395,9 +18816,9 @@
   // src/js/behaviours/slider.js
   var slider_exports = {};
   __export(slider_exports, {
-    start: () => start90
+    start: () => start99
   });
-  function start90(track) {
+  function start99(track) {
     const slides = [...track.children];
     const n = slides.length;
     if (n < 2) return;
@@ -16514,10 +18935,10 @@
     }
     const running2 = () => wanted2 && !pointed && !focused && !held && !view2 && seen2 && !document.hidden;
     function update() {
-      marks2.forEach((mark2, i) => {
-        if (i === at) mark2.setAttribute("aria-current", "true");
-        else mark2.removeAttribute("aria-current");
-        mark2.toggleAttribute("data-past", i < at);
+      marks2.forEach((mark3, i) => {
+        if (i === at) mark3.setAttribute("aria-current", "true");
+        else mark3.removeAttribute("aria-current");
+        mark3.toggleAttribute("data-past", i < at);
       });
       if (thumbs && marks2[at].isConnected) {
         const [outer, inner] = [row.getBoundingClientRect(), marks2[at].getBoundingClientRect()];
@@ -16769,18 +19190,18 @@
   function composer({ label: label3, value = "", button: button2, people, peopleUrl, myself, send: send2, cancel, extra, typed, signal }) {
     const field2 = h("textarea", { class: "wui-input", rows: cancel ? 2 : 1, "aria-label": label3, placeholder: label3, maxlength: 2e3, autocomplete: "off", dir: "auto" });
     field2.value = value;
-    const list4 = h("ul", { class: "wui-mentions", role: "listbox", id: id("names"), "aria-label": t("talkNames"), hidden: true });
+    const list5 = h("ul", { class: "wui-mentions", role: "listbox", id: id("names"), "aria-label": t("talkNames"), hidden: true });
     const said = h("span", { class: "wui-sr", role: "status" });
     const submit = h("button", { type: "submit", class: "wui-button wui-small" }, icon("send"), h("span", {}, button2));
     const back = cancel && h("button", { type: "button", class: "wui-button wui-small wui-plain wui-neutral", on: { click: () => cancel() } }, t("talkCancel"));
     const form = h(
       "form",
       { class: "wui-talk-form" },
-      h("div", { class: "wui-talk-field" }, field2, list4),
+      h("div", { class: "wui-talk-field" }, field2, list5),
       said,
       h("div", { class: "wui-talk-actions" }, extra, h("span", { class: "wui-talk-send" }, back, submit))
     );
-    field2.setAttribute("aria-controls", list4.id);
+    field2.setAttribute("aria-controls", list5.id);
     field2.setAttribute("aria-autocomplete", "list");
     const chosen3 = /* @__PURE__ */ new Map();
     let found = [];
@@ -16790,30 +19211,30 @@
     const close = () => {
       found = [];
       from2 = -1;
-      list4.hidden = true;
-      list4.replaceChildren();
+      list5.hidden = true;
+      list5.replaceChildren();
       field2.removeAttribute("aria-activedescendant");
       said.textContent = "";
     };
-    const mark2 = () => {
-      [...list4.children].forEach((item, i) => item.setAttribute("aria-selected", String(i === at)));
-      field2.setAttribute("aria-activedescendant", list4.children[at].id);
-      list4.children[at].scrollIntoView({ block: "nearest" });
+    const mark3 = () => {
+      [...list5.children].forEach((item, i) => item.setAttribute("aria-selected", String(i === at)));
+      field2.setAttribute("aria-activedescendant", list5.children[at].id);
+      list5.children[at].scrollIntoView({ block: "nearest" });
     };
     function offer(all3, query) {
-      const start103 = query.toLocaleLowerCase(language());
-      found = all3.filter((one3) => one3 && one3.name && known2(one3.id) && String(one3.id) !== String(myself()) && ` ${one3.name}`.toLocaleLowerCase(language()).includes(` ${start103}`)).slice(0, 6);
+      const start112 = query.toLocaleLowerCase(language());
+      found = all3.filter((one3) => one3 && one3.name && known2(one3.id) && String(one3.id) !== String(myself()) && ` ${one3.name}`.toLocaleLowerCase(language()).includes(` ${start112}`)).slice(0, 6);
       at = 0;
       if (!found.length) {
-        list4.hidden = true;
-        list4.replaceChildren();
+        list5.hidden = true;
+        list5.replaceChildren();
         field2.removeAttribute("aria-activedescendant");
         return;
       }
-      list4.replaceChildren(...found.map((one3, i) => h("li", { role: "option", id: `${list4.id}-${i}`, "data-at": i }, h("span", { class: "wui-avatar wui-comment-face", "aria-hidden": "true" }, initials3(one3.name)), String(one3.name))));
-      list4.hidden = false;
+      list5.replaceChildren(...found.map((one3, i) => h("li", { role: "option", id: `${list5.id}-${i}`, "data-at": i }, h("span", { class: "wui-avatar wui-comment-face", "aria-hidden": "true" }, initials3(one3.name)), String(one3.name))));
+      list5.hidden = false;
       said.textContent = `${found.length} ${t("found")}`;
-      mark2();
+      mark3();
     }
     const ask2 = calm(async (abort, query) => {
       try {
@@ -16851,18 +19272,18 @@
       ask2.cancel();
       close();
     });
-    list4.addEventListener("pointerdown", (event) => event.preventDefault());
-    list4.addEventListener("click", ({ target: target2 }) => {
+    list5.addEventListener("pointerdown", (event) => event.preventDefault());
+    list5.addEventListener("click", ({ target: target2 }) => {
       const item = target2.closest("[data-at]");
       if (item) pick(Number(item.dataset.at));
     });
     field2.addEventListener("keydown", (event) => {
       if (event.isComposing) return;
-      if (!list4.hidden) {
+      if (!list5.hidden) {
         const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
         if (step) {
           at = (at + step + found.length) % found.length;
-          mark2();
+          mark3();
         } else if (event.key === "Enter" || event.key === "Tab" && !event.shiftKey) pick(at);
         else if (event.key === "Escape") close();
         else return;
@@ -16893,7 +19314,7 @@
         typed?.(field2.value);
         chosen3.clear();
       } catch (error) {
-        refused(error);
+        refused2(error);
       } finally {
         busy = false;
         form.removeAttribute("aria-busy");
@@ -16909,24 +19330,24 @@
     const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
     const entries = /* @__PURE__ */ new Map();
     const status2 = h("p", { class: "wui-talk-status", role: "status" });
-    const list4 = h("ul", { class: "wui-talk-list" });
+    const list5 = h("ul", { class: "wui-talk-list" });
     const foot = h("div", { class: "wui-talk-foot" });
     const said = h("span", { class: "wui-sr", role: "status" });
     const picker = h("div", { class: "wui-reaction-picker", popover: "auto", id: id("react"), role: "group", "aria-label": t("talkReact") });
     host.classList.add("wui-talk");
-    host.replaceChildren(status2, list4, foot, picker, said);
+    host.replaceChildren(status2, list5, foot, picker, said);
     let me = null;
     let may = false;
     let people = [];
     let offered = Object.keys(REACTIONS);
     let main = null;
-    let open = null;
+    let open2 = null;
     let point2 = null;
     let chip2 = null;
     let ready = false;
     let asking = 0;
     let picking = null;
-    const waiting3 = /* @__PURE__ */ new Set();
+    const waiting4 = /* @__PURE__ */ new Set();
     const timers = /* @__PURE__ */ new Map();
     const summary = () => {
       const live2 = [...entries.values()].filter(({ data: data2 }) => !data2.deleted);
@@ -17029,17 +19450,17 @@
       entries.set(data2.id, entry2);
       return entry2;
     }
-    function place2(entry2) {
+    function place3(entry2) {
       let parent = entry2.data.replyTo && entries.get(entry2.data.replyTo);
       if (parent?.data.replyTo) parent = entries.get(parent.data.replyTo);
-      const to = parent && parent !== entry2 ? parent.replies : list4;
+      const to = parent && parent !== entry2 ? parent.replies : list5;
       if (entry2.item.parentElement !== to) to.append(entry2.item);
     }
     function drop(key) {
       const entry2 = entries.get(key);
       if (!entry2) return;
       const answered = [...entries.values()].some((other2) => other2 !== entry2 && other2.data.replyTo === key);
-      if (open?.owner === key) closeField(false);
+      if (open2?.owner === key) closeField(false);
       if (answered) {
         entry2.data = { ...entry2.data, deleted: true, text: "", reactions: [], point: null, unread: false };
         return;
@@ -17053,7 +19474,7 @@
       if (parent?.data.deleted) drop(parent.data.id);
     }
     function render3() {
-      for (const entry2 of entries.values()) place2(entry2);
+      for (const entry2 of entries.values()) place3(entry2);
       entries.forEach((entry2) => {
         entry2.spot = 0;
       });
@@ -17075,8 +19496,8 @@
       return before2 ? null : data2;
     }
     const tell = calm(async () => {
-      const ids = [...waiting3];
-      waiting3.clear();
+      const ids = [...waiting4];
+      waiting4.clear();
       if (!ids.length) return;
       told?.(ids);
       try {
@@ -17097,7 +19518,7 @@
           timers.delete(target2);
           if (!entry2 || entry2.seen || !me) return;
           entry2.seen = true;
-          waiting3.add(key);
+          waiting4.add(key);
           summary();
           tell();
         }, SEEN_AFTER));
@@ -17106,9 +19527,9 @@
     }, { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] }) : null;
     const fields3 = { people: () => people, peopleUrl: options.people, myself: () => me?.id, signal };
     function closeField(focus = true) {
-      if (!open) return;
-      const { owner, edit, form } = open;
-      open = null;
+      if (!open2) return;
+      const { owner, edit, form } = open2;
+      open2 = null;
       form.remove();
       const entry2 = entries.get(owner);
       if (entry2) entry2.article.hidden = false;
@@ -17117,7 +19538,7 @@
     function openField(entry2, edit) {
       closeField(false);
       const { data: data2 } = entry2;
-      const made2 = composer({
+      const made3 = composer({
         ...fields3,
         label: edit ? t("talkEditing") : `${t("talkReplyTo")} ${data2.by.name}`,
         value: edit ? data2.text : data2.replyTo ? `@${data2.by.name} ` : "",
@@ -17133,11 +19554,11 @@
           if (came) posted?.(came);
         }
       });
-      open = { owner: data2.id, edit, ...made2 };
+      open2 = { owner: data2.id, edit, ...made3 };
       if (edit) entry2.article.hidden = true;
-      entry2.slot.append(made2.form);
-      made2.field.focus();
-      made2.field.setSelectionRange(made2.field.value.length, made2.field.value.length);
+      entry2.slot.append(made3.form);
+      made3.field.focus();
+      made3.field.setSelectionRange(made3.field.value.length, made3.field.value.length);
     }
     function drawChip() {
       if (!chip2) return;
@@ -17200,11 +19621,11 @@
         if (answer?.reactions) upsert({ ...entry2.data, reactions: answer.reactions });
       } catch (error) {
         entry2.data = { ...entry2.data, reactions: before2 };
-        refused(error);
+        refused2(error);
       }
       draw4(entry2);
     }
-    list4.addEventListener("click", async (event) => {
+    list5.addEventListener("click", async (event) => {
       const button2 = event.target.closest("button");
       const entry2 = button2 && entries.get(button2.closest("[data-comment]")?.dataset.comment);
       if (!entry2 || !button2.closest(".wui-comment")) return;
@@ -17225,7 +19646,7 @@
           drop(entry2.data.id);
           render3();
         } catch (error) {
-          refused(error);
+          refused2(error);
         }
       }
     }, { signal });
@@ -17251,7 +19672,7 @@
     }, { signal });
     if (hot) {
       for (const [type, on2] of [["pointerover", true], ["focusin", true], ["pointerout", false], ["focusout", false]]) {
-        list4.addEventListener(type, ({ target: target2 }) => {
+        list5.addEventListener(type, ({ target: target2 }) => {
           const key = target2.closest("[data-comment]")?.dataset.comment;
           if (entries.get(key)?.data.point) hot(key, on2);
         }, { signal });
@@ -17296,7 +19717,7 @@
       timers.forEach(clearTimeout);
       timers.clear();
       tell.cancel();
-      if (waiting3.size) post4(below(src, "read"), { ids: [...waiting3] }).catch(() => {
+      if (waiting4.size) post4(below(src, "read"), { ids: [...waiting4] }).catch(() => {
       });
       entries.forEach((entry2) => entry2.clock?.stop());
     });
@@ -17331,7 +19752,7 @@
       }
     };
   }
-  var REACTIONS, SEEN_AFTER, known2, initials3, refused, icon, action;
+  var REACTIONS, SEEN_AFTER, known2, initials3, refused2, icon, action;
   var init_thread = __esm({
     "src/js/shared/thread.js"() {
       init_ago();
@@ -17344,7 +19765,7 @@
       SEEN_AFTER = 1500;
       known2 = (value) => typeof value === "string" || typeof value === "number";
       initials3 = (name) => String(name).split(/\s+/).filter(Boolean).slice(0, 2).map((word5) => [...word5][0]).join("").toUpperCase();
-      refused = (error) => notify(error?.problem?.detail || error?.problem?.title || t("notSent"), { tone: "danger" });
+      refused2 = (error) => notify(error?.problem?.detail || error?.problem?.title || t("notSent"), { tone: "danger" });
       icon = (name) => h("i", { class: `wui-icon-${name}`, "aria-hidden": "true" });
       action = (key, name, words5, more = {}) => h("button", { type: "button", class: "wui-comment-do", "data-key": key, "data-do": key, ...more }, name && icon(name), words5 && h("span", {}, words5));
     }
@@ -17354,9 +19775,9 @@
   var comments_exports = {};
   __export(comments_exports, {
     parsed: () => parsed,
-    start: () => start91
+    start: () => start100
   });
-  function start91(element) {
+  function start100(element) {
     const { src, people, live: name } = element.dataset;
     if (!src) return;
     const stop = new AbortController();
@@ -17408,9 +19829,9 @@
   // src/js/behaviours/album.js
   var album_exports = {};
   __export(album_exports, {
-    start: () => start92
+    start: () => start101
   });
-  function start92(element) {
+  function start101(element) {
     const { src, people, live: name } = element.dataset;
     if (!src) return;
     const stop = new AbortController();
@@ -17484,7 +19905,7 @@
         if (signal.aborted) return;
         if (!Array.isArray(data2?.pictures)) throw new Error("wui: an album has pictures.");
         me = data2.me || null;
-        const open = current2()?.id;
+        const open2 = current2()?.id;
         const kept2 = grid.contains(document.activeElement) ? Number(document.activeElement.dataset.at) : null;
         pictures2 = data2.pictures.filter((one3) => one3 && one3.id !== void 0 && pictureUrl(one3.src)).map((one3) => {
           const key = String(one3.id);
@@ -17506,7 +19927,7 @@
         tiles();
         if (kept2 !== null) pictures2[Math.min(kept2, pictures2.length - 1)]?.tile.focus();
         if (view2.open) {
-          at = pictures2.findIndex((one3) => one3.id === open);
+          at = pictures2.findIndex((one3) => one3.id === open2);
           if (at < 0) view2.close();
         }
       } catch {
@@ -17522,10 +19943,10 @@
         return pin;
       }));
       if (spot) {
-        const mark2 = h("span", { class: "wui-album-pin wui-album-draft", "aria-hidden": "true" }, icon2("pin"));
-        mark2.style.setProperty("--x", `${spot.x * 100}%`);
-        mark2.style.setProperty("--y", `${spot.y * 100}%`);
-        pins.append(mark2);
+        const mark3 = h("span", { class: "wui-album-pin wui-album-draft", "aria-hidden": "true" }, icon2("pin"));
+        mark3.style.setProperty("--x", `${spot.x * 100}%`);
+        mark3.style.setProperty("--y", `${spot.y * 100}%`);
+        pins.append(mark3);
       }
     }
     function drawCursor() {
@@ -17593,8 +20014,8 @@
           pins.querySelector(`[data-comment="${CSS.escape(key)}"]`)?.focus();
         },
         hot,
-        changed({ total, unread, points: list4 }) {
-          points = list4;
+        changed({ total, unread, points: list5 }) {
+          points = list5;
           drawPins();
           picture4.comments = total;
           picture4.unread = unread;
@@ -17786,9 +20207,9 @@
   function saveButtons(picture4, name, signal) {
     const file = (name || "code").replace(/[^\p{L}\p{N}._ -]+/gu, "-").slice(0, 80);
     const button2 = (kind, make2) => {
-      const made2 = h("button", { type: "button", class: "wui-button wui-line wui-neutral wui-small wui-icon-download", "aria-label": `${t("codeSave")} ${kind}` }, kind);
-      made2.addEventListener("click", async () => picture4() && save(await make2(picture4()), `${file}.${kind.toLowerCase()}`), { signal });
-      return made2;
+      const made3 = h("button", { type: "button", class: "wui-button wui-line wui-neutral wui-small wui-icon-download", "aria-label": `${t("codeSave")} ${kind}` }, kind);
+      made3.addEventListener("click", async () => picture4() && save(await make2(picture4()), `${file}.${kind.toLowerCase()}`), { signal });
+      return made3;
     };
     return h("div", { class: "wui-symbol-save" }, button2("SVG", asSvg), button2("PNG", asPng));
   }
@@ -17809,9 +20230,9 @@
     const stop = new AbortController();
     const box = h("div", { class: `wui-symbol wui-symbol-${kind}`, "data-wui-size": element.dataset.wuiSize });
     element.before(box);
-    const place2 = h("div", { class: "wui-symbol-place" });
+    const place3 = h("div", { class: "wui-symbol-place" });
     const problem = h("p", { class: "wui-error", role: "status", hidden: true });
-    box.append(place2, problem, element);
+    box.append(place3, problem, element);
     let picture4 = null;
     let drawn = null;
     if (element.dataset.download !== void 0) box.append(saveButtons(() => picture4, element.dataset.download || element.id || kind, stop.signal));
@@ -17821,23 +20242,23 @@
       const key = JSON.stringify([now, { ...element.dataset, wuiReady: void 0, wuiValue: void 0 }]);
       if (key === drawn) return;
       drawn = key;
-      const made2 = now === "" ? { problem: t("codeEmpty") } : draw4(now);
-      picture4 = made2.picture || null;
-      problem.textContent = made2.problem || "";
-      problem.hidden = !made2.problem;
-      place2.hidden = !picture4;
-      place2.replaceChildren(...picture4 ? [plate(picture4, made2.label)] : []);
+      const made3 = now === "" ? { problem: t("codeEmpty") } : draw4(now);
+      picture4 = made3.picture || null;
+      problem.textContent = made3.problem || "";
+      problem.hidden = !made3.problem;
+      place3.hidden = !picture4;
+      place3.replaceChildren(...picture4 ? [plate(picture4, made3.label)] : []);
       box.querySelector(":scope > .wui-symbol-save")?.toggleAttribute("hidden", !picture4);
-      if (picture4) box.style.setProperty("--wui-symbol-width", `${made2.width}px`);
-      element.dispatchEvent(new CustomEvent(`wui:${kind}`, { bubbles: true, detail: { value: now, problem: made2.problem || null, ...made2.detail } }));
+      if (picture4) box.style.setProperty("--wui-symbol-width", `${made3.width}px`);
+      element.dispatchEvent(new CustomEvent(`wui:${kind}`, { bubbles: true, detail: { value: now, problem: made3.problem || null, ...made3.detail } }));
     }
     element.addEventListener("input", update, { signal: stop.signal });
     element.addEventListener("change", update, { signal: stop.signal });
     element.addEventListener("wui:refresh", update, { signal: stop.signal });
     field2?.form?.addEventListener("reset", () => setTimeout(update), { signal: stop.signal });
     const observer2 = new MutationObserver(update);
-    const size2 = new ResizeObserver(([{ contentRect }]) => place2.toggleAttribute("data-shrunk", contentRect.width < Number.parseFloat(box.style.getPropertyValue("--wui-symbol-width")) - 0.5));
-    size2.observe(place2);
+    const size2 = new ResizeObserver(([{ contentRect }]) => place3.toggleAttribute("data-shrunk", contentRect.width < Number.parseFloat(box.style.getPropertyValue("--wui-symbol-width")) - 0.5));
+    size2.observe(place3);
     observer2.observe(element, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["href", "data-text", "data-level", "data-quiet", "data-size", "data-type", "data-height"] });
     update();
     return () => {
@@ -17864,7 +20285,7 @@
     const digits2 = (at) => /^\d*/.exec(value.slice(at))[0].length;
     const values2 = [];
     let set2 = "";
-    const use = (next2) => {
+    const use2 = (next2) => {
       if (set2 === next2) return;
       values2.push(set2 ? next2 === "C" ? 99 : 100 : next2 === "C" ? 105 : 104);
       set2 = next2;
@@ -17873,17 +20294,17 @@
       const run = digits2(at);
       const worth = set2 === "C" ? run >= 2 : run >= 6 || run >= 4 && (at === 0 || at + run === value.length) || run === 2 && value.length === 2;
       if (worth && run % 2 === 0) {
-        use("C");
+        use2("C");
         values2.push(Number(value.slice(at, at + 2)));
         at += 2;
       } else {
-        use("B");
+        use2("B");
         values2.push(value.charCodeAt(at) - 32);
         at++;
       }
     }
     const check = values2.reduce((sum2, one3, i) => sum2 + one3 * Math.max(1, i), 0) % 103;
-    return { value, modules: [...values2, check, 106].map((one3) => draw2(WIDTHS[one3])).join("") };
+    return { value, modules: [...values2, check, 106].map((one3) => draw2(WIDTHS4[one3])).join("") };
   }
   function ean13(text3) {
     const given = text3.replace(/[\s-]/g, "");
@@ -17895,10 +20316,10 @@
     const right = rest.slice(6).map((digit) => inverse(LEFT[digit])).join("");
     return { value, modules: `101${left}01010${right}101` };
   }
-  var WIDTHS, draw2, LEFT, PARITY, inverse, checkDigit;
+  var WIDTHS4, draw2, LEFT, PARITY, inverse, checkDigit;
   var init_barcode = __esm({
     "src/js/shared/barcode.js"() {
-      WIDTHS = "212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112".split(" ");
+      WIDTHS4 = "212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112".split(" ");
       draw2 = (widths) => [...widths].map((width, i) => (i % 2 ? "0" : "1").repeat(Number(width))).join("");
       LEFT = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
       PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
@@ -17910,15 +20331,15 @@
   // src/js/behaviours/barcode.js
   var barcode_exports = {};
   __export(barcode_exports, {
-    start: () => start93
+    start: () => start102
   });
-  function start93(element) {
+  function start102(element) {
     element.classList.add("wui-symbol-source");
     const end2 = symbol2(element, "barcode", (value) => {
       const ean = element.dataset.type === "ean13";
-      const made2 = (ean ? ean13 : code128)(value);
-      if (!made2) return { problem: t(ean ? "codeBadEan" : "codeBadChars") };
-      const { modules } = made2;
+      const made3 = (ean ? ean13 : code128)(value);
+      if (!made3) return { problem: t(ean ? "codeBadEan" : "codeBadChars") };
+      const { modules } = made3;
       const tall = Math.min(200, Math.max(12, Number(element.dataset.height) || 44));
       const label3 = element.dataset.label !== "false";
       const top = 3;
@@ -17926,15 +20347,15 @@
       const guard2 = (i) => ean && (i < 3 || i >= 45 && i < 50 || i >= 92);
       const width = modules.length + before2 + after;
       const texts = !label3 ? [] : ean ? [
-        { x: before2 - 2, y: top + tall + 8, size: 9, text: made2.value[0], anchor: "end" },
-        { x: before2 + 24, y: top + tall + 8, size: 9, text: made2.value.slice(1, 7), length: 38 },
-        { x: before2 + 71, y: top + tall + 8, size: 9, text: made2.value.slice(7), length: 38 }
-      ] : [{ x: width / 2, y: top + tall + 10, size: 9, text: made2.value, ...made2.value.length * 5.4 > modules.length ? { length: modules.length } : {} }];
+        { x: before2 - 2, y: top + tall + 8, size: 9, text: made3.value[0], anchor: "end" },
+        { x: before2 + 24, y: top + tall + 8, size: 9, text: made3.value.slice(1, 7), length: 38 },
+        { x: before2 + 71, y: top + tall + 8, size: 9, text: made3.value.slice(7), length: 38 }
+      ] : [{ x: width / 2, y: top + tall + 10, size: 9, text: made3.value, ...made3.value.length * 5.4 > modules.length ? { length: modules.length } : {} }];
       return {
         picture: { width, height: top + tall + (label3 ? ean ? 11 : 14 : 3), rects: bars(modules, before2, (i) => [top, tall + (label3 && guard2(i) ? 5 : 0)]), texts },
-        label: `${t("codeBar")} ${made2.value}`,
+        label: `${t("codeBar")} ${made3.value}`,
         width: width * Math.min(8, Math.max(1, Number(element.dataset.size) || 2)),
-        detail: { code: made2.value }
+        detail: { code: made3.value }
       };
     });
     return () => {
@@ -18167,9 +20588,9 @@
   // src/js/behaviours/qr.js
   var qr_exports = {};
   __export(qr_exports, {
-    start: () => start94
+    start: () => start103
   });
-  function start94(element) {
+  function start103(element) {
     return symbol2(element, "qr", (value) => {
       let text3 = value;
       const isLink = element.matches("a[href]") && element.dataset.text === void 0;
@@ -18211,7 +20632,7 @@
   // src/js/behaviours/scanner.js
   var scanner_exports = {};
   __export(scanner_exports, {
-    start: () => start95
+    start: () => start104
   });
   async function reader2(wanted2) {
     try {
@@ -18228,10 +20649,10 @@
     if (document.featurePolicy && !document.featurePolicy.allowsFeature("camera")) return "scanBlocked";
     return null;
   }
-  function start95(element) {
-    const made2 = wrap(element, "input, textarea", "wui-scan");
-    if (!made2) return;
-    const { box, control } = made2;
+  function start104(element) {
+    const made3 = wrap(element, "input, textarea", "wui-scan");
+    if (!made3) return;
+    const { box, control } = made3;
     const stop = new AbortController();
     const { signal } = stop;
     const { dataset } = control;
@@ -18305,7 +20726,7 @@
       }
       if (mine === turn) timer2 = setTimeout(look2, 150, mine);
     }
-    async function open() {
+    async function open2() {
       if (locked2()) return;
       current?.();
       close();
@@ -18315,9 +20736,9 @@
       panel.hidden = false;
       cameraButton.setAttribute("aria-expanded", "true");
       say4(t("scanOpening"));
-      let got;
+      let got2;
       try {
-        got = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
+        got2 = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
       } catch (error) {
         if (mine !== turn) return;
         close({ focus: true });
@@ -18325,13 +20746,13 @@
         return;
       }
       if (mine !== turn || !control.isConnected || !shown() || document.hidden) {
-        release2(got);
+        release2(got2);
         if (mine === turn) close();
         return;
       }
-      stream = got;
-      got.getTracks().forEach((track) => track.addEventListener("ended", () => mine === turn && (close(), say4(t("scanBusy"), "danger")), { signal }));
-      video.srcObject = got;
+      stream = got2;
+      got2.getTracks().forEach((track) => track.addEventListener("ended", () => mine === turn && (close(), say4(t("scanBusy"), "danger")), { signal }));
+      video.srcObject = got2;
       video.play()?.catch(() => {
       });
       say4(t("scanLooking"));
@@ -18372,7 +20793,7 @@
         box.removeAttribute("aria-busy");
       }
     }
-    cameraButton.addEventListener("click", () => current === close ? close() : open(), { signal });
+    cameraButton.addEventListener("click", () => current === close ? close() : open2(), { signal });
     stopButton.addEventListener("click", () => {
       close({ focus: true });
       say4("");
@@ -18419,7 +20840,7 @@
       else control.removeAttribute("aria-describedby");
       delete box.dataset.wuiScan;
       box.removeAttribute("aria-busy");
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var current, REASONS;
@@ -18444,11 +20865,11 @@
   }
   function brackets(text3) {
     const ends = /* @__PURE__ */ new Map();
-    const open = [];
+    const open2 = [];
     for (let i = 0; i < text3.length; i++) {
       if (text3[i] === "\\") i++;
-      else if (text3[i] === "[") open.push(i);
-      else if (text3[i] === "]" && open.length) ends.set(open.pop(), i);
+      else if (text3[i] === "[") open2.push(i);
+      else if (text3[i] === "]" && open2.length) ends.set(open2.pop(), i);
     }
     return ends;
   }
@@ -18487,7 +20908,7 @@
   function inline(text3, options = {}, depth = 0, linked = false) {
     if (depth > DEEP) return [document.createTextNode(text3)];
     const out = [];
-    const openers = { "*": [], _: [], "~": [] };
+    const openers2 = { "*": [], _: [], "~": [] };
     const ends = brackets(text3);
     const ticks = /* @__PURE__ */ new Map();
     for (const found of text3.matchAll(/`+/g)) (ticks.get(found[0].length) || ticks.set(found[0].length, []).get(found[0].length)).push(found.index);
@@ -18519,15 +20940,15 @@
       } else if (c === "`") {
         let n = 1;
         while (text3[i + n] === "`") n++;
-        const list4 = ticks.get(n) || [];
+        const list5 = ticks.get(n) || [];
         let next2 = used.get(n) || 0;
-        while (next2 < list4.length && list4[next2] <= i) next2++;
+        while (next2 < list5.length && list5[next2] <= i) next2++;
         used.set(n, next2);
-        if (next2 < list4.length) {
-          let code = text3.slice(i + n, list4[next2]).replace(/\n/g, " ");
+        if (next2 < list5.length) {
+          let code = text3.slice(i + n, list5[next2]).replace(/\n/g, " ");
           if (code.startsWith(" ") && code.endsWith(" ") && code.trim()) code = code.slice(1, -1);
           add(h("code", {}, code));
-          i = list4[next2] + n;
+          i = list5[next2] + n;
         } else {
           plain3 += "`".repeat(n);
           i += n;
@@ -18581,14 +21002,14 @@
         const opens = c === "_" ? left && (!right || PUNCTUATION.test(before2)) : left;
         const closes = c === "_" ? right && (!left || PUNCTUATION.test(after)) : right;
         flush2();
-        const stack = openers[c];
+        const stack = openers2[c];
         while (closes && stack.length && n > 0) {
           const opener = stack[stack.length - 1];
           const k = c === "~" ? 2 : Math.min(2, opener.n, n);
           if (opener.n < k || n < k || out.length - 1 === opener.at) break;
           const children = out.splice(opener.at + 1).map(node);
           out.push(h(c === "~" ? "del" : k === 2 ? "strong" : "em", {}, children));
-          for (const other2 of Object.values(openers)) while (other2.length && other2[other2.length - 1].at > opener.at) other2.pop();
+          for (const other2 of Object.values(openers2)) while (other2.length && other2[other2.length - 1].at > opener.at) other2.pop();
           opener.n -= k;
           n -= k;
           if (opener.n === 0) stack.pop();
@@ -18675,7 +21096,7 @@
         while (i < lines2.length && lines2[i].trim() && (QUOTE.test(lines2[i]) || !starts2(lines2[i]))) inner.push(lines2[i++].replace(QUOTE, ""));
         out.push(h("blockquote", {}, blocks(inner, options, depth + 1)));
       } else if (ITEM.test(line2)) {
-        i = list3(lines2, i, out, options, depth);
+        i = list4(lines2, i, out, options, depth);
       } else if (line2.includes("|") && divider(lines2[i + 1]) && fits(cells(line2).length, cells(lines2[i + 1]).length, options)) {
         const align = cells(lines2[i + 1]).map((cell2) => cell2.endsWith(":") ? cell2.startsWith(":") ? "center" : "end" : null);
         const row = (tag, values2) => h("tr", {}, align.map((side2, n) => h(tag, { "data-align": side2, scope: tag === "th" ? "col" : null }, inline(values2[n] || "", options))));
@@ -18700,16 +21121,16 @@
     const pre = h("pre", { tabindex: "0" }, h("code", { "data-language": /^[\w+#-]{1,20}$/.test(kind) ? kind : null }, code));
     return h("div", { class: "wui-md-code" }, pre, navigator.clipboard && options.copy !== false ? copyButton(code) : null);
   }
-  function list3(lines2, i, out, options, depth) {
+  function list4(lines2, i, out, options, depth) {
     const first = ITEM.exec(lines2[i]);
     const ordered = /\d/.test(first[2]);
-    const mark2 = first[2].at(-1);
+    const mark3 = first[2].at(-1);
     const items2 = [];
     let loose = false;
     let gap = false;
     while (i < lines2.length) {
       const found = ITEM.exec(lines2[i]);
-      if (!found || RULE.test(lines2[i]) || /\d/.test(found[2]) !== ordered || found[2].at(-1) !== mark2) break;
+      if (!found || RULE.test(lines2[i]) || /\d/.test(found[2]) !== ordered || found[2].at(-1) !== mark3) break;
       if (gap) loose = true;
       gap = false;
       const width = found[1].length + found[2].length + (found[3]?.length || 1);
@@ -18787,13 +21208,13 @@
   // src/js/behaviours/markdown.js
   var markdown_exports = {};
   __export(markdown_exports, {
-    start: () => start96
+    start: () => start105
   });
-  function contents(headings, depth, open) {
+  function contents(headings, depth, open2) {
     if (headings.length < 2) return null;
     const top = Math.min(...headings.map((one3) => one3.level));
     const links2 = headings.filter((one3) => one3.level < top + depth).map((one3) => h("li", { "data-level": one3.level - top + 1 }, h("a", { href: `#${one3.id}` }, one3.text)));
-    return h("nav", { class: "wui-md-toc", "aria-label": t("mdContents") }, h("details", { open }, h("summary", {}, t("mdContents")), h("ul", {}, links2)));
+    return h("nav", { class: "wui-md-toc", "aria-label": t("mdContents") }, h("details", { open: open2 }, h("summary", {}, t("mdContents")), h("ul", {}, links2)));
   }
   function draw3(source, into, text3, prefix2) {
     const { toc, top, images } = source.dataset;
@@ -18846,17 +21267,17 @@
       area.dispatchEvent(new Event("input", { bubbles: true }));
     }
   }
-  function around2(area, mark2, sample) {
+  function around2(area, mark3, sample) {
     const { selectionStart: from2, selectionEnd: to, value } = area;
     const chosen3 = value.slice(from2, to);
-    const wrapped = value.slice(from2 - mark2.length, from2) === mark2 && value.slice(to, to + mark2.length) === mark2;
-    if (wrapped && !(mark2 === "*" && value[from2 - 2] === "*" && value[from2 - 3] !== "*")) {
-      insert(area, chosen3, from2 - mark2.length, to + mark2.length);
-      area.setSelectionRange(from2 - mark2.length, to - mark2.length);
+    const wrapped = value.slice(from2 - mark3.length, from2) === mark3 && value.slice(to, to + mark3.length) === mark3;
+    if (wrapped && !(mark3 === "*" && value[from2 - 2] === "*" && value[from2 - 3] !== "*")) {
+      insert(area, chosen3, from2 - mark3.length, to + mark3.length);
+      area.setSelectionRange(from2 - mark3.length, to - mark3.length);
     } else {
       const text3 = chosen3 || sample;
-      insert(area, mark2 + text3 + mark2);
-      area.setSelectionRange(from2 + mark2.length, from2 + mark2.length + text3.length);
+      insert(area, mark3 + text3 + mark3);
+      area.setSelectionRange(from2 + mark3.length, from2 + mark3.length + text3.length);
     }
   }
   function prefix(area, make2, has) {
@@ -18926,7 +21347,7 @@ ${pad}${quote ? "> " : number8 ? `${Number(number8) + 1}${dot} ` : `${bullet} ${
       if (!drawn.trim()) preview2.replaceChildren(h("p", { class: "wui-muted" }, t("mdEmpty")));
       else draw3(area, preview2, drawn, prefixId);
     }
-    const later2 = () => {
+    const later3 = () => {
       clearTimeout(timer2);
       timer2 = setTimeout(paint3, 150);
     };
@@ -18936,8 +21357,8 @@ ${pad}${quote ? "> " : number8 ? `${Number(number8) + 1}${dot} ` : `${bullet} ${
       for (const tool of tools) tool.disabled = mode === "preview" || locked(area);
       paint3();
     }
-    on2(area, "input", later2);
-    on2(area, "change", later2);
+    on2(area, "input", later3);
+    on2(area, "change", later3);
     on2(area, "wui:refresh", () => {
       drawn = null;
       paint3();
@@ -18971,7 +21392,7 @@ ${pad}${quote ? "> " : number8 ? `${Number(number8) + 1}${dot} ` : `${bullet} ${
       else box.remove();
     };
   }
-  var TOOLS2, start96;
+  var TOOLS2, start105;
   var init_markdown2 = __esm({
     "src/js/behaviours/markdown.js"() {
       init_dom();
@@ -19002,14 +21423,14 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
 | --- | --- |
 |  |  |`, `${t("mdColumn")} 1`)]
       ];
-      start96 = (element) => element.localName === "textarea" ? editor(element) : view(element);
+      start105 = (element) => element.localName === "textarea" ? editor(element) : view(element);
     }
   });
 
   // src/js/behaviours/pdf.js
   var pdf_exports = {};
   __export(pdf_exports, {
-    start: () => start97
+    start: () => start106
   });
   function framable(headers) {
     const policies = (headers.get("content-security-policy") || "").split(",");
@@ -19018,7 +21439,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     const old = (headers.get("x-frame-options") || "").trim().toUpperCase();
     return old === "" || old === "SAMEORIGIN";
   }
-  function start97(link2) {
+  function start106(link2) {
     if (link2.localName !== "a" || !link2.hasAttribute("href")) return;
     const url = new URL(link2.href, document.baseURI);
     if (!["http:", "https:"].includes(url.protocol)) return;
@@ -19027,10 +21448,10 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     const file = link2.dataset.file || (url.pathname.toLowerCase().endsWith(".pdf") ? url.pathname.split("/").pop() : `${name}.pdf`);
     const stop = new AbortController();
     const meta = h("small", { class: "wui-muted" }, "PDF");
-    const open = h("a", { class: "wui-button wui-line wui-neutral wui-small wui-icon-external", href: url.href, target: "_blank", rel: "noopener", "aria-label": `${t("openIt")}: ${name}` }, t("openIt"));
-    const keep2 = here && h("a", { class: "wui-button wui-small wui-icon-download", href: url.href, download: file, "aria-label": `${t("pdfDownload")}: ${name}` }, t("pdfDownload"));
+    const open2 = h("a", { class: "wui-button wui-line wui-neutral wui-small wui-icon-external", href: url.href, target: "_blank", rel: "noopener", "aria-label": `${t("openIt")}: ${name}` }, t("openIt"));
+    const keep3 = here && h("a", { class: "wui-button wui-small wui-icon-download", href: url.href, download: file, "aria-label": `${t("pdfDownload")}: ${name}` }, t("pdfDownload"));
     const why = h("p", { class: "wui-pdf-why wui-muted", role: "status" });
-    const does = h("span", { class: "wui-pdf-do" }, open, keep2 || null);
+    const does = h("span", { class: "wui-pdf-do" }, open2, keep3 || null);
     const box = h("div", { class: "wui-pdf" });
     const title = h("span", { class: "wui-pdf-name" });
     box.append(h("div", { class: "wui-pdf-head" }, h("span", { class: "wui-pdf-sign wui-icon-file", "aria-hidden": "true" }), title, does), why);
@@ -19104,7 +21525,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   // src/js/behaviours/signature.js
   var signature_exports = {};
   __export(signature_exports, {
-    start: () => start98
+    start: () => start107
   });
   function path4(points) {
     const [first, ...rest] = points;
@@ -19128,7 +21549,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     draw4(pen);
     return canvas.toDataURL("image/png");
   }
-  function start98(input) {
+  function start107(input) {
     if (!["text", ""].includes(input.getAttribute("type") || "")) return;
     const stop = new AbortController();
     const on2 = (target2, type, handler) => target2.addEventListener(type, handler, { signal: stop.signal });
@@ -19146,19 +21567,19 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     let pen = false;
     const kind = input.name && h("input", { type: "hidden", name: `${input.name}__kind` });
     const picture4 = input.name && input.dataset.picture !== "none" && h("input", { type: "hidden", name: `${input.name}__picture` });
-    const tabs = ["draw", "type"].map((one3) => h("button", { type: "button", class: `wui-icon-${one3 === "draw" ? "stylus" : "keyboard"}`, "data-mode": one3, on: { click: () => choose(one3, true) } }, t(one3 === "draw" ? "sigDraw" : "sigType")));
+    const tabs2 = ["draw", "type"].map((one3) => h("button", { type: "button", class: `wui-icon-${one3 === "draw" ? "stylus" : "keyboard"}`, "data-mode": one3, on: { click: () => choose(one3, true) } }, t(one3 === "draw" ? "sigDraw" : "sigType")));
     const undo = h("button", { type: "button", class: "wui-button wui-plain wui-neutral wui-small wui-icon-undo", on: { click: () => back() } }, t("undo"));
     const clear = h("button", { type: "button", class: "wui-button wui-plain wui-neutral wui-small wui-icon-trash", on: { click: () => empty2() } }, t("sigClear"));
     const lines2 = svg("g", {});
     const drawing = svg("svg", { viewBox: `0 0 ${WIDE} ${HIGH2}`, "aria-hidden": "true", focusable: "false" }, lines2);
-    const hint = h("span", { class: "wui-signature-hint", "aria-hidden": "true" }, t("sigHere"));
-    const pad = h("div", { class: "wui-signature-pad", role: "img", tabindex: "0" }, drawing, hint);
+    const hint2 = h("span", { class: "wui-signature-hint", "aria-hidden": "true" }, t("sigHere"));
+    const pad = h("div", { class: "wui-signature-pad", role: "img", tabindex: "0" }, drawing, hint2);
     const typedShow = h("div", { class: "wui-signature-typed", "aria-hidden": "true" });
     const status2 = h("span", { class: "wui-sr", role: "status" });
     const box = h("div", { class: "wui-signature", role: "group", "aria-label": name, "data-wui-size": input.dataset.wuiSize });
     input.before(box);
     box.append(
-      h("div", { class: "wui-signature-bar" }, h("div", { class: "wui-signature-modes", role: "group", "aria-label": t("sigHow") }, tabs), h("span", {}, undo, clear)),
+      h("div", { class: "wui-signature-bar" }, h("div", { class: "wui-signature-modes", role: "group", "aria-label": t("sigHow") }, tabs2), h("span", {}, undo, clear)),
       pad,
       typedShow,
       input,
@@ -19184,7 +21605,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       const off2 = locked(input);
       undo.disabled = off2 || (mode === "draw" ? !history2.length : !typed);
       clear.disabled = off2 || (mode === "draw" ? !strokes.length : !typed);
-      for (const tab of tabs) tab.disabled = off2;
+      for (const tab2 of tabs2) tab2.disabled = off2;
       box.toggleAttribute("data-locked", off2);
       box.toggleAttribute("data-empty", mode === "draw" ? !strokes.length : !typed.trim());
       pad.setAttribute("aria-label", `${name}: ${t(strokes.length ? "sigSigned" : "sigPad")}`);
@@ -19204,7 +21625,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       if (locked(input) && focus) return;
       mode = next2;
       box.dataset.mode = mode;
-      for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.mode === mode));
+      for (const tab2 of tabs2) tab2.setAttribute("aria-pressed", String(tab2.dataset.mode === mode));
       pad.hidden = mode !== "draw";
       typedShow.hidden = mode !== "type";
       input.classList.toggle("wui-signature-value", mode === "draw");
@@ -19418,12 +21839,12 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   // src/js/behaviours/player.js
   var player_exports = {};
   __export(player_exports, {
-    start: () => start99
+    start: () => start108
   });
-  function start99(element) {
-    const made2 = wrap(element, "video, audio", "wui-media");
-    if (!made2) return;
-    const { box, control: media } = made2;
+  function start108(element) {
+    const made3 = wrap(element, "video, audio", "wui-media");
+    if (!made3) return;
+    const { box, control: media } = made3;
     const video = media.localName === "video";
     const stop = new AbortController();
     const on2 = (target2, type, handler, options = {}) => target2.addEventListener(type, handler, { signal: stop.signal, ...options });
@@ -19432,8 +21853,8 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     const ownTracks = [...media.querySelectorAll(":scope > track")];
     const added = [];
     const name = media.getAttribute("aria-label") || media.getAttribute("title") || "";
-    const list4 = media.dataset.playlist ? document.getElementById(media.dataset.playlist) : null;
-    const links2 = () => list4 ? [...list4.querySelectorAll("a[href]")].filter((link2) => webAddress(link2.href)) : [];
+    const list5 = media.dataset.playlist ? document.getElementById(media.dataset.playlist) : null;
+    const links2 = () => list5 ? [...list5.querySelectorAll("a[href]")].filter((link2) => webAddress(link2.href)) : [];
     let at = -1;
     let wanted2 = "off";
     let waveFor = "";
@@ -19456,8 +21877,8 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     const line2 = h("div", { class: `wui-media-line${picture4 ? " wui-media-waved" : ""}` }, picture4?.picture, marks2, seek);
     const play = button2("play", t("play"), () => toggle(), { "aria-keyshortcuts": "k Space" });
     play.classList.add("wui-media-play");
-    const before2 = list4 ? button2("previous", t("previousOne"), () => step(-1), { "aria-keyshortcuts": "p" }) : null;
-    const after = list4 ? button2("next", t("nextOne"), () => step(1), { "aria-keyshortcuts": "n" }) : null;
+    const before2 = list5 ? button2("previous", t("previousOne"), () => step(-1), { "aria-keyshortcuts": "p" }) : null;
+    const after = list5 ? button2("next", t("nextOne"), () => step(1), { "aria-keyshortcuts": "n" }) : null;
     const now = h("span", {}, "0:00");
     const length = h("span", {}, clock(NaN));
     const time2 = h("span", { class: "wui-media-time wui-number", dir: "ltr" }, now, " / ", length);
@@ -19602,9 +22023,9 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       chapters.box.hidden = !cues.length;
       const whole2 = duration2();
       marks2.replaceChildren(...whole2 ? cues.filter((one3) => one3.startTime > 0 && one3.startTime < whole2).map((one3) => {
-        const mark3 = h("i", {});
-        mark3.style.setProperty("--wui-mark", (one3.startTime / whole2).toFixed(4));
-        return mark3;
+        const mark4 = h("i", {});
+        mark4.style.setProperty("--wui-mark", (one3.startTime / whole2).toFixed(4));
+        return mark4;
       }) : []);
       drawTime();
     }
@@ -19659,7 +22080,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       if (document.fullscreenElement === box) document.exitFullscreen();
       else box.requestFullscreen().catch(() => say4(t("notDone")));
     }
-    function mark2(address2) {
+    function mark3(address2) {
       links2().forEach((link2, i) => {
         if (link2.href === address2) {
           at = i;
@@ -19696,7 +22117,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       media.src = address2;
       waveFor = "";
       readTracks();
-      mark2(address2);
+      mark3(address2);
       drawTime();
       element.dispatchEvent(new CustomEvent("wui:track", { bubbles: true, detail: { index: at, src: address2 } }));
       if (run) media.play().catch(() => {
@@ -19710,8 +22131,8 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     function failed() {
       const address2 = media.currentSrc || media.src;
       if (!address2) return;
-      const outside = new URL(address2, document.baseURI).origin !== location.origin;
-      say4(t(outside ? "mediaOutside" : "mediaFailed"));
+      const outside2 = new URL(address2, document.baseURI).origin !== location.origin;
+      say4(t(outside2 ? "mediaOutside" : "mediaFailed"));
       const link2 = webAddress(address2);
       if (link2) note.append(" ", h("a", { href: link2, download: "" }, t("download")));
       drawState();
@@ -19738,7 +22159,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     on2(media, "ratechange", drawSpeed);
     on2(media, "error", failed, { capture: true });
     on2(media, "ended", () => {
-      if (list4 && at >= 0) step(1);
+      if (list5 && at >= 0) step(1);
     });
     on2(media, "enterpictureinpicture", () => {
       pip?.setAttribute("aria-pressed", "true");
@@ -19813,17 +22234,17 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         ">": () => {
           media.playbackRate = SPEEDS[Math.min(SPEEDS.length - 1, (speeds < 0 ? 2 : speeds) + 1)];
         },
-        n: () => list4 && step(1),
-        p: () => list4 && step(-1)
+        n: () => list5 && step(1),
+        p: () => list5 && step(-1)
       };
       const act = actions[key] || (/^[0-9]$/.test(key) ? () => jump(duration2() * Number(key) / 10) : null);
       if (!act) return;
       event.preventDefault();
       act();
     });
-    if (list4) {
-      list4.classList.add("wui-playlist");
-      on2(list4, "click", (event) => {
+    if (list5) {
+      list5.classList.add("wui-playlist");
+      on2(list5, "click", (event) => {
         const link2 = event.target.closest("a[href]");
         if (!link2 || event.button || event.ctrlKey || event.metaKey || event.shiftKey || !webAddress(link2.href)) return;
         event.preventDefault();
@@ -19832,8 +22253,8 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       });
     }
     readTracks();
-    if (list4 && !media.getAttribute("src") && !media.querySelector("source") && links2()[0]) load2(links2()[0], { run: false });
-    else mark2(media.currentSrc || media.src);
+    if (list5 && !media.getAttribute("src") && !media.querySelector("source") && links2()[0]) load2(links2()[0], { run: false });
+    else mark3(media.currentSrc || media.src);
     drawState();
     drawSound();
     drawSpeed();
@@ -19849,7 +22270,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       });
       if (!box.isConnected) media.pause();
       for (const link2 of links2()) link2.removeAttribute("aria-current");
-      list4?.classList.remove("wui-playlist");
+      list5?.classList.remove("wui-playlist");
       added.forEach((one3) => one3.remove());
       if (changed3) {
         media.pause();
@@ -19868,7 +22289,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       if (stage) stage.replaceWith(...stage.contains(media) ? [media] : []);
       box.classList.remove("wui-media-video", "wui-media-audio", "wui-media-on");
       for (const attribute of ["role", "aria-label", "tabindex"]) box.removeAttribute(attribute);
-      made2.unwrap();
+      made3.unwrap();
     };
   }
   var SPEEDS, BARS;
@@ -19887,7 +22308,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   // src/js/behaviours/recorder.js
   var recorder_exports = {};
   __export(recorder_exports, {
-    start: () => start100
+    start: () => start109
   });
   function missing() {
     if (!globalThis.isSecureContext) return "recInsecure";
@@ -19896,7 +22317,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     if (policy && !policy.allowsFeature("microphone")) return "recPolicy";
     return "";
   }
-  function start100(input) {
+  function start109(input) {
     if (input.type !== "file") return;
     const { save: save2 } = input.dataset;
     const most = Math.max(1, Number(input.dataset.max) || 600);
@@ -20036,7 +22457,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
           if (gone || mine !== turn) return;
           const mime = (own5.mimeType || type?.[0] || "audio/webm").split(";")[0];
           const ending2 = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm";
-          keep2(new File(chunks, `${base}.${ending2}`, { type: mime }), mine, spent / 1e3);
+          keep3(new File(chunks, `${base}.${ending2}`, { type: mime }), mine, spent / 1e3);
         });
         recorder.addEventListener("error", () => {
           say4("recFailed", "danger");
@@ -20122,7 +22543,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       if (recorder.state !== "inactive") recorder.stop();
       release2();
     }
-    async function keep2(file, mine, seconds = 0) {
+    async function keep3(file, mine, seconds = 0) {
       if (file.size === 0) {
         drop();
         return say4("recEmpty", "warning");
@@ -20243,7 +22664,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         say4(wrong, "warning");
         return;
       }
-      keep2(file, ++turn);
+      keep3(file, ++turn);
     });
     on2(seek, "input", () => {
       const was = Boolean(playing);
@@ -20310,7 +22731,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     const ranks = /* @__PURE__ */ new Map();
     let haystack = null;
     let columns = [];
-    const forget = () => {
+    const forget2 = () => {
       ranks.clear();
       haystack = null;
     };
@@ -20318,9 +22739,9 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       item.at = at;
     });
     function rank(column) {
-      let made2 = ranks.get(column.field);
-      if (made2) return made2;
-      made2 = new Float64Array(items2.length);
+      let made3 = ranks.get(column.field);
+      if (made3) return made3;
+      made3 = new Float64Array(items2.length);
       const raw = items2.map((item) => read6(item, column));
       let kind = NUMERIC.has(column.type) ? "number" : column.type === "date" ? "date" : "text";
       if (!column.type && raw.every((value) => empty(value) || /^[-−]?[\d.,\s\u00a0]+(\s?(%|kr\.?|€|\$))?$/.test(plain2(value)))) kind = "number";
@@ -20329,16 +22750,16 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         const collator = new Intl.Collator(language(), { numeric: true, sensitivity: "base" });
         const order = new Map([...new Set(all3)].sort(collator.compare).map((word5, i) => [word5, i]));
         all3.forEach((word5, at) => {
-          made2[at] = word5 === "" ? NaN : order.get(word5);
+          made3[at] = word5 === "" ? NaN : order.get(word5);
         });
       } else {
         const as = kind === "date" ? time : number7;
         raw.forEach((value, at) => {
-          made2[at] = empty(value) ? NaN : as(value);
+          made3[at] = empty(value) ? NaN : as(value);
         });
       }
-      ranks.set(column.field, made2);
-      return made2;
+      ranks.set(column.field, made3);
+      return made3;
     }
     function searchText() {
       haystack ??= items2.map((item) => {
@@ -20352,14 +22773,14 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       get all() {
         return items2;
       },
-      set columns(list4) {
-        columns = list4;
-        forget();
+      set columns(list5) {
+        columns = list5;
+        forget2();
       },
-      load(list4) {
-        items2 = list4;
+      load(list5) {
+        items2 = list5;
         number_();
-        forget();
+        forget2();
       },
       /** Rows that arrive later: the same key changes the row, a new one comes first. Returns true when something changed. */
       merge(changes) {
@@ -20381,21 +22802,21 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         }
         if (gone.size || added.length) items2 = [...added, ...items2].filter((item) => !gone.has(item));
         number_();
-        forget();
+        forget2();
         return true;
       },
-      forget,
+      forget: forget2,
       /** The items that match, in order. sort is [{ column, desc }]. */
       view(query, sort) {
         const words_ = query.toLocaleLowerCase(language()).split(/\s+/).filter(Boolean);
-        let list4 = items2;
+        let list5 = items2;
         if (words_.length) {
           const text3 = searchText();
-          list4 = items2.filter((item) => words_.every((word5) => text3[item.at].includes(word5)));
+          list5 = items2.filter((item) => words_.every((word5) => text3[item.at].includes(word5)));
         }
-        if (!sort.length) return list4;
+        if (!sort.length) return list5;
         const keys2 = sort.map(({ column, desc }) => [rank(column), desc ? -1 : 1]);
-        return (list4 === items2 ? [...list4] : list4).sort((a, b) => {
+        return (list5 === items2 ? [...list5] : list5).sort((a, b) => {
           for (const [ranked, way2] of keys2) {
             const [x, y] = [ranked[a.at], ranked[b.at]];
             if (x === y) continue;
@@ -20416,12 +22837,12 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     if (pages <= places) return Array.from({ length: pages }, (_, i) => i + 1);
     const from2 = Math.max(2, Math.min(page - around3, pages - 2 - around3 * 2));
     const to = Math.min(pages - 1, Math.max(page + around3, 3 + around3 * 2));
-    const list4 = [1];
-    if (from2 > 2) list4.push(from2 === 3 ? 2 : null);
-    for (let i = from2; i <= to; i++) list4.push(i);
-    if (to < pages - 1) list4.push(to === pages - 2 ? pages - 1 : null);
-    list4.push(pages);
-    return list4;
+    const list5 = [1];
+    if (from2 > 2) list5.push(from2 === 3 ? 2 : null);
+    for (let i = from2; i <= to; i++) list5.push(i);
+    if (to < pages - 1) list5.push(to === pages - 2 ? pages - 1 : null);
+    list5.push(pages);
+    return list5;
   }
   var plain2, marks, time, NUMERIC, empty, writeSort, readSort;
   var init_griddata = __esm({
@@ -20454,9 +22875,9 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   }
   function formatter(kind, options) {
     const key = language() + kind + JSON.stringify(options);
-    let made2 = formatters.get(key);
-    if (!made2) formatters.set(key, made2 = new Intl[kind](language(), options));
-    return made2;
+    let made3 = formatters.get(key);
+    if (!made3) formatters.set(key, made3 = new Intl[kind](language(), options));
+    return made3;
   }
   function numeric2(column, value) {
     const n = number7(value);
@@ -20483,8 +22904,8 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   function colour(column, value) {
     const n = number7(value);
     if (!column.colors || !Number.isFinite(n)) return null;
-    const list4 = stops(column.colors, column.min, column.max);
-    return colourAt(list4, Math.min(1, Math.max(0, (n - column.min) / (column.max - column.min || 1))));
+    const list5 = stops(column.colors, column.min, column.max);
+    return colourAt(list5, Math.min(1, Math.max(0, (n - column.min) / (column.max - column.min || 1))));
   }
   function wear2(node2, tone2) {
     if (!tone2) return node2;
@@ -20508,8 +22929,8 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       }
       case "date": {
         if (column.format === "ago" && dated(time(value))) return h("time", { "data-wui": "ago", datetime: new Date(time(value)).toISOString() });
-        const made2 = date2(column, value);
-        return made2 ? h("time", { datetime: made2.iso }, made2.words) : String(value);
+        const made3 = date2(column, value);
+        return made3 ? h("time", { datetime: made3.iso }, made3.words) : String(value);
       }
       case "badge": {
         const look2 = column.looks.get(String(value));
@@ -20573,9 +22994,9 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   // src/js/behaviours/grid.js
   var grid_exports = {};
   __export(grid_exports, {
-    start: () => start101
+    start: () => start110
   });
-  function start101(element) {
+  function start110(element) {
     const table = element.matches("table") ? element : element.querySelector("table");
     const head = table?.tHead?.rows[table.tHead.rows.length - 1];
     if (!head) return;
@@ -20657,7 +23078,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     const store2 = store(valueOf, wordsOf);
     store2.columns = shown;
     const chosen3 = /* @__PURE__ */ new Set();
-    const open = /* @__PURE__ */ new Set();
+    const open2 = /* @__PURE__ */ new Set();
     const flash = /* @__PURE__ */ new Set();
     const state2 = { q: "", sort: [], page: 1, size: 10, total: 0, phase: "ready" };
     let serial = 0;
@@ -20673,7 +23094,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     const firstSize = state2.size;
     const firstSort = writeSort(state2.sort);
     const storage = data2.remember ? `wui-grid-${data2.remember}` : null;
-    const known3 = (list4) => list4.filter((one3) => columns.some((column) => column.field === one3.field && column.sortable));
+    const known3 = (list5) => list5.filter((one3) => columns.some((column) => column.field === one3.field && column.sortable));
     const takeSize = (value) => {
       const size2 = parseInt(value, 10);
       if (sizes.includes(size2) && paging !== "none") state2.size = size2;
@@ -20690,15 +23111,15 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     }
     const inAddress = data2.url === "history" || data2.url === "replace" || data2.url === "";
     const prefix2 = data2.urlPrefix || "";
-    const fromAddress = () => {
+    const fromAddress2 = () => {
       const query = new URLSearchParams(location.search);
       if (query.has(prefix2 + "sort")) state2.sort = known3(readSort(query.get(prefix2 + "sort")));
       state2.q = data2.search === "off" ? "" : (query.get(prefix2 + "q") || "").slice(0, 200);
       state2.page = Math.max(1, parseInt(query.get(prefix2 + "page"), 10) || 1);
       if (query.has(prefix2 + "size")) takeSize(query.get(prefix2 + "size"));
     };
-    if (inAddress) fromAddress();
-    function keep2(push) {
+    if (inAddress) fromAddress2();
+    function keep3(push) {
       if (storage) {
         try {
           localStorage.setItem(storage, JSON.stringify({ sort: writeSort(state2.sort), size: state2.size }));
@@ -20864,7 +23285,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     }
     function detailFor(item) {
       if (item.detail?.firstChild.colSpan === width()) return item.detail;
-      const list4 = h("dl");
+      const list5 = h("dl");
       for (const column of shown) {
         if (!column.less) continue;
         let content2;
@@ -20876,20 +23297,20 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
             one3.removeAttribute("name");
           });
         }
-        list4.append(h("div", {}, h("dt", {}, column.label), h("dd", {}, content2)));
+        list5.append(h("div", {}, h("dt", {}, column.label), h("dd", {}, content2)));
       }
-      item.detail = h("tr", { class: "wui-data-detail", id: `${table.id}-detail-${serial++}`, role: "row" }, h("td", { colspan: width(), role: "cell" }, list4));
+      item.detail = h("tr", { class: "wui-data-detail", id: `${table.id}-detail-${serial++}`, role: "row" }, h("td", { colspan: width(), role: "cell" }, list5));
       byRow.set(item.detail, item);
       return item.detail;
     }
     const note = (...content2) => h("tr", { class: "wui-data-note", role: "row" }, h("td", { colspan: width(), role: "cell" }, h("div", {}, content2)));
-    const observer2 = new MutationObserver(outside);
+    const observer2 = new MutationObserver(outside2);
     let drawn = "";
-    function setRows(list4) {
+    function setRows(list5) {
       const now = [...body.children];
-      const appends = now.length > 0 && now.length <= list4.length && now.every((tr, i) => tr === list4[i]);
-      if (appends) body.append(...list4.slice(now.length));
-      else body.replaceChildren(...list4);
+      const appends = now.length > 0 && now.length <= list5.length && now.every((tr, i) => tr === list5[i]);
+      if (appends) body.append(...list5.slice(now.length));
+      else body.replaceChildren(...list5);
       observer2.takeRecords();
     }
     function draw4() {
@@ -20912,20 +23333,20 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         items2 = !state2.size ? view2 : grows ? view2.slice(0, state2.page * state2.size) : view2.slice((state2.page - 1) * state2.size, state2.page * state2.size);
         state2.view = view2;
       }
-      const list4 = [];
+      const list5 = [];
       for (const item of items2) {
         const tr = rowFor(item);
         if (item.box) item.box.checked = chosen3.has(item.key);
         tr.classList.toggle("wui-data-on", chosen3.has(item.key));
         if (flash.has(item.key)) tr.classList.add("wui-data-new");
-        list4.push(tr);
+        list5.push(tr);
         if (item.toggle) {
-          const opened = open.has(item.key);
+          const opened = open2.has(item.key);
           item.toggle.setAttribute("aria-expanded", String(opened));
           if (opened) {
             const more_ = detailFor(item);
             item.toggle.setAttribute("aria-controls", more_.id);
-            list4.push(more_);
+            list5.push(more_);
           } else item.toggle.removeAttribute("aria-controls");
         }
       }
@@ -20933,10 +23354,10 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       if (state2.phase === "error") {
         const retry = h("button", { type: "button", class: "wui-button wui-line wui-small", "data-go": "retry" }, t("again"));
         const message2 = note(h("span", { class: "wui-icon-warning" }, t("notLoaded")), retry);
-        setRows(items2.length ? [...list4, message2] : [message2]);
-      } else if (!list4.length) {
+        setRows(items2.length ? [...list5, message2] : [message2]);
+      } else if (!list5.length) {
         setRows([note(h("span", {}, state2.q ? t("nothing") : data2.empty || t("noData")), state2.q && h("button", { type: "button", class: "wui-button wui-line wui-small", "data-go": "unsearch" }, t("gridClearSearch")))]);
-      } else setRows(list4);
+      } else setRows(list5);
       const pages = state2.size ? Math.max(1, Math.ceil(total / state2.size)) : 1;
       const from2 = grows || !state2.size ? 1 : (state2.page - 1) * state2.size + 1;
       say_(state2.phase === "error" ? t("notLoaded") : !total ? state2.q ? t("nothing") : data2.empty || t("noData") : grows ? say3("gridShown", { to: items2.length, total }) : say3("gridRange", { from: from2, to: from2 + items2.length - 1, total }));
@@ -20950,7 +23371,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       drawSort();
       drawChoice();
       if (held && held.isConnected && document.activeElement !== held) held.focus({ preventScroll: true });
-      fit();
+      fit2();
       element.dispatchEvent(new CustomEvent("wui:grid", { bubbles: true, detail: { total, page: state2.page, size: state2.size, shown: items2.length, sort: writeSort(state2.sort), q: state2.q } }));
     }
     function say_(text3) {
@@ -21017,7 +23438,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       if (chosenText.textContent !== text3) chosenText.textContent = text3;
       chooseAll.hidden = remote || count4 >= state2.total || state2.total <= page.length;
       chooseAll.textContent = say3("gridSelectAll", { n: state2.total });
-      for (const place2 of document.querySelectorAll(`[data-wui-count="${CSS.escape(name)}"]`)) place2.textContent = count4.toLocaleString(language());
+      for (const place3 of document.querySelectorAll(`[data-wui-count="${CSS.escape(name)}"]`)) place3.textContent = count4.toLocaleString(language());
       box.querySelectorAll(':scope > input[type="hidden"][data-kept]').forEach((input) => input.remove());
       const first = choosable()[0]?.box;
       if (first?.name) sent = { field: first.name, form: first.getAttribute("form") };
@@ -21038,30 +23459,30 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       if (item.box) item.box.checked = yes2;
     }
     const rowData = (item) => item.record ?? item.tr;
-    const act = (action2, keys2, list4, bulkAction) => element.dispatchEvent(new CustomEvent("wui:action", { bubbles: true, detail: { action: action2, keys: keys2, rows: list4, bulk: bulkAction } }));
+    const act = (action2, keys2, list5, bulkAction) => element.dispatchEvent(new CustomEvent("wui:action", { bubbles: true, detail: { action: action2, keys: keys2, rows: list5, bulk: bulkAction } }));
     let asking = null;
     let turn = 0;
     let loaded = !(mode === "json") && !remote;
     const early = [];
     const itemFor = (record, at) => ({ key: String(get2(record, keyField) ?? (Array.isArray(record) ? record[0] : remote ? `row-${serial++}` : at)), record });
-    const records_ = (list4) => list4.filter((record) => record !== null && typeof record === "object");
+    const records_ = (list5) => list5.filter((record) => record !== null && typeof record === "object");
     function parse4(html) {
-      let place2 = globalThis.WebLogic?.dom?.parseHtml?.(html);
-      if (!place2) {
-        place2 = document.createElement("table");
-        if (!place2.setHTML) throw new Error("wui: rows as HTML need WebLogic, or a browser with setHTML.");
-        place2.setHTML(html, { sanitizer: { removeElements: ["script"] } });
+      let place3 = globalThis.WebLogic?.dom?.parseHtml?.(html);
+      if (!place3) {
+        place3 = document.createElement("table");
+        if (!place3.setHTML) throw new Error("wui: rows as HTML need WebLogic, or a browser with setHTML.");
+        place3.setHTML(html, { sanitizer: { removeElements: ["script"] } });
       }
-      const holder = place2.querySelector("tbody[data-total]");
+      const holder = place3.querySelector("tbody[data-total]");
       if (!holder) throw new Error('wui: rows as HTML come in <tbody data-total="…">.');
       return { holder, rows: [...holder.querySelectorAll(":scope > tr")].filter((tr) => !isNote(tr)).map((tr) => ({ key: tr.dataset.key ?? tr.querySelector('input[type="checkbox"]')?.value ?? `row-${serial++}`, tr, cells: htmlCells(tr) })) };
     }
     function htmlCells(tr) {
       const cells2 = [];
-      const list4 = [...tr.cells];
-      const offset = picks && !chooser && list4.length === columns.length + 1 ? 1 : 0;
+      const list5 = [...tr.cells];
+      const offset = picks && !chooser && list5.length === columns.length + 1 ? 1 : 0;
       columns.forEach((column, i) => {
-        cells2[column.index] = list4[i + offset];
+        cells2[column.index] = list5[i + offset];
       });
       return cells2;
     }
@@ -21082,40 +23503,40 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         const once = async (number8, size3) => {
           const answer = await askServer(data2.src, { page: number8, size: size3, sort: writeSort(state2.sort), q: state2.q }, { signal: asking.signal, html: mode === "html" });
           if (mode === "html") {
-            const { holder, rows: list5 } = parse4(answer.html);
-            return { list: list5, total: Number(holder.dataset.total ?? NaN), page: Number(holder.dataset.page) };
+            const { holder, rows: list6 } = parse4(answer.html);
+            return { list: list6, total: Number(holder.dataset.total ?? NaN), page: Number(holder.dataset.page) };
           }
           const records = Array.isArray(answer) ? answer : answer.items;
           if (!Array.isArray(records)) throw new Error("wui: a page of rows is { items: [...] }.");
           const paged = answer.pagination || answer;
           return { list: records_(records).map(itemFor), total: Number(paged.totalItems ?? paged.total ?? records.length), page: Number(paged.page), size: Number(paged.pageSize) };
         };
-        let { list: list4, total, page, size: size2 } = await once(whole2 ? 1 : state2.page, need);
+        let { list: list5, total, page, size: size2 } = await once(whole2 ? 1 : state2.page, need);
         if (mine !== turn || signal.aborted) return;
-        total = Number.isFinite(total) && total >= 0 ? total : list4.length;
+        total = Number.isFinite(total) && total >= 0 ? total : list5.length;
         if (whole2) {
-          const most = list4.length;
-          for (let next_ = 2; most > 0 && list4.length < Math.min(need, total); next_++) {
+          const most = list5.length;
+          for (let next_ = 2; most > 0 && list5.length < Math.min(need, total); next_++) {
             const further = (await once(next_, most)).list;
             if (mine !== turn || signal.aborted) return;
             if (!further.length) break;
-            list4 = list4.concat(further);
+            list5 = list5.concat(further);
           }
-          list4 = list4.slice(0, need);
+          list5 = list5.slice(0, need);
         } else if (size2 >= 1 && size2 < state2.size) state2.size = size2;
         state2.total = total;
         if (!whole2 && page >= 1) state2.page = page;
         if (!grows) state2.page = Math.min(state2.page, Math.max(1, Math.ceil(total / state2.size)));
         if (append) {
           const had = new Set(store2.all.map((item) => item.key));
-          const fresh2 = list4.filter((item) => !had.has(item.key));
+          const fresh2 = list5.filter((item) => !had.has(item.key));
           store2.load([...store2.all, ...fresh2]);
           if (!fresh2.length) state2.total = store2.all.length;
-        } else store2.load(list4);
+        } else store2.load(list5);
         state2.phase = "ready";
         loaded = true;
         done();
-        keep2(push);
+        keep3(push);
       } catch (error) {
         if (mine !== turn || signal.aborted || error.name === "AbortError") return;
         console.warn("wui: the rows could not be loaded.", error);
@@ -21170,7 +23591,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       const started = performance.now();
       draw4();
       element.dataset.wuiMs = (performance.now() - started).toFixed(1);
-      keep2(push);
+      keep3(push);
       if (paging === "scroll") watchAgain();
     }
     function next2() {
@@ -21178,7 +23599,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       state2.page++;
       if (remote) return void load2({ append: true });
       draw4();
-      keep2(false);
+      keep3(false);
       if (paging === "scroll") watchAgain();
     }
     let watcher = null;
@@ -21226,16 +23647,16 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       item.tr?.querySelectorAll(":scope > .wui-data-toggle").forEach((td) => td.remove());
       item.tr?.classList.remove("wui-data-new");
     }
-    const waiting3 = [];
+    const waiting4 = [];
     function take(record) {
       const change2 = changed3(record);
       if (!change2) return;
-      waiting3.push(change2);
-      if (waiting3.length > 1) return;
+      waiting4.push(change2);
+      if (waiting4.length > 1) return;
       const merge = () => {
         if (signal.aborted) return;
-        const gone = waiting3.filter((one3) => one3.remove && chosen3.has(one3.key));
-        store2.merge(waiting3.splice(0));
+        const gone = waiting4.filter((one3) => one3.remove && chosen3.has(one3.key));
+        store2.merge(waiting4.splice(0));
         gone.forEach((one3) => chosen3.delete(one3.key));
         draw4();
         if (gone.length) told();
@@ -21244,10 +23665,10 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       if (store2.all.length > 2e4) setTimeout(frame4, 500);
       else frame4();
     }
-    let later2 = 0;
+    let later3 = 0;
     const again = () => {
-      later2 ||= setTimeout(() => {
-        later2 = 0;
+      later3 ||= setTimeout(() => {
+        later3 = 0;
         if (state2.phase === "loading") again();
         else load2({ quiet: true });
       }, 400);
@@ -21271,17 +23692,17 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         }
       });
     }
-    function outside(mutations) {
+    function outside2(mutations) {
       if (absorb(mutations)) draw4();
     }
     function absorb(mutations) {
       if (!mutations.length) return false;
       let touched = false;
-      const list4 = new Set(store2.all);
+      const list5 = new Set(store2.all);
       for (const mutation of mutations) {
         for (const node2 of mutation.removedNodes) {
           const item = byRow.get(node2);
-          if (item && !node2.isConnected && list4.delete(item)) {
+          if (item && !node2.isConnected && list5.delete(item)) {
             original = original.filter((one3) => one3 !== node2);
             touched = true;
           }
@@ -21290,12 +23711,12 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
           if (node2.nodeName !== "TR" || byRow.has(node2) || node2.className.startsWith("wui-data-")) continue;
           const item = { key: node2.dataset.key ?? node2.querySelector('input[type="checkbox"]')?.value ?? `new-${serial++}`, tr: node2, cells: htmlCells(node2) };
           byRow.set(node2, item);
-          list4.add(item);
+          list5.add(item);
           original.push(node2);
           touched = true;
         }
       }
-      if (touched) store2.load([...list4]);
+      if (touched) store2.load([...list5]);
       return touched;
     }
     const clearSearch = () => {
@@ -21323,25 +23744,25 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     function sortBy(field2, several, desc) {
       const at = state2.sort.findIndex((one3) => one3.field === field2);
       const was = state2.sort[at];
-      let list4 = several ? [...state2.sort] : [];
+      let list5 = several ? [...state2.sort] : [];
       if (desc !== void 0) {
-        list4 = [...state2.sort];
-        if (was && was.desc === desc) list4.splice(at, 1);
-        else if (was) list4[at] = { field: field2, desc };
-        else list4.push({ field: field2, desc });
+        list5 = [...state2.sort];
+        if (was && was.desc === desc) list5.splice(at, 1);
+        else if (was) list5[at] = { field: field2, desc };
+        else list5.push({ field: field2, desc });
       } else if (several) {
-        if (!was) list4.push({ field: field2, desc: false });
-        else if (!was.desc) list4[at] = { field: field2, desc: true };
-        else list4.splice(at, 1);
-      } else if (!was || state2.sort.length > 1) list4 = [{ field: field2, desc: false }];
-      else if (!was.desc) list4 = [{ field: field2, desc: true }];
-      state2.sort = list4;
+        if (!was) list5.push({ field: field2, desc: false });
+        else if (!was.desc) list5[at] = { field: field2, desc: true };
+        else list5.splice(at, 1);
+      } else if (!was || state2.sort.length > 1) list5 = [{ field: field2, desc: false }];
+      else if (!was.desc) list5 = [{ field: field2, desc: true }];
+      state2.sort = list5;
       ask2();
     }
     let lastBox = null;
-    let shift = false;
+    let shift2 = false;
     on2(box, "click", (event) => {
-      shift = event.shiftKey;
+      shift2 = event.shiftKey;
       const sorter = event.target.closest(".wui-data-sort");
       if (sorter && head.contains(sorter)) {
         event.preventDefault();
@@ -21398,7 +23819,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
           break;
         case "detail": {
           if (!item) return;
-          if (!open.delete(item.key)) open.add(item.key);
+          if (!open2.delete(item.key)) open2.add(item.key);
           draw4();
           item.toggle.focus();
           break;
@@ -21429,11 +23850,11 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         if (!item || item.box !== target2) return;
         const page = choosable();
         const [from2, to] = [page.indexOf(lastBox), page.indexOf(item)];
-        if (shift && from2 >= 0) page.slice(Math.min(from2, to), Math.max(from2, to) + 1).forEach((one3) => choose(one3, target2.checked));
+        if (shift2 && from2 >= 0) page.slice(Math.min(from2, to), Math.max(from2, to) + 1).forEach((one3) => choose(one3, target2.checked));
         choose(item, target2.checked);
         lastBox = item;
       }
-      shift = false;
+      shift2 = false;
       drawChoice();
       told();
     });
@@ -21449,7 +23870,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     let actionFor = null;
     function showActions(opener, item) {
       const column = columns.find((one3) => one3.actions);
-      const list4 = [...column.actions.content.querySelectorAll("button, a")].map((source) => {
+      const list5 = [...column.actions.content.querySelectorAll("button, a")].map((source) => {
         const copy2 = source.cloneNode(true);
         copy2.setAttribute("role", "menuitem");
         copy2.tabIndex = -1;
@@ -21460,12 +23881,12 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         }
         return copy2;
       });
-      actionMenu.replaceChildren(...list4);
+      actionMenu.replaceChildren(...list5);
       actionMenu.setAttribute("aria-label", opener.getAttribute("aria-label"));
       actionFor = { item, opener };
       anchor(opener, actionMenu);
       actionMenu.showPopover();
-      list4[0]?.focus();
+      list5[0]?.focus();
     }
     on2(actionMenu, "keydown", (event) => {
       if (rove(event, [...actionMenu.children])) return;
@@ -21497,7 +23918,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       const had = state2.page;
       state2.sort = readSort(firstSort);
       state2.size = firstSize;
-      fromAddress();
+      fromAddress2();
       if (before2 === view2()) {
         state2.page = had;
         return;
@@ -21518,7 +23939,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       if (remote) load2({ quiet: true });
       else if (data2.src) read6();
     });
-    function fit() {
+    function fit2() {
       const wide = scroller.scrollWidth > scroller.clientWidth + 1;
       if (wide) {
         scroller.tabIndex = 0;
@@ -21526,10 +23947,10 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         scroller.setAttribute("aria-label", caption || t("gridTable"));
       } else for (const attribute of ["tabindex", "role", "aria-label"]) scroller.removeAttribute(attribute);
     }
-    const sized2 = new ResizeObserver(fit);
+    const sized2 = new ResizeObserver(fit2);
     sized2.observe(scroller);
     if (mode === "rows") {
-      const list4 = rows.map((tr, i) => {
+      const list5 = rows.map((tr, i) => {
         const chosenBox = chooser && tr.cells[chooser.index]?.querySelector('input[type="checkbox"]');
         const item = { key: tr.dataset.key ?? (chosenBox && chosenBox.value !== "on" ? chosenBox.value : `row-${i}`), tr, cells: [...tr.cells] };
         if (chosenBox?.checked) {
@@ -21539,7 +23960,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
         byRow.set(tr, item);
         return item;
       });
-      store2.load(list4);
+      store2.load(list5);
       draw4();
       observer2.observe(body, { childList: true });
       if (paging === "scroll") watchAgain();
@@ -21549,7 +23970,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
       stop.abort();
       asking?.abort();
       typed.cancel();
-      clearTimeout(later2);
+      clearTimeout(later3);
       observer2.disconnect();
       watcher?.disconnect();
       sized2.disconnect();
@@ -21603,6 +24024,14 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
 
   // src/js/shared/registry.js
   var LOAD = {
+    accordion: () => Promise.resolve().then(() => (init_accordion2(), accordion_exports)),
+    dismiss: () => Promise.resolve().then(() => (init_dismiss(), dismiss_exports)),
+    expand: () => Promise.resolve().then(() => (init_expand(), expand_exports)),
+    collapse: () => Promise.resolve().then(() => (init_collapse2(), collapse_exports)),
+    drawer: () => Promise.resolve().then(() => (init_drawer(), drawer_exports)),
+    popover: () => Promise.resolve().then(() => (init_popover2(), popover_exports)),
+    toast: () => Promise.resolve().then(() => (init_toast2(), toast_exports)),
+    toggler: () => Promise.resolve().then(() => (init_toggler2(), toggler_exports)),
     between: () => Promise.resolve().then(() => (init_between(), between_exports)),
     booking: () => Promise.resolve().then(() => (init_booking(), booking_exports)),
     guide: () => Promise.resolve().then(() => (init_guide(), guide_exports)),
@@ -21610,7 +24039,8 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     bell: () => Promise.resolve().then(() => (init_bell(), bell_exports)),
     board: () => Promise.resolve().then(() => (init_board(), board_exports)),
     calendar: () => Promise.resolve().then(() => (init_calendar(), calendar_exports)),
-    carousel: () => Promise.resolve().then(() => (init_carousel(), carousel_exports)),
+    code: () => Promise.resolve().then(() => (init_code(), code_exports)),
+    carousel: () => Promise.resolve().then(() => (init_carousel2(), carousel_exports)),
     command: () => Promise.resolve().then(() => (init_command(), command_exports)),
     compare: () => Promise.resolve().then(() => (init_compare(), compare_exports)),
     context: () => Promise.resolve().then(() => (init_context(), context_exports)),
@@ -21623,7 +24053,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     nav: () => Promise.resolve().then(() => (init_nav(), nav_exports)),
     fader: () => Promise.resolve().then(() => (init_fader(), fader_exports)),
     files: () => Promise.resolve().then(() => (init_files(), files_exports)),
-    fit: () => Promise.resolve().then(() => (init_fit(), fit_exports)),
+    fit: () => Promise.resolve().then(() => (init_fit2(), fit_exports)),
     gauge: () => Promise.resolve().then(() => (init_gauge(), gauge_exports)),
     menu: () => Promise.resolve().then(() => (init_menu(), menu_exports)),
     paint: () => Promise.resolve().then(() => (init_paint(), paint_exports)),
@@ -21635,10 +24065,10 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     sheet: () => Promise.resolve().then(() => (init_sheet(), sheet_exports)),
     slide: () => Promise.resolve().then(() => (init_slide(), slide_exports)),
     spark: () => Promise.resolve().then(() => (init_spark(), spark_exports)),
-    spy: () => Promise.resolve().then(() => (init_spy(), spy_exports)),
+    spy: () => Promise.resolve().then(() => (init_spy2(), spy_exports)),
     sure: () => Promise.resolve().then(() => (init_sure(), sure_exports)),
     table: () => Promise.resolve().then(() => (init_table(), table_exports)),
-    tabs: () => Promise.resolve().then(() => (init_tabs(), tabs_exports)),
+    tabs: () => Promise.resolve().then(() => (init_tabs2(), tabs_exports)),
     tally: () => Promise.resolve().then(() => (init_tally(), tally_exports)),
     tile: () => Promise.resolve().then(() => (init_tile(), tile_exports)),
     tip: () => Promise.resolve().then(() => (init_tip(), tip_exports)),
@@ -21709,8 +24139,8 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   };
   var own4 = /* @__PURE__ */ new Map();
   var live = /* @__PURE__ */ new Map();
-  function define(name, start103) {
-    own4.set(name, start103);
+  function define(name, start112) {
+    own4.set(name, start112);
     scan(document);
   }
   async function load(name) {
@@ -21722,13 +24152,13 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     const entry2 = { name, stop: null };
     live.set(element, entry2);
     try {
-      const start103 = await load(name);
+      const start112 = await load(name);
       if (live.get(element) !== entry2) return;
-      if (!start103 || !element.isConnected) {
+      if (!start112 || !element.isConnected) {
         live.delete(element);
         return;
       }
-      const stop = start103(element);
+      const stop = start112(element);
       entry2.stop = typeof stop === "function" ? stop : () => {
       };
       element.dataset.wuiReady = "";
@@ -21758,7 +24188,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   var module_ = (name) => LOAD[name]();
   var running = () => live.size;
   var observer = null;
-  function start102(root) {
+  function start111(root) {
     if (observer) return;
     observer = new MutationObserver((changes) => {
       const added = /* @__PURE__ */ new Set();
@@ -21875,7 +24305,70 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   init_notify();
   init_look();
   init_text();
-  var find = (target2) => typeof target2 === "string" ? document.getElementById(target2) : target2;
+  init_overlay();
+
+  // src/js/shared/instances.js
+  init_accordion();
+  init_alert();
+  init_carousel();
+  init_collapse();
+  init_component();
+  init_overlay();
+  init_fit();
+  init_popover();
+  init_spy();
+  init_tabs();
+  init_toast();
+  init_toggler();
+  function kindOf3(element) {
+    if (element.localName === "dialog") return element.classList.contains("wui-drawer") ? "drawer" : "dialog";
+    if (element.classList.contains("wui-collapse")) return "collapse";
+    if (element.classList.contains("wui-toast")) return "toast";
+    if (element.classList.contains("wui-alert") || element.classList.contains("wui-chip")) return "alert";
+    if (element.classList.contains("wui-accordion")) return "accordion";
+    if (element.classList.contains("wui-tab")) return "tab";
+    return { tip: "tooltip", popover: "popover", menu: "menu", dropdown: "menu", toggler: "toggler", carousel: "carousel", spy: "spy", fit: "fit", range: "range", calendar: "calendar", pick: "pick", password: "password", code: "code" }[element.dataset.wui] ?? null;
+  }
+  function get3(target2, kind) {
+    const element = find(target2);
+    return element ? got(element, kind ?? kindOf3(element)) : null;
+  }
+  var LATER = {
+    menu: ["show", "hide", "toggle", "update"],
+    range: ["update", "set"],
+    calendar: ["show", "hide", "toggle", "update", "getSelectedDates", "setSelectedDates"],
+    pick: ["show", "hide", "toggle", "update", "focus", "getValues", "add", "remove", "clear"],
+    password: ["update", "getStrength", "evaluate"],
+    code: ["update", "getValue", "setValue", "clear", "focus"]
+  };
+  var BEHAVIOUR = { menu: ["menu", "dropdown"], range: ["range"], calendar: ["calendar"], pick: ["pick"], password: ["password"], code: ["code"] };
+  function later2(element, kind) {
+    if (!BEHAVIOUR[kind].includes(element.dataset.wui)) return null;
+    const when = () => new Promise((resolve) => {
+      let tries = 0;
+      const look2 = () => {
+        const made3 = got(element, kind);
+        if (made3 || !element.isConnected || element.dataset.wuiReady === "" || ++tries > 600) resolve(made3);
+        else requestAnimationFrame(look2);
+      };
+      look2();
+    });
+    const calls = Object.fromEntries(LATER[kind].map((name) => [name, (...given) => when().then((made3) => made3?.[name](...given))]));
+    return Object.freeze({ element, get isShown() {
+      return got(element, kind)?.isShown ?? false;
+    }, ...calls });
+  }
+  var waiting3 = Object.fromEntries(Object.keys(LATER).map((kind) => [kind, (element) => later2(element, kind)]));
+  var MAKE = { collapse, dialog: overlay, drawer: overlay, popover, tooltip, toast, toggler, accordion, alert, carousel, spy, fit, tab, ...waiting3 };
+  function use(target2, kind, options) {
+    const element = find(target2);
+    if (!element) return null;
+    const name = kind ?? kindOf3(element);
+    if (!Object.hasOwn(MAKE, name)) return null;
+    return got(element, name) ?? MAKE[name](element, options);
+  }
+
+  // src/js/shared/api.js
   var api = Object.freeze({
     /** Adds a behaviour for data-wui="name". */
     define,
@@ -21905,14 +24398,11 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
     /** Values from outside, for every data-wui-live="name". */
     live: Object.freeze({ set, get, on, from }),
     text: setText,
-    dialog: Object.freeze({
-      open(target2) {
-        const dialog = find(target2);
-        if (dialog && !dialog.open) dialog.showModal();
-        return dialog;
-      },
-      close: (target2, value) => find(target2)?.close(value)
-    }),
+    /** The instance an element already has, or null: wui.get('#more', 'collapse')?.hide(). */
+    get: get3,
+    /** The element's instance, made now if need be: await wui.use('#ask').show(). */
+    use,
+    dialog: dialogs,
     theme: Object.freeze({
       get: () => document.documentElement.dataset.wuiTheme || "",
       set: (name) => chosen("data-wui-theme", name),
@@ -21948,6 +24438,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   function connect(wl) {
     wl.ui.use({ toast: (message2, variant, options) => notify(message2, { tone: variant, duration: options?.duration ?? 6e3 }) }, "weblogic-ui");
     wl.realtime?.subscribe("wui.live", ({ data: data2 }) => data2 && typeof data2 === "object" && set(data2));
+    wl.on("form:error", ({ form }) => form?.dispatchEvent(new CustomEvent("wui:form-refused")));
     wl.on("navigate:end", ({ document: next2 }) => {
       follow2(next2);
       markCurrent();
@@ -21956,6 +24447,7 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   for (const type of ["wl:save-error", "wl:save-success"]) document.addEventListener(type, () => setTimeout(refresh));
   if (!("commandForElement" in HTMLButtonElement.prototype)) {
     document.addEventListener("click", (event) => {
+      if (event.defaultPrevented) return;
       const button2 = event.target.closest?.("button[commandfor]");
       const target2 = button2 && document.getElementById(button2.getAttribute("commandfor"));
       if (!(target2 instanceof HTMLDialogElement)) return;
@@ -21970,9 +24462,9 @@ ${a.value.slice(a.selectionStart, a.selectionEnd)}
   init_send();
   globalThis.wui = api;
   markCurrent();
-  start102(document);
-  start2();
-  start53();
-  start16();
+  start111(document);
+  start10();
+  start62();
+  start25();
   document.dispatchEvent(new CustomEvent("wui:ready", { detail: api }));
 })();

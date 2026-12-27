@@ -10,7 +10,8 @@ ASP.NET Core endpoints, an ordered security pipeline, auth flow helpers (passwor
 TOTP, magic links, API keys, external providers), templates, forms, widgets and realtime — while
 the application keeps ownership of persistence and policy.
 
-> **Status:** stable (5.2.x, on CodeLogic 5.0 and .NET 11). See the
+> **Status:** 5.2.x, on CodeLogic 5.0 and .NET 11. A stable package has a plain version number, a preview ends in
+> `-preview`; while nuget.org has no stable 5.2 (the newest stable is then 5.1), add `--prerelease` to get it. See the
 > [release notes](https://zyntal-com.github.io/CL.WebLogic2/release-notes.html) and `CHANGELOG.md` for what is in
 > each release, [Upgrading to UI kits](docs/guides/upgrading-ui-kits.md) when coming from 5.1, [Upgrading to 5.1](docs/guides/upgrading-to-5.1.md) when coming from 5.0 and
 > [Upgrading to 5.0](docs/guides/upgrading-to-5.md) when coming from 4.9. The previous `CL.WebLogic` 0.x line is

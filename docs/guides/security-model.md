@@ -108,6 +108,10 @@ These are documented trade-offs, not open bugs:
   (`services.AddHttpClient(WebOutboundSender.HttpClientName).ConfigurePrimaryHttpMessageHandler(...)`), and the
   proxy then has to refuse internal addresses. OIDC metadata (`WebOidcMetadata`) and external-login clients call
   URLs from your configuration, not from users, and do use the proxy.
+- **Upload grants** (uploads in parts). An upload starts only with the grant of a rendered form. A form rendered for
+  somebody who is not signed in gives a public grant: anyone who has it can upload to that form until it expires, so such
+  a field is as open as its page. A user's grant outlives a lost role for up to `forms.partUploadLifetimeMinutes`. Room
+  for everybody is counted per server: servers sharing a folder can go slightly over it for a few seconds.
 - **Upload markup detection** reads the first 64 KB. For extensions WebLogic has no signature for (`.svg`, `.html`, ...)
   it refuses tags that run code (`<script`, `<svg`, `<iframe`, ...), `on…=` handlers and `javascript:` URLs found there,
   in UTF-8, single-byte encodings and UTF-16 with a byte order mark. Markup further into a file, or in UTF-16 without a

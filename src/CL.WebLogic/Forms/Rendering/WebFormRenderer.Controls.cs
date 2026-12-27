@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Text;
 using CL.WebLogic.Forms.Models;
+using CL.WebLogic.Forms.Uploads.Parts;
 using CL.WebLogic.UiKits.Models;
 using CL.WebLogic.UiKits.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CL.WebLogic.Forms.Rendering;
 
@@ -92,7 +95,8 @@ public sealed partial class WebFormRenderer
             if ((field.File?.MaxFiles ?? 1) > 1) html.Append(" multiple");
             var accept = field.File?.Extensions.Count > 0 ? field.File.Extensions : (field.File?.ImagesOnly == true ? ["image/*"] : []);
             if (accept.Count > 0) html.Append(" accept=\"").Append(A(string.Join(',', accept))).Append('"');
-            if (field.File is { InParts: true } rules) InParts(html, pass.Request.Definition.Id, state.Key, rules);
+            // Without a request there is nobody to give an upload grant to: the files then go with the form.
+            if (field.File is { InParts: true } rules && pass.Request.HttpContext is not null) InParts(html, pass.Request.HttpContext, pass.Request.Definition.Id, state.Key, rules);
         }
         else
         {
@@ -110,9 +114,10 @@ public sealed partial class WebFormRenderer
     }
 
     /// <summary>Where the client sends the parts, and the limits it can check before it starts.</summary>
-    private static void InParts(StringBuilder html, string formId, string key, WebFileRules rules)
+    private static void InParts(StringBuilder html, HttpContext http, string formId, string key, WebFileRules rules)
     {
-        html.Append(" data-wl-upload=\"").Append(A($"/_weblogic/forms/{Uri.EscapeDataString(formId)}/upload/{Uri.EscapeDataString(key)}")).Append('"');
+        var address = http.RequestServices.GetRequiredService<WebPartUploads>().Address(http, formId, key);
+        html.Append(" data-wl-upload=\"").Append(A(address)).Append('"');
         foreach (var (name, limit) in new (string, long?)[] { ("max-files", rules.MaxFiles), ("max-bytes", rules.MaxBytes), ("max-total", rules.MaxTotalBytes), ("max-width", rules.MaxWidth), ("max-height", rules.MaxHeight) })
         {
             if (limit is { } value)

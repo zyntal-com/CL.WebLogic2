@@ -17,6 +17,41 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
+## 5.2.36-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-danger">Security</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="rn-date">27 December 2026 · <code>weblogic-preview-v36</code></span>
+</div>
+
+Changes since the 5.2.35 preview below. The `samples/Showcase` site now carries WebLogic.UIKit 0.3.0. **Coming from 5.1, read
+[Upgrading to UI kits](guides/upgrading-ui-kits.md) first.**
+
+#### 🔧 Changed
+
+- The room for waiting uploads in parts is taken by what has been sent, not by what was announced.
+
+#### 🐛 Fixed
+
+- The [getting started](getting-started.md) and [WebLogic.UIKit](guides/web-ui-kit.md) guides: published sites keep their
+  pages and styles, settings are read from where the guide says to put them, and the right package version is installed.
+
+#### 🔒 Security
+
+- **[Uploads in parts](guides/forms.md#large-files-in-parts) follow the page**: only who got the form can upload to it, so
+  forms for signed-in users or administrators no longer take anonymous uploads.
+- Uploads that are started but never sent can no longer block other people's uploads.
+- Correction to 5.2.35-preview: an upload ticket of a visitor who is not signed in is not tied to that visitor.
+
+#### ⚠️ Breaking
+
+- From 5.2.35-preview: a client that builds the upload address itself now gets 403. Use the address in `data-wl-upload`,
+  or `request.Forms.UploadAddress<TForm>(field)`.
+
+---
+
 ## 5.2.35-preview
 
 <div class="rn-meta">

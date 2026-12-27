@@ -33,35 +33,6 @@ public sealed class WebMarkdownRendererTests
         Assert.True(noHttps.IsAllowed("/local/path"));
     }
 
-    [Theory]
-    [InlineData("[", 1)]
-    [InlineData("*x ", 3)]
-    [InlineData("`a ``", 5)]
-    [InlineData("[a](<x", 6)]
-    [InlineData("&", 1)]
-    public void Pathological_input_renders_in_linear_time(string unit, int length)
-    {
-        // Regression (security review): unbounded delimiter searches made these quadratic (~3.5 s for 160 KB).
-        // Compares scaling instead of wall-clock time, so a busy CI runner cannot fail it: 4x the input
-        // costs ~4x when linear and ~16x when quadratic.
-        var small = BestOf(string.Concat(Enumerable.Repeat(unit, 40_000 / length)));
-        var large = BestOf(string.Concat(Enumerable.Repeat(unit, 160_000 / length)));
-        Assert.True(large < small * 8 + 20, $"40 KB: {small:F1} ms, 160 KB: {large:F1} ms");
-    }
-
-    private static double BestOf(string input)
-    {
-        Md(input); // warm-up
-        var best = double.MaxValue;
-        for (var i = 0; i < 3; i++)
-        {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            Md(input);
-            best = Math.Min(best, watch.Elapsed.TotalMilliseconds);
-        }
-        return best;
-    }
-
     [Fact]
     public void Links_ImagesAndAutolinks()
     {
@@ -123,5 +94,50 @@ public sealed class WebMarkdownRendererTests
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Md(input);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
+    }
+}
+
+/// <summary>Timing tests run on their own, after the parallel collections, so other tests do not skew them.</summary>
+[CollectionDefinition(nameof(WebMarkdownScalingTests), DisableParallelization = true)]
+[Collection(nameof(WebMarkdownScalingTests))]
+public sealed class WebMarkdownScalingTests
+{
+    [Theory]
+    [InlineData("[", 1)]
+    [InlineData("*x ", 3)]
+    [InlineData("`a ``", 5)]
+    [InlineData("[a](<x", 6)]
+    [InlineData("&", 1)]
+    public void Pathological_input_renders_in_linear_time(string unit, int length)
+    {
+        // Regression (security review): unbounded delimiter searches made these quadratic (~3.5 s for 160 KB).
+        // Compares equal amounts of text: one 160 KB render against four 40 KB renders. Linear rendering
+        // takes about as long for both, quadratic takes ~4x longer for the one large input. Both samples are
+        // equally long and allocate about as much, so a slow or busy runner and the GC hit them alike
+        // (timing single renders did not: only the large one paid for a gen2 GC and for being preempted).
+        var renderer = new WebMarkdownRenderer();
+        var small = string.Concat(Enumerable.Repeat(unit, 40_000 / length));
+        var large = string.Concat(Enumerable.Repeat(unit, 160_000 / length));
+        Time(renderer, small, 4); // warm-up
+        Time(renderer, large, 1);
+
+        double bestSmall = double.MaxValue, bestLarge = double.MaxValue;
+        for (var i = 0; i < 5; i++) // interleaved, so a busy spell does not fall on one size only
+        {
+            bestSmall = Math.Min(bestSmall, Time(renderer, small, 4));
+            bestLarge = Math.Min(bestLarge, Time(renderer, large, 1));
+        }
+
+        // The 10 ms keeps inputs that render in a millisecond or two from failing on timer noise.
+        Assert.True(bestLarge < bestSmall * 2.5 + 10, $"4 x 40 KB: {bestSmall:F1} ms, 160 KB: {bestLarge:F1} ms");
+    }
+
+    private static double Time(WebMarkdownRenderer renderer, string input, int renders)
+    {
+        GC.Collect(); // neither sample pays for the other one's garbage
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < renders; i++)
+            renderer.Render(input);
+        return watch.Elapsed.TotalMilliseconds;
     }
 }

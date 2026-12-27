@@ -213,7 +213,8 @@ large file twice; when it is accepted they are removed after the response.
 - WebLogic's own client sends the files with the form, as before. A client that sends parts finds the address and the limits on
   the field (`data-wl-upload`, `data-wl-max-*`) and posts the ticket of a finished upload as `{field}__parts`.
   WebLogic.UIKit does this with progress, pausing and previews.
-- The addresses: `POST /_weblogic/forms/{form}/upload/{field}` with `{ name, size }` gives `{ ticket, partBytes, parts }`;
+- The addresses: `POST /_weblogic/forms/{form}/upload/{field}?grant=…` with `{ name, size }` gives `{ ticket, partBytes, parts }`
+  (the whole address, with its grant, is the one in `data-wl-upload`);
   `POST /_weblogic/forms/upload-parts/{index}` takes one part (multipart, header `X-WebLogic-Upload: {ticket}`);
   `GET /_weblogic/forms/upload-parts` tells which parts have arrived; `POST …/upload-parts/cancel` forgets the upload.
   410 means that the upload is over: cancelled, expired, or in the hands of a form. Start a new one. 429 and 503 at the start mean that there is no room
@@ -222,12 +223,21 @@ large file twice; when it is accepted they are removed after the response.
 - The part, state and cancel calls all send the ticket in the `X-WebLogic-Upload` header.
 - A ticket is protected, runs out, and works only for that field and for the user and tenant who started it. Visitors who
   are not signed in are not told apart: whoever holds such a ticket can use it.
-- The upload addresses do not know a page's access rules. Anyone who knows the form's id can upload to an `InParts` field,
-  also when the page with the form requires signing in. Submitting the form still follows the page's own rules.
+- **Only who got the form can upload to it.** The upload addresses cannot know a page's access rule, so the rendered form
+  carries a protected grant, and an upload starts only with it. A form on a page for signed-in users or administrators takes
+  uploads from the user it was rendered for; a form rendered for somebody who is not signed in is public and takes them
+  from anyone who has its address. Without a grant, or with one that is another form's, another user's or older than
+  `forms.partUploadLifetimeMinutes`, the answer is 403. A grant is not withdrawn when the user loses a role before then;
+  submitting the form still follows the page's own rules.
+- A client that does not render the form gets the address from `request.Forms.UploadAddress<TForm>("Field")`, in a route of
+  yours that has the form's access rule.
 - **It is off unless a field asks for it**: whoever can reach the site can leave files waiting on the server. The limits:
-  - `forms.partUploadMaxWaitingBytes` (5 GB) for everybody together. A started upload counts with its full size.
+  - `forms.partUploadMaxWaitingBytes` (5 GB) for everybody together. Only what has been sent counts, so starting uploads
+    without sending them blocks nobody. A start is refused (503) when the file no longer fits, and so is a part (503) when
+    others have filled the room since; the client sends it again later.
   - `forms.partUploadMaxWaitingBytesPerVisitor` (1 GB) for one user, or one client address when nobody is signed in. The
-    first file always fits, whatever its size. An office behind one address shares this limit.
+    first file always fits, whatever its size. Here a started upload counts with its full size. An office behind one address
+    shares this limit.
   - `forms.partUploadMaxWaitingPerVisitor` (50) uploads of one visitor at the same time, finished or not. Raise it for a
     field that takes more files than that.
   - `forms.partUploadIdleMinutes` (30): an unfinished upload is dropped when no new part came for this long. One for which
@@ -240,7 +250,7 @@ large file twice; when it is accepted they are removed after the response.
   temporary folder; on Linux and macOS only the application's account can read it). Only folders this feature made are ever
   deleted there. With more than one server it must be a shared folder, or [cluster mode](../scenarios/cluster.md) refuses to
   start; set `security.audit.ipHashKey` too, so all servers recognize a visitor. Several servers that start uploads at the
-  same moment can go slightly over the limits.
+  same moment, or send parts to the same folder, can go slightly over the limits.
 - [WebLogic.UIKit](https://zyntal-com.github.io/WebLogic.UIKit/) shows the upload field at work.
 
 ## Wizards

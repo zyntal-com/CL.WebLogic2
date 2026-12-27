@@ -14,7 +14,8 @@ using Microsoft.Extensions.Hosting;
 namespace CL.WebLogic.Forms.Uploads.Parts;
 
 /// <summary>
-/// Large files that arrive in parts, before the form they belong to is sent. Parts are files in a folder; what an upload
+/// Large files that arrive in parts, before the form they belong to is sent. Parts are files in a folder; who may start one
+/// is in a protected grant in the rendered form (<see cref="WebPartGrant"/>), and what an upload
 /// may be is in a protected ticket the client holds. Nothing here decides whether a file is acceptable: that is
 /// <see cref="WebUploadChecker"/>, first on the name and size, then on the first part, then on the whole file with the form.
 /// <para>
@@ -49,14 +50,16 @@ public sealed partial class WebPartUploads
     {
         ArgumentNullException.ThrowIfNull(protection);
         _protector = protection.CreateProtector(Purpose);
+        _grants = protection.CreateProtector(GrantPurpose);
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _time = time ?? TimeProvider.System;
         _defaultFolder = DefaultFolder(environment?.ContentRootPath ?? AppContext.BaseDirectory);
     }
 
     /// <summary>
-    /// Reserves room for a file. Null when the waiting uploads already take all the room there is, or, with
-    /// <paramref name="ownLimit"/>, all that one visitor gets. <paramref name="largestPart"/> is what the part route takes:
+    /// Starts an upload. Null when the waiting uploads already hold too much to add the file, or, with
+    /// <paramref name="ownLimit"/>, when one visitor has started all that one gets. Starting takes nothing from the room that
+    /// everybody shares: only parts that are here do (<see cref="KeepAsync"/>), so starting without sending blocks nobody else. <paramref name="largestPart"/> is what the part route takes:
     /// its limit is set at startup, so a part size raised while running waits for the restart.
     /// </summary>
     internal (string Ticket, WebPartTicket Upload)? Start(WebRequestContext request, string form, string field, string name, long size, int largestPart, out bool ownLimit)
@@ -67,10 +70,11 @@ public sealed partial class WebPartUploads
             Owner(request), Now.AddMinutes(config.PartUploadLifetimeMinutes).Ticks, visitor);
         lock (_starting) // counting and reserving belong together
         {
-            var (all, own, files) = CleanAndCount(config, visitor);
+            var (held, own, files) = CleanAndCount(config, visitor);
+            Counted(held);
             // One file always fits, so the size limit never makes a field's own MaxBytes impossible.
             ownLimit = files >= config.PartUploadMaxWaitingPerVisitor || (files > 0 && own + size > config.PartUploadMaxWaitingBytesPerVisitor);
-            if (ownLimit || all + size > config.PartUploadMaxWaitingBytes)
+            if (ownLimit || held + _arriving + size > config.PartUploadMaxWaitingBytes)
                 return null;
             CreatePrivate(PathOf(upload, Waiting));
         }
@@ -128,30 +132,39 @@ public sealed partial class WebPartUploads
     internal bool Has(WebPartTicket upload, int index) => index >= 0 && index < upload.Count && IsHere(upload, PathOf(upload, Waiting), index);
 
     /// <summary>Keeps a part. It gets its name when it is complete, so a broken connection never leaves half a part behind.</summary>
-    internal async Task<bool> KeepAsync(WebPartTicket upload, int index, IFormFile part, CancellationToken cancellationToken)
+    internal async Task<WebPartOutcome> KeepAsync(WebPartTicket upload, int index, IFormFile part, CancellationToken cancellationToken)
     {
         if (index < 0 || index >= upload.Count || part.Length != upload.LengthOf(index))
-            return false;
+            return WebPartOutcome.NotKept;
         var path = PartOf(PathOf(upload, Waiting), index);
         var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        var claimed = 0L;
         try
         {
+            // A part that is here already takes no more room.
+            if (!IsHere(upload, PathOf(upload, Waiting), index))
+            {
+                if (!Claim(part.Length))
+                    return WebPartOutcome.NoRoom;
+                claimed = part.Length;
+            }
             await using (var target = new FileStream(temp, PartFileOptions()))
                 await part.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
             File.Move(temp, path, overwrite: true);
-            return true;
+            return WebPartOutcome.Kept;
         }
         catch (Exception ex) when (ex is DirectoryNotFoundException or FileNotFoundException)
         {
-            return false; // cancelled, or taken by a form, meanwhile
+            return WebPartOutcome.NotKept; // cancelled, or taken by a form, meanwhile
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && IsHere(upload, PathOf(upload, Waiting), index))
         {
-            return true; // the same part twice at the same moment: the other one is in place
+            return WebPartOutcome.Kept; // the same part twice at the same moment: the other one is in place
         }
         finally
         {
             Quietly(() => File.Delete(temp));
+            Settle(claimed);
             // Cancelled while this part was being written: an open file can keep the folder from going, so go on with it now.
             if (IsCancelled(PathOf(upload, Waiting)))
                 Discard(PathOf(upload, Waiting), PathOf(upload, Gone));

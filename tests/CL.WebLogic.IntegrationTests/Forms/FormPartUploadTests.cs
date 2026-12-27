@@ -43,6 +43,14 @@ public sealed class FilmScene
     public WebUploadedFile? Script { get; set; }
 }
 
+/// <summary>A form only admins get to see.</summary>
+[WebForm(Id = "reel", AntiBot = false)]
+public sealed class ReelForm
+{
+    [WebFile(InParts = true, Extensions = ".pdf")]
+    public WebUploadedFile? Reel { get; set; }
+}
+
 /// <summary>Uploads in parts: the same rules as any upload, and nothing taken on trust from the client.</summary>
 public sealed class FormPartUploadTests : IDisposable
 {
@@ -62,9 +70,11 @@ public sealed class FormPartUploadTests : IDisposable
     }, web =>
     {
         builder?.Invoke(web);
-        web.AddForm<FilmForm>().AddContributor(new DelegateContributor(b =>
+        web.AddForm<FilmForm>().AddForm<ReelForm>().AddContributor(new DelegateContributor(b =>
     {
         b.MapPage("/film", async (r, ct) => WebResult.Html((await r.Forms.RenderAsync<FilmForm>(cancellationToken: ct)).Html)).AllowAnonymous();
+        b.MapPage("/admin/reel", async (r, ct) => WebResult.Html((await r.Forms.RenderAsync<ReelForm>(cancellationToken: ct)).Html)).RequireGroups("admin");
+        b.MapApi("/admin/reel-address", (r, _) => ValueTask.FromResult<WebResult>(WebResult.Text(r.Forms.UploadAddress<ReelForm>("Reel")))).RequireGroups("admin");
         b.MapApi("/film", async (r, ct) =>
         {
             var submission = await r.Forms.BindAsync<FilmForm>(ct);
@@ -118,8 +128,15 @@ public sealed class FormPartUploadTests : IDisposable
         return (response.StatusCode, text.Length == 0 ? default : JsonElement.Parse(text));
     }
 
-    private static Task<(HttpStatusCode Status, JsonElement Json)> BeginAsync(HttpClient client, string name, long size, string field = "Films", string form = "film") =>
-        SendAsync(client, HttpMethod.Post, $"/_weblogic/forms/{form}/upload/{Uri.EscapeDataString(field)}", JsonContent.Create(new { name, size }));
+    /// <summary>The address the rendered form carries, for any field of it.</summary>
+    private static async Task<string> AddressAsync(HttpClient client, string field = "Films", string form = "film")
+    {
+        var given = System.Text.RegularExpressions.Regex.Match(await client.GetStringAsync("/film"), "data-wl-upload=\"[^\"?]*\\?grant=([^\"]+)\"").Groups[1].Value;
+        return $"/_weblogic/forms/{form}/upload/{Uri.EscapeDataString(field)}?grant={given}";
+    }
+
+    private static async Task<(HttpStatusCode Status, JsonElement Json)> BeginAsync(HttpClient client, string name, long size, string field = "Films", string form = "film") =>
+        await SendAsync(client, HttpMethod.Post, await AddressAsync(client, field, form), JsonContent.Create(new { name, size }));
 
     private static Task<(HttpStatusCode Status, JsonElement Json)> PartAsync(HttpClient client, string ticket, int index, byte[] file, int? length = null)
     {
@@ -282,10 +299,53 @@ public sealed class FormPartUploadTests : IDisposable
     }
 
     [Fact]
+    public async Task Starting_without_sending_takes_no_room_from_others()
+    {
+        await using var host = await StartAsync(config => config.Forms.PartUploadMaxWaitingBytes = 1536 * 1024);
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.OK, (await BeginAsync(host.Client, $"nothing{i}.pdf", 1024 * 1024)).Status);
+
+        await UploadAsync(host.Client, "real.pdf", Pdf(1024 * 1024));
+    }
+
+    [Fact]
+    public async Task A_part_that_finds_no_room_waits_for_it()
+    {
+        await using var host = await StartAsync(config => config.Forms.PartUploadMaxWaitingBytes = 1536 * 1024);
+        var file = Pdf(1024 * 1024);
+        var first = (await BeginAsync(host.Client, "a.pdf", file.Length)).Json.GetProperty("ticket").GetString()!;
+        var second = (await BeginAsync(host.Client, "b.pdf", file.Length)).Json.GetProperty("ticket").GetString()!;
+        for (var i = 0; i < 16; i++)
+            Assert.Equal(HttpStatusCode.NoContent, (await PartAsync(host.Client, first, i, file)).Status);
+        for (var i = 0; i < 8; i++)
+            Assert.Equal(HttpStatusCode.NoContent, (await PartAsync(host.Client, second, i, file)).Status);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await PartAsync(host.Client, second, 8, file)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await PartAsync(host.Client, second, 7, file)).Status); // here already: no more room needed
+
+        await SendAsync(host.Client, HttpMethod.Post, "/_weblogic/forms/upload-parts/cancel", ticket: first);
+        Assert.Equal(HttpStatusCode.NoContent, (await PartAsync(host.Client, second, 8, file)).Status);
+    }
+
+    [Fact]
+    public async Task Parts_sent_at_once_do_not_get_past_the_limit()
+    {
+        await using var host = await StartAsync(config => config.Forms.PartUploadMaxWaitingBytes = 1024 * 1024);
+        var file = Pdf(1024 * 1024);
+        var tickets = new List<string>();
+        for (var i = 0; i < 2; i++)
+            tickets.Add((await BeginAsync(host.Client, $"{i}.pdf", file.Length)).Json.GetProperty("ticket").GetString()!);
+
+        await Task.WhenAll(tickets.SelectMany(t => Enumerable.Range(0, 16).Select(i => PartAsync(host.Client, t, i, file))));
+
+        Assert.InRange(Directory.GetFiles(_folder, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length), 1, 1024 * 1024);
+    }
+
+    [Fact]
     public async Task Waiting_uploads_cannot_fill_the_disk()
     {
         await using var host = await StartAsync(config => config.Forms.PartUploadMaxWaitingBytes = 1536 * 1024);
-        Assert.Equal(HttpStatusCode.OK, (await BeginAsync(host.Client, "a.pdf", 1024 * 1024)).Status);
+        await UploadAsync(host.Client, "a.pdf", Pdf(1024 * 1024));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await BeginAsync(host.Client, "b.pdf", 1024 * 1024)).Status);
 
         Directory.SetLastWriteTimeUtc(Directory.GetDirectories(_folder).Single(), DateTime.UtcNow.AddDays(-2)); // forgotten long ago
@@ -299,7 +359,7 @@ public sealed class FormPartUploadTests : IDisposable
         await using var host = await StartAsync();
         var html = await host.Client.GetStringAsync("/film");
         var films = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(html, "<input type=\"file\"[^>]*name=\"Films\"[^>]*>").Value);
-        Assert.EndsWith(" data-wl-upload=\"/_weblogic/forms/film/upload/Films\" data-wl-max-files=\"2\" data-wl-max-bytes=\"1048576\" data-wl-max-total=\"1228800\">", films, StringComparison.Ordinal);
+        Assert.Matches(" data-wl-upload=\"/_weblogic/forms/film/upload/Films\\?grant=[A-Za-z0-9_-]+\" data-wl-max-files=\"2\" data-wl-max-bytes=\"1048576\" data-wl-max-total=\"1228800\">$", films);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "name=\"Plain\"[^>]*>"), m => !m.Value.Contains("data-wl-upload", StringComparison.Ordinal));
     }
 
@@ -445,7 +505,7 @@ public sealed class FormPartUploadTests : IDisposable
         });
         async Task<HttpStatusCode> From(string address)
         {
-            using var request = await RequestAsync(host.Client, HttpMethod.Post, "/_weblogic/forms/film/upload/Films", JsonContent.Create(new { name = "a.pdf", size = 1024 * 1024 }));
+            using var request = await RequestAsync(host.Client, HttpMethod.Post, await AddressAsync(host.Client), JsonContent.Create(new { name = "a.pdf", size = 1024 * 1024 }));
             request.Headers.Add("X-Forwarded-For", address);
             using var response = await host.Client.SendAsync(request);
             return response.StatusCode;
@@ -484,14 +544,15 @@ public sealed class FormPartUploadTests : IDisposable
     [Fact]
     public async Task Many_starts_at_once_do_not_get_past_the_limit()
     {
-        await using var host = await StartAsync(config => config.Forms.PartUploadMaxWaitingBytes = 2 * 1024 * 1024);
+        await using var host = await StartAsync(config => config.Forms.PartUploadMaxWaitingPerVisitor = 2);
         for (var i = 0; i < 40; i++) // slows the counting down, as a busy site does
             Directory.CreateDirectory(Path.Combine(_folder, $"other-{i}"));
         var page = await host.Client.GetStringAsync("/film");
         var token = FormsTestSite.HiddenFields(page).Single(f => f.Key.Contains("csrf", StringComparison.Ordinal)).Value;
+        var address = await AddressAsync(host.Client);
         var answers = await Task.WhenAll(Enumerable.Range(0, 30).Select(async _ =>
         {
-            using var request = FormsTestSite.AsClient(new HttpRequestMessage(HttpMethod.Post, "/_weblogic/forms/film/upload/Films") { Content = JsonContent.Create(new { name = "a.pdf", size = 1024 * 1024 }) });
+            using var request = FormsTestSite.AsClient(new HttpRequestMessage(HttpMethod.Post, address) { Content = JsonContent.Create(new { name = "a.pdf", size = 1024 * 1024 }) });
             request.Headers.Add("X-CSRF-Token", token);
             using var response = await host.Client.SendAsync(request);
             return response.StatusCode;
@@ -520,7 +581,7 @@ public sealed class FormPartUploadTests : IDisposable
     [Fact]
     public async Task A_cancelled_upload_is_over_even_while_a_file_in_it_is_open()
     {
-        await using var host = await StartAsync(config => config.Forms.PartUploadMaxWaitingBytes = 1536 * 1024);
+        await using var host = await StartAsync(config => config.Forms.PartUploadMaxWaitingBytes = 1024 * 1024);
         var file = Pdf(1024 * 1024);
         var ticket = (await BeginAsync(host.Client, "a.pdf", file.Length)).Json.GetProperty("ticket").GetString()!;
         await PartAsync(host.Client, ticket, 0, file);
@@ -543,7 +604,7 @@ public sealed class FormPartUploadTests : IDisposable
     {
         await using var host = await StartAsync();
         var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
-        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(host.Client, HttpMethod.Post, "/_weblogic/forms/film/upload/Films", content)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(host.Client, HttpMethod.Post, await AddressAsync(host.Client), content)).Status);
     }
 
     private sealed class Unlimited : IWebUploadRules
@@ -764,6 +825,44 @@ public sealed class FormPartUploadTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.Services.GetRequiredService<WebPartUploads>().TakeAsync(upload, new CancellationToken(true)));
 
         Assert.Equal(HttpStatusCode.OK, (await SubmitAsync(host.Client, ("Title", "Sea"), ("Films__parts", ticket))).Status);
+    }
+
+    private static async Task<HttpStatusCode> StartAtAsync(HttpClient client, string address) =>
+        (await SendAsync(client, HttpMethod.Post, address, JsonContent.Create(new { name = "a.pdf", size = 100 }))).Status;
+
+    private static async Task<string> RenderedAddressAsync(HttpClient client, string page) =>
+        WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(await client.GetStringAsync(page), "data-wl-upload=\"([^\"]+)\"").Groups[1].Value);
+
+    [Fact]
+    public async Task A_form_on_a_protected_page_takes_uploads_only_from_those_who_got_it()
+    {
+        await using var host = await StartAsync();
+        const string Bare = "/_weblogic/forms/reel/upload/Reel";
+        var publicGrant = (await AddressAsync(host.Client)).Split("?grant=")[1];
+        Assert.Equal(HttpStatusCode.Forbidden, await StartAtAsync(host.Client, Bare));
+        Assert.Equal(HttpStatusCode.Forbidden, await StartAtAsync(host.Client, $"{Bare}?grant={publicGrant}")); // another form's
+        Assert.Equal(HttpStatusCode.Forbidden, await StartAtAsync(host.Client, $"{Bare}?grant=nonsense"));
+
+        await host.Client.GetStringAsync("/signin?user=boss&groups=admin");
+        var rendered = await RenderedAddressAsync(host.Client, "/admin/reel");
+        var asked = await host.Client.GetStringAsync("/admin/reel-address");
+        Assert.Equal(HttpStatusCode.OK, await StartAtAsync(host.Client, rendered));
+        Assert.Equal(HttpStatusCode.OK, await StartAtAsync(host.Client, asked));
+
+        await host.Client.GetStringAsync("/signin?user=somebody");
+        Assert.Equal(HttpStatusCode.Forbidden, await StartAtAsync(host.Client, rendered));
+        await host.Client.GetStringAsync("/signout");
+        Assert.Equal(HttpStatusCode.Forbidden, await StartAtAsync(host.Client, rendered));
+        Assert.Equal(2, Directory.GetDirectories(_folder).Length); // the refused ones left nothing
+    }
+
+    [Fact]
+    public async Task The_address_of_a_public_form_still_works_after_signing_in()
+    {
+        await using var host = await StartAsync();
+        var address = await AddressAsync(host.Client);
+        await host.Client.GetStringAsync("/signin?user=late");
+        Assert.Equal(HttpStatusCode.OK, await StartAtAsync(host.Client, address));
     }
 
     private static async Task WaitForAsync(Func<bool> done)

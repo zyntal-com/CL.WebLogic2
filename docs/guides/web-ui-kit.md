@@ -8,12 +8,14 @@ more. It is not part of the NuGet package. You copy its files into your site and
 - [Releases](https://github.com/zyntal-com/WebLogic.UIKit/releases): a zip of the kit and a one-file demo.
 - `samples/Showcase` in this repository is a whole site built with it.
 
-This page is written for kit 0.2.0 and needs CL.WebLogic 5.2.33-preview or newer. The kit is an early preview, so names
+This page is written for kit 0.3.0 and needs CL.WebLogic 5.2.35 or newer (a preview, or any 5.2 release). While the
+newest stable package is still 5.1, `dotnet add package CodeLogic.WebLogic` installs that one, which has no UI kits: add
+the package with `--prerelease` instead. The kit is an early preview, so names
 may still change. The data grid and the full-screen pages came in 0.2.0.
 
 ## 1. Copy the kit into your site
 
-Start with a site that runs ([Getting started](../getting-started.md)). Then unzip a release into the site folder, or,
+Start with a site that runs ([Getting started](../getting-started.md), with the package version above). Then unzip a release into the site folder, or,
 with a clone of the kit and Node installed, run this in the clone:
 
 ```bash
@@ -32,7 +34,8 @@ builder.AddCodeLogicWebLogic(web =>
 });
 ```
 
-In `codelogic/Libraries/CL.WebLogic/config.weblogic.json`, choose the kit and a theme of your own:
+Choose the kit and a theme of your own in `codelogic/Libraries/CL.WebLogic/config.weblogic.json`, **in the project
+folder** (create the file if it is not there; settings you leave out keep their defaults):
 
 ```json
 {
@@ -41,15 +44,24 @@ In `codelogic/Libraries/CL.WebLogic/config.weblogic.json`, choose the kit and a 
 }
 ```
 
-In the `.csproj`, so that the files are there after build and publish:
+The application does not read that file where it is. With the `FrameworkRootPath = "codelogic"` of Getting started it
+reads the `codelogic` folder next to the built application (`bin/Debug/net11.0/codelogic/…` under `dotnet run`), where it
+writes a file with the defaults when there is none. The lines below copy yours there on every build and publish, so edit
+the one in the project folder. They also publish the theme, whose pages and styles a publish otherwise leaves out.
+
+In the `.csproj`:
 
 ```xml
 <ItemGroup>
-  <None Update="ui-kits\*.json" CopyToOutputDirectory="PreserveNewest" />
+  <Content Update="codelogic\Libraries\**\config.*.json" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+  <Content Update="ui-kits\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   <None Update="themes\**\*" CopyToPublishDirectory="PreserveNewest" />
   <Content Update="themes\**\*" CopyToPublishDirectory="PreserveNewest" />
 </ItemGroup>
 ```
+
+Start a published site from its own folder (`cd publish` and then `dotnet MySite.dll`): the theme is looked for in the
+folder the application is started in.
 
 ## 3. Your theme and layout
 
@@ -114,7 +126,7 @@ files and switches get the kit's controls. More in the
 
 ### Uploads in parts
 
-Needs CL.WebLogic 5.2.35-preview or newer.
+Needs CL.WebLogic 5.2.35 or newer (a preview, or any 5.2 release).
 
 ```csharp
 [WebFile(InParts = true, Extensions = ".pdf,.mp4", MaxBytes = 200_000_000, MaxFiles = 3)]

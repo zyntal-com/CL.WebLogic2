@@ -16,10 +16,13 @@ public sealed partial class WebPartUploads
         }
     }
 
-    /// <summary>Clears what is over and adds up what the rest may take: together, and for one visitor.</summary>
-    private (long All, long Own, int OwnFiles) CleanAndCount(FormsConfig config, string visitor)
+    /// <summary>
+    /// Clears what is over and adds up the rest: the bytes that are here, of everybody together, and what one visitor has
+    /// started, with the full size of each file.
+    /// </summary>
+    private (long Held, long Own, int OwnFiles) CleanAndCount(FormsConfig config, string visitor)
     {
-        long all = 0, own = 0;
+        long held = 0, own = 0;
         var ownFiles = 0;
         var now = Now;
         foreach (var folder in EnsureFolder().EnumerateDirectories())
@@ -34,14 +37,31 @@ public sealed partial class WebPartUploads
                 Discard(folder.FullName, Path.ChangeExtension(folder.FullName, Gone));
                 continue;
             }
-            all += size;
+            held += BytesHere(folder, size);
             if (name.Groups["visitor"].Value == visitor)
             {
                 own += size;
                 ownFiles++;
             }
         }
-        return (all, own, ownFiles);
+        return (held, own, ownFiles);
+    }
+
+    // The complete parts; a part that is being written is in _arriving.
+    private static long BytesHere(DirectoryInfo folder, long size)
+    {
+        try
+        {
+            return folder.EnumerateFiles().Where(f => f.Name.All(char.IsAsciiDigit)).Sum(f => f.Length);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return 0; // gone meanwhile
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return size; // changing at this moment: count it as whole
+        }
     }
 
     // Without a byte, sent or on its way, a reservation costs nothing to make, so it lasts only briefly.
