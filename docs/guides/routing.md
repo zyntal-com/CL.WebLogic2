@@ -189,6 +189,8 @@ b.MapPage("/posts", async (request, ct) =>
   encoded and page 1 drops the parameter. `WebPageLinks.PageUrl(...)` builds a single link; the
   overloads that take a path refuse anything but a local path.
 
+A table that sorts, searches and filters on the server is read with [`WebGridColumns<T>`](data-grids.md).
+
 There is no pager directive; render it with a partial, for example `partials/pager.html`:
 
 ```html

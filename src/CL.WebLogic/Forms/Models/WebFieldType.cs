@@ -21,7 +21,7 @@ public enum WebFieldType
     Time,
     /// <summary>Local date and time.</summary>
     DateTimeLocal,
-    /// <summary>Colour.</summary>
+    /// <summary>Colour, as <c>#rrggbb</c>.</summary>
     Color,
     /// <summary>Telephone number.</summary>
     Tel,

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using CL.WebLogic.Forms.AntiBot;
 using CL.WebLogic.Forms.Models;
 using CL.WebLogic.Forms.Services;
+using CL.WebLogic.Forms.Validation;
 using CL.WebLogic.Forms.Wizards;
 using CL.WebLogic.Runtime.Services;
 using CL.WebLogic.UiKits.Models;
@@ -36,6 +37,7 @@ public sealed partial class WebFormRenderer
             Html = _services.Builders.Get(),
             Request = request,
             Kit = kit,
+            Messages = _services.Messages,
             Handlers = _services.Kits.HandlersOf(kit),
             FormId = FormElementId(definition),
             Errors = request.Errors ?? new WebFormErrors(),
@@ -105,7 +107,7 @@ public sealed partial class WebFormRenderer
             await AppendFieldAsync(pass, field, "").ConfigureAwait(false);
 
         var actionsStart = html.Length;
-        AppendActions(html, kit, request, stepIndex, last: steps.Count == 0 || stepIndex == steps.Count - 1);
+        AppendActions(html, kit, pass.Messages, request, stepIndex, last: steps.Count == 0 || stepIndex == steps.Count - 1);
         await OverrideAsync(pass, WebFormPart.Actions, actionsStart).ConfigureAwait(false);
         html.Append("</form>");
     }
@@ -222,7 +224,7 @@ public sealed partial class WebFormRenderer
         html.Append("</").Append(list).Append(">\n");
     }
 
-    private static void AppendActions(StringBuilder html, WebUiKit kit, WebFormRenderRequest request, int stepIndex, bool last)
+    private static void AppendActions(StringBuilder html, WebUiKit kit, WebFormMessages messages, WebFormRenderRequest request, int stepIndex, bool last)
     {
         var row = WebUiKitMarkup.Open(html, WebUiKitPart.Actions, kit.Part(WebUiKitPart.Actions)!);
         html.Append('>');
@@ -230,7 +232,7 @@ public sealed partial class WebFormRenderer
             Back();
         html.Append("<button type=\"submit\"");
         Styled(html, kit.Part(WebUiKitPart.Submit)!);
-        html.Append('>').Append(A(request.SubmitLabel ?? (last ? request.Definition.SubmitLabel : "Next"))).Append("</button>");
+        html.Append('>').Append(A(request.SubmitLabel ?? (last ? request.Definition.OwnSubmitLabel ?? messages.Template("submit") : messages.Template("next")))).Append("</button>");
         if (kit.SubmitFirst)
             Back();
         html.Append("</").Append(row).Append(">\n");
@@ -241,7 +243,7 @@ public sealed partial class WebFormRenderer
                 return;
             html.Append("<button type=\"submit\"");
             Styled(html, kit.Part(WebUiKitPart.Back)!);
-            html.Append(" name=\"").Append(WebWizardState.BackField).Append("\" value=\"1\" formnovalidate>Back</button>");
+            html.Append(" name=\"").Append(WebWizardState.BackField).Append("\" value=\"1\" formnovalidate>").Append(A(messages.Template("back"))).Append("</button>");
         }
     }
 
@@ -269,6 +271,7 @@ public sealed partial class WebFormRenderer
         public required StringBuilder Html { get; init; }
         public required WebFormRenderRequest Request { get; init; }
         public required WebUiKit Kit { get; init; }
+        public required WebFormMessages Messages { get; init; }
         public required IReadOnlyList<IWebUiKitHandler> Handlers { get; init; }
         public required string FormId { get; init; }
         public required WebFormErrors Errors { get; init; }

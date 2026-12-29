@@ -45,6 +45,27 @@ public sealed class FormValidationTests
         Assert.True(WebFormDefinitionBuilder.Build(typeof(ConsentForm)).Field("Terms")!.Required); // marked, and checked by the browser too
     }
 
+    public sealed class PaintForm
+    {
+        [WebField(WebFieldType.Color)]
+        public string? Wall { get; set; }
+    }
+
+    [Theory]
+    [InlineData("#1a2b3c", true)]
+    [InlineData("#AABBCC", true)]
+    [InlineData("", true)]
+    [InlineData("red", false)]
+    [InlineData("#abc", false)]
+    [InlineData("#1a2b3c4d", false)]
+    [InlineData("#12345g", false)]
+    [InlineData("#000000;background:url(x)", false)]
+    public void A_colour_is_hex_red_green_and_blue(string posted, bool fine)
+    {
+        var (_, errors) = FormTestServices.BindAndValidate<PaintForm>(("Wall", posted));
+        Assert.Equal(fine ? [] : ["Wall must be a colour such as #1a2b3c."], errors.For("Wall"));
+    }
+
     [Fact]
     public void Required_lengths_and_formats()
     {

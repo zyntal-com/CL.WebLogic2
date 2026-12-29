@@ -122,7 +122,7 @@ A part in `form.parts` is a class list, or an object when the element or an attr
 `null` leaves out an optional element (also `check` and `required`). `form.invalid` is the class of an invalid input and
 `form.invalidField` a class for the field around it.
 
-`form.types` holds what differs per field type (`text`, `select`, `range`, `checkbox`, `switch`, `radio`, …). `switch`
+`form.types` holds what differs per field type (`text`, `select`, `range`, `color`, `checkbox`, `switch`, `radio`, …). `switch`
 follows `checkbox`, `multiSelect` follows `select`, and `richText` follows `textArea`:
 
 ```json
@@ -130,6 +130,13 @@ follows `checkbox`, `multiSelect` follows `select`, and `richText` follows `text
   "range":  { "valueVariable": "--bs-range-fill", "parts": { "wrap": "form-range", "input": "form-range-input" } },
   "switch": { "parts": { "check": null, "wrap": "switch", "checkInput": { "class": "", "attributes": { "switch": true } } } }
 }
+```
+
+A colour field is an `<input type="color">`. To give it a picker of your own, mark an element around it for one of
+the kit's scripts:
+
+```json
+"color": { "parts": { "wrap": { "class": "swatches", "attributes": { "data-ui": "swatches" } }, "input": "input-color" } }
 ```
 
 The order of the elements, for all fields or per type:

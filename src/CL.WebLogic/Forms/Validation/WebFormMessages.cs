@@ -4,7 +4,7 @@ using CL.WebLogic.Localization.Services;
 namespace CL.WebLogic.Forms.Validation;
 
 /// <summary>
-/// Validation messages. Keys are looked up as <c>forms.{key}</c> in the text localizer; the
+/// Validation messages and the fixed texts of rendered forms. Keys are looked up as <c>forms.{key}</c> in the text localizer; the
 /// built-in English text is used when the localizer has none. <c>{0}</c> is the label.
 /// </summary>
 public sealed class WebFormMessages
@@ -22,6 +22,7 @@ public sealed class WebFormMessages
         ["email"] = "{0} must be a valid e-mail address.",
         ["url"] = "{0} must be a valid URL.",
         ["tel"] = "{0} must be a valid phone number.",
+        ["color"] = "{0} must be a colour such as #1a2b3c.",
         ["equalTo"] = "{0} must match {1}.",
         ["invalid"] = "{0} is not valid.",
         ["choice"] = "{0} contains a choice that is not available.",
@@ -37,7 +38,13 @@ public sealed class WebFormMessages
         ["imageSize"] = "{0}: {1} is larger than {2}×{3} pixels.",
         ["timeout"] = "{0} could not be checked. Try a shorter value.",
         ["rejected"] = "The form could not be submitted. Reload the page and try again.",
-        ["summary"] = "Please correct the highlighted fields."
+        ["summary"] = "Please correct the highlighted fields.",
+        ["add"] = "Add",
+        ["remove"] = "Remove",
+        ["submit"] = "Submit",
+        ["next"] = "Next",
+        ["back"] = "Back",
+        ["choose"] = "Choose…"
     };
 
     private readonly IWebTextLocalizer _localizer;

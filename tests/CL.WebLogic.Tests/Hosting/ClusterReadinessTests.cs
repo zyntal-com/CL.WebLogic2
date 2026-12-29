@@ -34,6 +34,7 @@ public sealed class ClusterReadinessTests
     private static ClusterReadinessCheck Check(Action<IServiceCollection>? register = null, Action<WebLogicConfig>? configure = null, bool persistKeys = true)
     {
         var config = new WebLogicConfig();
+        config.Security.Audit.IpHashKey = "a key every node has";
         configure?.Invoke(config);
         var services = new ServiceCollection();
         var dataProtection = services.AddDataProtection();
@@ -71,6 +72,13 @@ public sealed class ClusterReadinessTests
     }
 
     [Fact]
+    public void Booking_limits_by_address_need_a_key_every_node_has()
+    {
+        var report = Check(configure: c => c.Security.Audit.IpHashKey = "").Evaluate();
+        Assert.Contains(report.Warnings, w => w.Contains("booking limits", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_key_folder_is_accepted_with_a_warning_to_share_it()
     {
         var report = Check(s => s.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(Path.GetTempPath(), "wl-cluster-keys")))).Evaluate();
@@ -90,6 +98,24 @@ public sealed class ClusterReadinessTests
         Assert.False(report.IsReady);
         Assert.Contains(report.Errors, e => e.StartsWith("IWebSessionStore → InMemoryWebSessionStore", StringComparison.Ordinal));
         Assert.Contains(report.Errors, e => e.StartsWith("IWebRateLimitStore → InMemoryRateLimitStore", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_built_in_widget_and_dashboard_defaults_are_not_warned_about()
+    {
+        var report = Check(s =>
+        {
+            s.AddSingleton<CL.WebLogic.Widgets.Services.IWebWidgetSettingsStore>(new CL.WebLogic.Widgets.Services.InMemoryWidgetSettingsStore());
+            s.AddSingleton<CL.WebLogic.Dashboard.Services.IWebDashboardLayoutStore>(new CL.WebLogic.Dashboard.Services.InMemoryDashboardLayoutStore());
+        }).Evaluate();
+        Assert.Empty(report.Warnings);
+    }
+
+    [Fact]
+    public void Bookings_in_memory_block_clustering()
+    {
+        var report = Check(s => s.AddSingleton<CL.WebLogic.Booking.Services.IWebBookingStore>(new CL.WebLogic.Booking.Services.InMemoryBookingStore())).Evaluate();
+        Assert.Contains(report.Errors, e => e.StartsWith("IWebBookingStore → InMemoryBookingStore", StringComparison.Ordinal));
     }
 
     [Fact]

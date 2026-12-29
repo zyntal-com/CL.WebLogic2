@@ -3,9 +3,10 @@ using CodeLogic.Core.Results;
 
 namespace CL.WebLogic.Dashboard.Services;
 
-/// <summary>Development default: layouts in memory (lost on restart; a warning is logged outside Development).</summary>
-public sealed class InMemoryDashboardLayoutStore : IWebDashboardLayoutStore, Security.Services.IWebDevelopmentStore
+/// <summary>Development default: layouts in memory (lost on restart; outside Development the first save logs a warning).</summary>
+public sealed class InMemoryDashboardLayoutStore : IWebDashboardLayoutStore, Security.Services.IWebDevelopmentStore, Security.Services.IWebWarnOnFirstSave
 {
+    private Action? _firstSave;
     private const int MaxLayouts = 10000;
     private readonly Dictionary<(string, string), WebDashboardLayout> _layouts = [];
     private readonly Lock _lock = new();
@@ -13,6 +14,11 @@ public sealed class InMemoryDashboardLayoutStore : IWebDashboardLayoutStore, Sec
 
     /// <summary>Creates the store.</summary>
     public InMemoryDashboardLayoutStore(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
+
+    Action? Security.Services.IWebWarnOnFirstSave.FirstSave
+    {
+        set => _firstSave = value;
+    }
 
     /// <inheritdoc/>
     public ValueTask<WebDashboardLayout?> GetAsync(string ownerKey, string dashboardKey, CancellationToken cancellationToken)
@@ -25,6 +31,7 @@ public sealed class InMemoryDashboardLayoutStore : IWebDashboardLayoutStore, Sec
     public ValueTask<Result<WebDashboardLayout>> SaveAsync(WebDashboardLayout layout, long expectedVersion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(layout);
+        Interlocked.Exchange(ref _firstSave, null)?.Invoke();
         lock (_lock)
         {
             var key = (layout.OwnerKey, layout.DashboardKey);

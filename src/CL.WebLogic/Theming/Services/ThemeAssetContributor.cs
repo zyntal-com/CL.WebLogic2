@@ -18,7 +18,7 @@ public sealed class ThemeAssetContributor : IWebContributor
     /// <summary>Contributor id used for the asset routes.</summary>
     public const string ContributorId = "weblogic.theme-assets";
 
-    private static readonly FileExtensionContentTypeProvider ContentTypes = new();
+    private static readonly FileExtensionContentTypeProvider ContentTypes = new() { Mappings = { [".vtt"] = "text/vtt" } };
 
     private readonly ThemeAssetResolver _resolver;
     private readonly WebLogicConfigHolder _config;

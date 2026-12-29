@@ -21,7 +21,7 @@ public sealed class DevelopmentStoreGuard : IHostedService
     /// <summary>App data contracts: an in-memory default only loses data, so it is a warning outside Development, not an error.</summary>
     public static IReadOnlyList<Type> DataContracts { get; } =
     [
-        typeof(Widgets.Services.IWebWidgetSettingsStore), typeof(Dashboard.Services.IWebDashboardLayoutStore)
+        typeof(Widgets.Services.IWebWidgetSettingsStore), typeof(Dashboard.Services.IWebDashboardLayoutStore), typeof(Booking.Services.IWebBookingStore)
     ];
 
     private readonly IServiceProvider _services;
@@ -43,12 +43,18 @@ public sealed class DevelopmentStoreGuard : IHostedService
     {
         if (!_environment.IsDevelopment())
         {
-            var data = DataContracts.Select(type => (Contract: type, Instance: _services.GetService(type)))
-                .Where(x => x.Instance is IWebDevelopmentStore)
-                .Select(x => x.Contract.Name)
-                .ToList();
+            var data = new List<string>();
+            foreach (var type in DataContracts)
+            {
+                var store = _services.GetService(type);
+                // The widget and dashboard defaults are there in every app: they only matter once something is saved.
+                if (store is IWebWarnOnFirstSave later)
+                    later.FirstSave = () => _context.Logger.Warning(InMemoryData(type.Name) + " Also, each node of a cluster keeps its own.");
+                else if (store is IWebDevelopmentStore)
+                    data.Add(type.Name);
+            }
             if (data.Count > 0)
-                _context.Logger.Warning($"In-memory stores are used for {string.Join(", ", data)}: saved data is lost on restart. Register app stores (web.UseWidgetSettingsStore<T>(), web.UseDashboardStore<T>()).");
+                _context.Logger.Warning(InMemoryData(string.Join(", ", data)));
 
             // Sessions' CSRF secrets, account tokens and every 2FA secret are DataProtection-protected.
             var keys = _services.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>))
@@ -78,6 +84,9 @@ public sealed class DevelopmentStoreGuard : IHostedService
         }
         throw new InvalidOperationException(message + " Register real implementations (e.g. web.UseSessionStore<T>(), web.UseUserStore<T>(), web.UseMailNotifications()) or set Security.AllowDevelopmentStores.");
     }
+
+    private static string InMemoryData(string contracts) =>
+        $"In-memory stores are used for {contracts}: saved data is lost on restart. Register app stores (web.UseWidgetSettingsStore<T>(), web.UseDashboardStore<T>(), web.UseBookingStore<T>()).";
 
     /// <inheritdoc/>
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

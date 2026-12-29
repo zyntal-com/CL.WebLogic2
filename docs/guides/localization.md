@@ -139,8 +139,10 @@ register your own `IWebTextLocalizer` with `web.UseTextLocalizer<T>()`.
 are plain text, not HTML. The `culture` global holds the resolved culture name (it is not set when
 localization is off). `{t:key}` uses the request culture even on error pages.
 
-Form validation messages use the keys `forms.required`, `forms.maxLength`, ... (see
-[Forms](forms.md)); a key your texts do not have keeps the built-in English message.
+Form validation messages use the keys `forms.required`, `forms.maxLength`, ..., and the fixed texts of rendered forms
+`forms.add`, `forms.remove`, `forms.next`, `forms.back`, `forms.submit` and `forms.choose` (see [Forms](forms.md)). The client script's
+failure messages use `client.saveFailed`, ... (see [Failure messages](client.md#failure-messages)). A key your texts do
+not have keeps the built-in English.
 
 ## Switching culture
 

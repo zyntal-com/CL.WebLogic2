@@ -106,6 +106,10 @@ again; refreshing the session does not count. Users without a password sign in a
 magic link, provider or passkey. JWT bearer callers (`web.AddJwtBearer`) are judged by the token's `auth_time`
 claim; a token without it never counts as a recent sign-in.
 
+In the browser, the [client](client.md#signing-in-again) publishes `auth:reauthenticate` for every such `401`, and
+with `client.redirectOnReauthentication` takes the person to the route's login page (named in the
+`X-WebLogic-Reauthenticate` response header) and back.
+
 The listed methods must **all** have been used in the latest sign-in. The method names are `pwd`,
 `otp`, `recovery`, `passkey`, `link` and `ext:{provider}`. A passkey sign-in records only `passkey`,
 so `"pwd", "otp"` above sends passkey users to prove themselves again with a password and code.

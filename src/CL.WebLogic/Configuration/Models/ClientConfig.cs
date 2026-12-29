@@ -18,6 +18,14 @@ public sealed class ClientConfig
     [ConfigField(Label = "Partial Navigation", Group = "Client", Order = 4)]
     public bool Navigation { get; set; } = true;
 
+    /// <summary>
+    /// When an action, form, upload or dashboard save is refused because the sign-in is too old
+    /// (<c>RequireRecentSignIn</c>), the client goes to the route's login page with <c>reauth=1</c> and a
+    /// <c>returnUrl</c> for the page it was on. What was typed on that page is lost.
+    /// </summary>
+    [ConfigField(Label = "Redirect to sign in again", Group = "Client", Order = 7)]
+    public bool RedirectOnReauthentication { get; set; }
+
     /// <summary>Include <c>weblogic.css</c> (styles for the <c>plain</c> kit and the parts no kit styles).</summary>
     [ConfigField(Label = "Include Stylesheet", Group = "Client", Order = 5, Collapsed = true)]
     public bool IncludeStylesheet { get; set; } = true;

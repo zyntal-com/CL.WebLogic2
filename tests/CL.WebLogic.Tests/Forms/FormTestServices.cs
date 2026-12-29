@@ -57,8 +57,9 @@ internal static class FormTestServices
 
     public static string KitFile(string name) => RepoFiles.Path($"samples/ui-kits/{name}.uikit.json");
 
-    public static WebFormRendererServices RendererServices(IDataProtectionProvider? protection = null, string kit = "plain", WebUiKitRegistry? kits = null) =>
-        new(new FixedCsrf(), new WebFormAntiBot(protection ?? new EphemeralDataProtectionProvider(), Config()), Messages, Config(c => c.UiKit = kit), kits ?? Kits(kit), new ServiceCollection().BuildServiceProvider());
+    public static WebFormRendererServices RendererServices(IDataProtectionProvider? protection = null, string kit = "plain", WebUiKitRegistry? kits = null,
+        WebFormMessages? messages = null) =>
+        new(new FixedCsrf(), new WebFormAntiBot(protection ?? new EphemeralDataProtectionProvider(), Config()), messages ?? Messages, Config(c => c.UiKit = kit), kits ?? Kits(kit), new ServiceCollection().BuildServiceProvider());
 
     private sealed class FixedCsrf : IWebCsrfTokens
     {

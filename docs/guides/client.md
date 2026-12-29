@@ -18,7 +18,7 @@ document.addEventListener('wl:ready', ({ detail: wl }) => {
 | Area | What it does |
 |---|---|
 | `http` | `get`, `post`, `request`: adds the CSRF header for same-origin requests (fetching a token on demand), keyed requests (see below), timeouts, parses ProblemDetails. `post(url, value)` sends `value` as JSON; for form posts and uploads use `request(url, { method: 'POST', form })` (see below) |
-| `forms` | Enhances `data-wl-form`: validates with the server's schema, conditional fields, repeaters, upload progress, double-submit guard, shows server errors, runs result commands. `method="get"` forms send their values in the query string; the CSRF field is never sent to another site |
+| `forms` | Enhances `data-wl-form`: validates with the server's schema, conditional fields, repeaters, upload progress, double-submit guard, shows server errors, runs result commands. `method="get"` forms send their values in the query string, and when the answer is a whole HTML document (starting with `<!doctype html>` or `<html>`) the client navigates to it, while JSON, fragments and HTML snippets are handled as a form result; the CSRF field is never sent to another site |
 | `navigation` | Partial navigation: swaps `data-wl-shell`, updates title and meta, restores scroll and focus. Opt out per link with `data-wl-nav="off"`. A page with another layout loads in full (see below). Back or Forward over an in-page `#anchor` jump only scrolls; the page is not fetched again |
 | `modules` | `WebLogic.modules.define('chart', (el, wl) => () => cleanup)` mounted on `data-wl-module="chart"`, unmounted when swapped out |
 | `widgets` | Widget refresh (`data-wl-refresh`), actions (`data-wl-action="/url"` with `data-wl-payload`, `data-wl-confirm` (asked in a dialog), `data-wl-target`, `data-wl-swap`) |
@@ -84,6 +84,8 @@ document.addEventListener('wl:ready', ({ detail: wl }) => {
 <section data-wl-module="ticket">...</section>
 ```
 
+Modules are also mounted in a repeater item added in the browser, and cleaned up when it is removed.
+
 Listeners on `document` or `window` survive swaps: add them once, outside a module (or remove them in its
 cleanup). Parts of the layout outside the shell are not touched; update them on `navigate:end`, whose detail
 carries the fetched `document` (inert, without the nodes that were swapped in):
@@ -95,6 +97,46 @@ wl.on('navigate:end', ({ document: next }) => { /* copy a counter, move the acti
 The click handler sits on `window`, so a handler on the link or the document that calls `preventDefault()`
 wins. Under the default policy nothing in a swap needs a Trusted Types policy of yours. A `<style>` block of
 the fetched page that carried that response's nonce is given the current document's nonce.
+
+## Filters applied by the server
+
+A search field and some selects whose choice belongs in the address:
+
+```html
+<form method="get" action="/devices" data-wl-filter>
+  <input type="search" name="q" value="{query:q}">
+  <select name="room">…</select>
+  <button>Show</button>
+</form>
+```
+
+With `data-wl-filter` the client navigates when the form is submitted or one of its selects changes: partially
+where the page has a `data-wl-shell`, otherwise with a normal load. Empty fields are left out of the address, the
+page does not scroll, and the focused control keeps the focus. Without script it is an ordinary GET form (keep a
+submit button). Use it instead of `data-wl-form`, not with it: the client does not validate a filter form. It
+must be a `get` form; other methods, another `target` and other sites are left to the browser.
+
+## Signing in again
+
+A request refused because the sign-in is too old ([step-up](authentication.md#step-up-recent-sign-in)) is answered
+with `401` and `WWW-Authenticate: WebLogic error="reauthentication_required"`. For each one, from actions, forms,
+uploads, dashboards, saves or `WebLogic.http`, the client publishes `auth:reauthenticate` on the bus, with
+`url` (the refused request), `returnUrl` (this page), `confirmUrl` (the route's login page with `reauth=1` and
+`returnUrl`) and `background` (true for requests the page made by itself, such as a timed refresh; `WebLogic.widgets.refresh` called by you is
+not one).
+
+Set `client.redirectOnReauthentication` to have the client go to `confirmUrl`. It is off by default, because
+what was typed on the page is lost and the refused request is not sent again. A handler keeps the person on the
+page, for example to ask in a dialog of its own:
+
+```js
+wl.on('auth:reauthenticate', (detail, event) => {
+  event.preventDefault();          // no redirect
+  openPasswordDialog(detail.returnUrl);
+});
+```
+
+Background requests never leave the page. `confirmUrl` is only ever a path on this site.
 
 ## Controls that save at once
 
@@ -122,18 +164,42 @@ b.MapApi("/api/settings", async (r, ct) =>
   `aria-checked`), a number for sliders and number inputs, otherwise text, under the control's `name`
   (`data-wl-save-name` overrides it). `data-wl-payload` adds JSON, `data-wl-method` changes the method and
   `data-wl-confirm` asks first.
-- **Order:** one request at a time per control. While it runs only the newest value waits, so answers cannot overtake each
-  other. A slider waits a moment for held arrow keys.
+- **Order:** one request at a time per setting. Controls that send to the same URL with the same method, name and
+  `data-wl-payload` are one setting (two switches for it, or one button per choice), so answers cannot overtake each
+  other. While a request runs only the newest value of switches, sliders, selects and text waits, whichever control it
+  came from; a control whose value was replaced then shows what was saved. Plain buttons are actions of their own: every
+  one clicked is sent, in the order of the clicks (a double click once). A slider waits a moment for held arrow keys.
+  The other controls of a setting are not changed to match.
 - **Failure:** any error, `{ "ok": false, "message": "…" }` or a redirect puts the control back to the last value the
   server confirmed and shows a toast. Text someone typed is not taken away: it stays, marked as not saved. After a lost connection the server may have saved all the same.
 - **Success:** any other 2xx answer. `{ "value": … }` corrects the control, `message` shows a toast and `commands` run.
 - **Feedback:** `data-wl-save-state` is `saving`, `saved` or `failed` on the control, `[data-wl-save-status]` in the same
-  field shows it as text (`data-wl-save-saving`, `-saved`, `-failed` change the words), and it is announced to screen
+  field shows it as text (`data-wl-save-saving`, `-saved`, `-failed` change the words for one control;
+  [`client.saveFailed`](#failure-messages) the failure text for the site), and it is announced to screen
   readers. The control is never disabled, so it keeps the focus.
 - **Events** on the control: `wl:save` (cancelable), `wl:save-success`, `wl:save-error`. `WebLogic.save(element)` saves now.
 
 Keep these controls outside a `data-wl-form`, which would send them again. Radio buttons, files, passwords and multiple
 selects are not supported. Without JavaScript nothing is saved, so offer a form where that matters.
+
+## Failure messages
+
+The client's own failure messages are English. Give your [localizer](localization.md) a `client.{key}` text to replace
+one; the page configuration carries the ones it has in the request's culture:
+
+| Key | English |
+| --- | --- |
+| `client.saveFailed` | Not saved |
+| `client.timeout` | The request timed out. |
+| `client.failed` | Something went wrong. Please try again. |
+| `client.actionFailed` | The action failed. |
+| `client.dashboardReloaded` | This dashboard was changed elsewhere and has been reloaded. |
+| `client.dashboardFailed` | The dashboard could not be saved. |
+| `client.passkeyFailed` | The passkey could not be used. |
+| `client.networkError` | Network error |
+| `client.requestFailed` | Request failed ({status}) |
+
+The last two stand in when an error answer has no title of its own. A message the server sends is shown as it is.
 
 ## UI kits and handlers
 

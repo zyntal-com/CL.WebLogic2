@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Bus, parseConfig, defaultConfig, takeFlash } from '../../src/CL.WebLogic/Client/src/core.js';
+import { Bus, parseConfig, defaultConfig, defaultTexts, takeFlash, textOf } from '../../src/CL.WebLogic/Client/src/core.js';
+import { parseProblem } from '../../src/CL.WebLogic/Client/src/http.js';
 import { isLocalUrl, isSameOrigin, toLocalPath } from '../../src/CL.WebLogic/Client/src/url.js';
 
 test('parseConfig merges defaults and survives garbage', () => {
@@ -43,4 +44,16 @@ test('same-origin helpers', () => {
   assert.equal(isSameOrigin('https://evil.test/x', 'https://site.test'), false);
   assert.equal(toLocalPath('https://site.test/a?b#c', 'https://site.test'), '/a?b#c');
   assert.equal(toLocalPath('https://evil.test/a', 'https://site.test'), null);
+});
+
+test('the failure texts are English unless the configuration has its own', () => {
+  assert.equal(textOf({}, 'timeout'), defaultTexts.timeout);
+  assert.equal(textOf({ texts: null }, 'saveFailed'), 'Not saved');
+  assert.equal(textOf({ texts: { saveFailed: '' } }, 'saveFailed'), 'Not saved');
+  assert.equal(textOf({ texts: { saveFailed: 'Ikke gemt' } }, 'saveFailed'), 'Ikke gemt');
+  assert.equal(parseProblem(500, null).title, 'Request failed (500)');
+  const config = { texts: { requestFailed: 'Fejl {status}', networkError: 'Netværksfejl' } };
+  assert.equal(parseProblem(500, null, config).title, 'Fejl 500');
+  assert.equal(parseProblem(0, null, config).title, 'Netværksfejl');
+  assert.equal(parseProblem(400, { title: 'From the server' }, config).title, 'From the server');
 });

@@ -11,6 +11,7 @@ public sealed class WebAuditLog : IWebAuditLog
     private readonly WebLogicConfigHolder _config;
     private readonly IWebIpHasher _ipHasher;
     private readonly TimeProvider _time;
+    private readonly int _capacity;
     private long _dropped;
 
     /// <summary>Creates the queue (capacity from <c>Security.Audit.QueueCapacity</c>, fixed at startup).</summary>
@@ -19,7 +20,8 @@ public sealed class WebAuditLog : IWebAuditLog
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _ipHasher = ipHasher ?? throw new ArgumentNullException(nameof(ipHasher));
         _time = time ?? TimeProvider.System;
-        var options = new BoundedChannelOptions(Math.Max(100, config.Current.Security.Audit.QueueCapacity))
+        _capacity = Math.Max(100, config.Current.Security.Audit.QueueCapacity);
+        var options = new BoundedChannelOptions(_capacity)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true
@@ -35,6 +37,18 @@ public sealed class WebAuditLog : IWebAuditLog
 
     /// <summary>Entries waiting for the sink (for the queue-length metric).</summary>
     internal int QueueLength => _channel.Reader.Count;
+
+    /// <summary>
+    /// Whether a per-request entry may be queued. Request entries only use half of the queue, so ordinary traffic never
+    /// pushes security events out of it; one that is turned away is counted as dropped.
+    /// </summary>
+    internal bool HasRoomForRequest()
+    {
+        if (_channel.Reader.Count < _capacity / 2)
+            return true;
+        Interlocked.Increment(ref _dropped);
+        return false;
+    }
 
     /// <inheritdoc/>
     public void Record(WebAuditEntry entry)

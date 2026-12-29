@@ -11,7 +11,8 @@ namespace CL.WebLogic.Theming.Services;
 /// Renders browser error pages from the theme: <c>errors/{status}.html</c>, then
 /// <c>errors/error.html</c>. API / JSON clients, themes without error templates and template
 /// failures fall back to <see cref="DefaultErrorPageRenderer"/>.
-/// Model: <c>status_code</c>, <c>reason</c>, <c>trace_id</c> and (Development only) <c>error_message</c>.
+/// Model: <c>status_code</c>, <c>reason</c>, <c>trace_id</c>, <c>wait</c> (the response's <c>Retry-After</c> seconds,
+/// e.g. on 429) and (Development only) <c>error_message</c>.
 /// </summary>
 public sealed class ThemedErrorPageRenderer : IWebErrorPageRenderer
 {
@@ -51,6 +52,8 @@ public sealed class ThemedErrorPageRenderer : IWebErrorPageRenderer
                     ["status_code"] = statusCode,
                     ["reason"] = ReasonPhrases.GetReasonPhrase(statusCode),
                     ["trace_id"] = httpContext.TraceIdentifier,
+                    ["wait"] = int.TryParse(httpContext.Response.Headers.RetryAfter, System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out var wait) ? wait : null,
                     ["error_message"] = exception is not null && _environment.IsDevelopment() ? exception.Message : null,
                     ["page_title"] = $"{statusCode} {ReasonPhrases.GetReasonPhrase(statusCode)}"
                 }

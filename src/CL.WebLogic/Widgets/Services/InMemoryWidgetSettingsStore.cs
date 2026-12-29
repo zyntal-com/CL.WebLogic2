@@ -3,9 +3,16 @@ using CL.WebLogic.Widgets.Models;
 
 namespace CL.WebLogic.Widgets.Services;
 
-/// <summary>Development default: settings in memory (lost on restart; a warning is logged outside Development).</summary>
-public sealed class InMemoryWidgetSettingsStore : IWebWidgetSettingsStore, Security.Services.IWebDevelopmentStore
+/// <summary>Development default: settings in memory (lost on restart; outside Development the first save logs a warning).</summary>
+public sealed class InMemoryWidgetSettingsStore : IWebWidgetSettingsStore, Security.Services.IWebDevelopmentStore, Security.Services.IWebWarnOnFirstSave
 {
+    private Action? _firstSave;
+
+    Action? Security.Services.IWebWarnOnFirstSave.FirstSave
+    {
+        set => _firstSave = value;
+    }
+
     private const int MaxInstances = 10000;
     private readonly ConcurrentDictionary<(string Owner, string Instance), WebWidgetSettings> _settings = new();
 
@@ -17,6 +24,7 @@ public sealed class InMemoryWidgetSettingsStore : IWebWidgetSettingsStore, Secur
     public ValueTask SaveAsync(WebWidgetSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        Interlocked.Exchange(ref _firstSave, null)?.Invoke();
         var key = (settings.OwnerKey, settings.InstanceId);
         if (_settings.Count >= MaxInstances && !_settings.ContainsKey(key))
             throw new InvalidOperationException("The in-memory widget settings store is full; supply a real IWebWidgetSettingsStore.");

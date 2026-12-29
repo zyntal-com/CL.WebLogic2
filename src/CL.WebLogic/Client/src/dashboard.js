@@ -7,6 +7,7 @@
  * buttons toggle it.
  */
 
+import { textOf } from './core.js';
 import { isLocalUrl, isSameOrigin } from './url.js';
 
 /**
@@ -37,9 +38,9 @@ export function readLayout(dashboard) {
 }
 
 /**
- * @param {{ http: any, ui: any, bus: any, swap: Function, enhance: (root: Element) => void, unmount: (root: Element) => void, root?: Document | Element }} services
+ * @param {{ http: any, ui: any, bus: any, swap: Function, enhance: (root: Element) => void, unmount: (root: Element) => void, root?: Document | Element, config?: any }} services
  */
-export function createDashboard({ http, ui, bus, swap, enhance, unmount, root: eventRoot }) {
+export function createDashboard({ http, ui, bus, swap, enhance, unmount, root: eventRoot, config }) {
   const events = eventRoot || document;
   const handlers = {
     click: (event) => onClick(event),
@@ -125,10 +126,10 @@ export function createDashboard({ http, ui, bus, swap, enhance, unmount, root: e
     } catch (error) {
       if (error && error.name === 'AbortError') return null; // cancelled on purpose: nothing to report
       if (error && error.status === 409) {
-        ui.toast('This dashboard was changed elsewhere and has been reloaded.', 'warning');
+        ui.toast(textOf(config, 'dashboardReloaded'), 'warning');
         await reload(dashboard);
       } else {
-        ui.toast((error && error.problem && (error.problem.detail || error.problem.title)) || 'The dashboard could not be saved.', 'danger');
+        ui.toast((error && error.problem && (error.problem.detail || error.problem.title)) || textOf(config, 'dashboardFailed'), 'danger');
       }
       bus.emit('dashboard:error', { dashboard, error });
       return null;

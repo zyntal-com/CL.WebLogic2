@@ -11,10 +11,35 @@ export const defaultConfig = Object.freeze({
   csrfField: '__wl_csrf',
   csrfUrl: '/_weblogic/csrf',
   navigation: true,
+  reauthRedirect: false,
   debug: false,
   realtime: null,
-  flash: null
+  flash: null,
+  texts: null
 });
+
+/** The client's own failure messages in English; the page configuration's `texts` replaces single ones. */
+export const defaultTexts = Object.freeze({
+  saveFailed: 'Not saved',
+  timeout: 'The request timed out.',
+  failed: 'Something went wrong. Please try again.',
+  actionFailed: 'The action failed.',
+  dashboardReloaded: 'This dashboard was changed elsewhere and has been reloaded.',
+  dashboardFailed: 'The dashboard could not be saved.',
+  passkeyFailed: 'The passkey could not be used.',
+  networkError: 'Network error',
+  requestFailed: 'Request failed ({status})'
+});
+
+/**
+ * @param {{ texts?: Record<string, string> | null } | null | undefined} config Read on every call: navigation replaces it.
+ * @param {keyof typeof defaultTexts} key
+ * @returns {string}
+ */
+export function textOf(config, key) {
+  const own = config?.texts?.[key];
+  return typeof own === 'string' && own ? own : defaultTexts[key];
+}
 
 const FLASH_VARIANTS = ['success', 'info', 'warning', 'danger'];
 
@@ -82,11 +107,11 @@ export class Bus {
   }
 
   /**
-   * Publishes an event.
+   * Publishes an event; false when a handler called preventDefault() on it.
    * @param {string} type
    * @param {any} [detail]
    */
   emit(type, detail) {
-    this.#target.dispatchEvent(new CustomEvent(type, { detail }));
+    return this.#target.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));
   }
 }

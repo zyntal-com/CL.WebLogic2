@@ -1,7 +1,12 @@
+using System.Globalization;
 using CL.WebLogic.Client.Services;
 using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Configuration.Services;
+using CL.WebLogic.Localization.Services;
 using CL.WebLogic.Runtime.Models;
+using CL.WebLogic.Runtime.Services;
+using CL.WebLogic.Templates.Rendering;
+using CL.WebLogic.UiKits.Services;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 
@@ -9,6 +14,11 @@ namespace CL.WebLogic.Tests.Client;
 
 public sealed class ClientScriptProviderTests
 {
+    [Fact]
+    public void The_constructor_without_a_localizer_is_still_there() => // assemblies built against it call exactly this one
+        Assert.NotNull(typeof(ClientScriptProvider).GetConstructor([typeof(ClientAssetCatalog), typeof(WebLogicConfigHolder), typeof(IHostEnvironment),
+            typeof(WebFlash), typeof(WebUiKitRegistry), typeof(ITemplateAssetUrlResolver)]));
+
     private sealed class Env : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = Environments.Production;
@@ -35,6 +45,32 @@ public sealed class ClientScriptProviderTests
         var swapped = provider.ConfigJson("", true, "layouts/main");
         Assert.NotEqual(first, swapped);
         Assert.Contains("X-Other-Csrf", swapped, StringComparison.Ordinal);
+    }
+
+    private sealed class Texts : IWebTextLocalizer
+    {
+        public Dictionary<string, string> Values { get; } = [];
+
+        public string GetText(string key, CultureInfo? culture = null) => Values.GetValueOrDefault(key, key);
+    }
+
+    [Fact]
+    public void ConfigJson_carries_the_localized_failure_texts_and_follows_changes()
+    {
+        var texts = new Texts();
+        var provider = new ClientScriptProvider(new ClientAssetCatalog(), new WebLogicConfigHolder(new WebLogicConfig()), new Env(), localizer: texts);
+
+        var english = provider.ConfigJson("", true, null);
+        Assert.Contains("\"texts\":null", english, StringComparison.Ordinal);
+
+        texts.Values["client.saveFailed"] = "Ikke gemt";
+        var danish = provider.ConfigJson("", true, null);
+        Assert.Contains("\"texts\":{\"saveFailed\":\"Ikke gemt\"}", danish, StringComparison.Ordinal);
+        Assert.Same(danish, provider.ConfigJson("", true, null));
+        Assert.Contains("Ikke gemt", provider.ConfigJson("", true, null, new WebFlashMessage("Saved", "success")), StringComparison.Ordinal);
+
+        texts.Values.Clear();
+        Assert.Equal(english, provider.ConfigJson("", true, null));
     }
 
     [Fact]

@@ -5,6 +5,7 @@
 import { Bus, readConfig, takeFlash } from './core.js';
 import { createCommands } from './commands.js';
 import { createDashboard } from './dashboard.js';
+import { createFilterForms } from './filterforms.js';
 import { append, el, parseHtml, qs, qsa, readJson, setBusy, swap } from './dom.js';
 import { createForms } from './forms.js';
 import { createHttp } from './http.js';
@@ -12,6 +13,7 @@ import { createModules } from './modules.js';
 import { createNavigation } from './navigation.js';
 import { createPasskeys } from './passkeys.js';
 import { bindRanges } from './range.js';
+import { createReauthentication } from './reauth.js';
 import { createRealtime } from './realtime.js';
 import { createSave } from './save.js';
 import { createUi } from './ui.js';
@@ -23,7 +25,9 @@ function create() {
   const config = readConfig(document);
   const bus = new Bus();
   const ui = createUi({ config });
-  const http = createHttp({ config });
+  // navigate comes later; a request can only be refused once everything is here.
+  const refused = createReauthentication({ bus, config, navigate: (url) => navigate(url) });
+  const http = createHttp({ config, onRefused: refused });
   const api = {};
   const modules = createModules(api);
   const enhance = (root) => {
@@ -56,12 +60,13 @@ function create() {
   };
   const navigate = (url, options) => navigation.navigate(url, options);
   const commands = createCommands({ ui, navigate, swap, enhance, unmount: modules.unmount });
-  const forms = createForms({ http, ui, commands, bus, navigate, config, unmount: modules.unmount });
-  const widgets = createWidgets({ http, commands, ui, bus, swap, enhance, unmount: modules.unmount });
+  const forms = createForms({ http, ui, commands, bus, navigate, config, mount: modules.mount, unmount: modules.unmount });
+  const widgets = createWidgets({ http, commands, ui, bus, config, swap, enhance, unmount: modules.unmount });
   const save = createSave({ http, ui, commands, bus, config });
-  const dashboard = createDashboard({ http, ui, bus, swap, enhance, unmount: modules.unmount });
+  const dashboard = createDashboard({ http, ui, bus, config, swap, enhance, unmount: modules.unmount });
   const realtime = createRealtime({ bus, config });
-  const passkeys = createPasskeys({ http, ui, bus, commands, navigate });
+  const passkeys = createPasskeys({ http, ui, bus, commands, navigate, config });
+  const filterForms = createFilterForms({ navigate, config });
   let started = false;
 
   function start() {
@@ -75,6 +80,7 @@ function create() {
       }
     }
     navigation.start();
+    filterForms.start();
     enhance(document.body);
     showFlash();
     if (config.realtime && config.realtime.autoConnect) realtime.connect();

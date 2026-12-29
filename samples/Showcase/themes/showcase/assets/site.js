@@ -64,6 +64,7 @@
     });
     const count = () => document.querySelectorAll('.site-lanes [data-count]').forEach((badge) => { badge.textContent = document.querySelectorAll(`.site-lanes [data-list="${badge.dataset.count}"] > [data-id]`).length; });
     document.addEventListener('wui:drop', () => setTimeout(count));
+    document.addEventListener('wui:dropfailed', count);
 
     // Orders changed somewhere: load the list of what happened again.
     wl.modules.define('activity', (element) => wl.realtime.subscribe('showcase.orders', () => {

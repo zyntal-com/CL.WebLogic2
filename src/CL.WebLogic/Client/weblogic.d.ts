@@ -8,6 +8,8 @@ export interface WebLogicConfig {
   csrfField: string;
   csrfUrl: string;
   navigation: boolean;
+  /** Go to the login page when a request is refused because the sign-in is too old (client.redirectOnReauthentication). */
+  reauthRedirect: boolean;
   debug: boolean;
   realtime: RealtimeSettings | null;
   /** The UI kit (null: plain), and its name with the kits it extends. */
@@ -15,6 +17,8 @@ export interface WebLogicConfig {
   uiKitChain: string[];
   /** One-shot message carried from a plain form post; shown as a toast at start, then cleared. */
   flash: { message: string; variant: 'success' | 'info' | 'warning' | 'danger' } | null;
+  /** The client's failure messages where the site's text localizer has its own (null: English). */
+  texts: Partial<Record<'saveFailed' | 'timeout' | 'failed' | 'actionFailed' | 'dashboardReloaded' | 'dashboardFailed' | 'passkeyFailed' | 'networkError' | 'requestFailed', string>> | null;
 }
 
 export interface RealtimeSettings {
@@ -59,6 +63,8 @@ export interface RequestOptions {
   retryCsrf?: boolean;
   /** Let the request finish when the page is left (small bodies only). */
   keepalive?: boolean;
+  /** The page asked by itself (a timed refresh): a refusal for an old sign-in never leaves the page. */
+  background?: boolean;
 }
 
 export interface HttpResult<T = unknown> {
@@ -76,6 +82,19 @@ export interface Http {
   setToken(token: string | null): void;
   /** Cancels the request with this key that is in flight now (queued writes still run). */
   abort(key: string): void;
+  /** Used by uploads, which do not go through request(); reports a refused request of this site. */
+  refused?(refused: { status: number; header(name: string): string | null; url: string; background?: boolean }): void;
+}
+
+/** The detail of the `auth:reauthenticate` bus event; preventDefault() on the event keeps the person on the page. */
+export interface ReauthenticationRequired {
+  /** The refused request. */
+  url: string;
+  /** This page, to come back to. */
+  returnUrl: string;
+  /** The login page with reauth=1 and returnUrl, or null when the server did not name one. */
+  confirmUrl: string | null;
+  background: boolean;
 }
 
 export type Variant = 'success' | 'info' | 'warning' | 'danger' | 'error' | 'primary' | 'secondary';
@@ -216,7 +235,8 @@ export interface Passkeys {
 export interface Bus {
   on(type: string, handler: (detail: any, event: CustomEvent) => void): () => void;
   once(type: string, handler: (detail: any) => void): () => void;
-  emit(type: string, detail?: unknown): void;
+  /** False when a handler called preventDefault() on the event. */
+  emit(type: string, detail?: unknown): boolean;
 }
 
 export interface WebLogicApi {
@@ -268,7 +288,7 @@ export interface WebLogicApi {
   readonly realtime: Realtime;
   readonly passkeys: Passkeys;
   /** Navigates within the site; another site's URL is ignored unless options.external is true. */
-  navigate(url: string, options?: { external?: boolean }): Promise<boolean>;
+  navigate(url: string, options?: { external?: boolean; replace?: boolean; scroll?: boolean; focus?(shell: Element): HTMLElement | null }): Promise<boolean>;
   enhance(root: Element): void;
   readonly url: { isLocalUrl(url: unknown): boolean; isSameOrigin(url: string, origin: string): boolean };
   start(): void;

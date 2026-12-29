@@ -188,8 +188,10 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
   /**
    * Navigates to url (partially when possible). Resolves true when the shell was swapped.
    * @param {string} url
-   * @param {{ replace?: boolean, history?: 'push' | 'none', scroll?: boolean, external?: boolean }} [options]
+   * @param {{ replace?: boolean, history?: 'push' | 'none', scroll?: boolean, external?: boolean,
+   *           focus?: (shell: Element) => HTMLElement | null }} [options]
    *   external: true to allow another site (otherwise such a URL is ignored).
+   *   focus: the element of the new page to focus instead of its heading.
    */
   async function navigate(url, options = {}) {
     const target = new URL(url, globalThis.location.href);
@@ -241,7 +243,7 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
       if (options.history !== 'none') history[options.replace ? 'replaceState' : 'pushState']({ wl: true }, '', address);
       current = pageUrl(globalThis.location.href);
       afterSwap(shell);
-      settle(shell, target.hash, options.scroll !== false);
+      settle(shell, target.hash, options.scroll !== false, options.focus);
       // document: the rest of the fetched page (inert; shell and head nodes have moved), for parts outside the shell.
       bus.emit('navigate:end', { url: address, shell, status: response.status, document: next });
       return true;
@@ -272,15 +274,17 @@ export function createNavigation({ bus, ui, config, beforeSwap, afterSwap, onCon
     }
   }
 
-  function settle(shell, hash, scroll) {
+  function settle(shell, hash, scroll, focus) {
     if (scroll) {
       const anchor = hash ? document.getElementById(decodeHash(hash.slice(1))) : null;
       if (anchor) anchor.scrollIntoView();
       else globalThis.scrollTo(0, 0);
     }
-    const heading = shell.querySelector('h1');
-    const focusTarget = heading || shell;
-    if (!focusTarget.hasAttribute('tabindex')) focusTarget.setAttribute('tabindex', '-1');
+    let focusTarget = focus?.(shell);
+    if (!focusTarget) {
+      focusTarget = shell.querySelector('h1') || shell;
+      if (!focusTarget.hasAttribute('tabindex')) focusTarget.setAttribute('tabindex', '-1');
+    }
     focusTarget.focus({ preventScroll: true });
     ui.announce(document.title);
   }

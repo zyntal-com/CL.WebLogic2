@@ -48,10 +48,10 @@ export function isHidden(form, name) {
 }
 
 /**
- * @param {{ http: any, ui: any, config: any, unmount?: (root: Element) => void }} services
- *   unmount: cleans up the modules of a repeater item before it is removed.
+ * @param {{ http: any, ui: any, config: any, mount?: (root: Element) => void, unmount?: (root: Element) => void }} services
+ *   mount and unmount: start the modules of an added repeater item, and clean them up before it is removed.
  */
-export function createFormExtras({ http, ui, config, unmount = () => {} }) {
+export function createFormExtras({ http, ui, config, mount = () => {}, unmount = () => {} }) {
   /** Applies every show-when condition of the form. */
   function refresh(form) {
     // Repeat until stable so chains (A shows B shows C) settle in one call.
@@ -108,6 +108,7 @@ export function createFormExtras({ http, ui, config, unmount = () => {} }) {
     items.append(fragment);
     bindRanges(item);
     updateButtons(repeater);
+    mount(item);
     return item;
   }
 
@@ -151,7 +152,7 @@ export function createFormExtras({ http, ui, config, unmount = () => {} }) {
     }
     const url = `${config.basePath}/_weblogic/forms/${encodeURIComponent(formId)}/validate/${encodeURIComponent(name)}`;
     try {
-      const { data: result } = await http.request(url, { method: 'POST', form: data, key: `remote:${formId}:${name}` });
+      const { data: result } = await http.request(url, { method: 'POST', form: data, key: `remote:${formId}:${name}`, background: true });
       const message = result && Array.isArray(result.errors) && result.errors.length > 0 ? String(result.errors[0]) : null;
       ui.fieldError(form, name, message);
       return message;
@@ -204,7 +205,7 @@ export function createFormExtras({ http, ui, config, unmount = () => {} }) {
       if (term.length < Number(input.getAttribute('data-wl-autocomplete-min') || 1)) return close();
       const query = new URLSearchParams({ q: term, form: form.getAttribute('data-wl-form') || '', field: input.name });
       try {
-        const { data } = await http.request(`${config.basePath}/_weblogic/forms/options/${encodeURIComponent(provider)}?${query}`, { key: 'ac:' + listId });
+        const { data } = await http.request(`${config.basePath}/_weblogic/forms/options/${encodeURIComponent(provider)}?${query}`, { key: 'ac:' + listId, background: true });
         const items = (data && Array.isArray(data.options) ? data.options : []).slice(0, MAX_OPTIONS);
         list.replaceChildren(...items.map((item, i) =>
           kitElement(kit.option, 'li', { class: item.disabled ? kit.disabledClass : null, id: `${listId}-${i}`, role: 'option', 'aria-selected': 'false', 'data-value': String(item.value ?? ''), 'aria-disabled': item.disabled ? 'true' : null },

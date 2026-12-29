@@ -47,6 +47,7 @@ public static class ShowcaseSetup
         web.Services.AddSingleton(_ => new JsonFile<LayoutState>(Path.Combine(paths.Folder("shop"), "layouts.json"), () => new LayoutState()));
         web.Services.AddSingleton<ShopNames>();
         web.Services.AddSingleton<CallTimes>();
+        web.AddBookings();
         web.Services.AddSingleton<SmartHouse>();
         web.Services.AddSingleton<HouseSimulation>();
         web.Services.AddHostedService(services => services.GetRequiredService<HouseSimulation>());

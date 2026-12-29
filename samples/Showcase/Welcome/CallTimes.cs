@@ -1,60 +1,41 @@
+using CL.WebLogic.Booking.Models;
+
 namespace Showcase.Welcome;
 
 /// <summary>
-/// The times somebody can be called. A chosen time is held for a while, so nobody takes it while the form is finished.
-/// Kept in memory: it is a sample's calendar.
+/// The times this shop can call somebody. Which of them are still free, and who holds one, is WebLogic's bookings
+/// (<c>web.AddBookings()</c>).
 /// </summary>
 public sealed class CallTimes
 {
-    private static readonly TimeSpan HoldFor = TimeSpan.FromMinutes(10);
     private const int DaysAhead = 60;
-    private const int MostHolds = 2000;
-    private readonly Dictionary<(DateOnly Day, TimeOnly Time), (string Who, DateTimeOffset Until)> _held = [];
-    private readonly Lock _lock = new();
     private readonly TimeProvider _time;
 
     /// <summary>Creates the calendar.</summary>
     public CallTimes(TimeProvider time) => _time = time;
 
-    /// <summary>How many times each day of a month has left for this visitor; full days are left out.</summary>
-    public IReadOnlyDictionary<string, int> Month(int year, int month, string who)
+    /// <summary>The times offered on a day: half hours from 9 to 15 on the working days ahead.</summary>
+    public IEnumerable<WebBookingTime> Offered(DateOnly day)
     {
-        var days = new Dictionary<string, int>();
-        // By number: the day after the last month there is cannot be written.
-        foreach (var number in Enumerable.Range(1, DateTime.DaysInMonth(year, month)))
-            if (new DateOnly(year, month, number) is var day && Free(day, who) is { Count: > 0 } free)
-                days[day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)] = free.Count;
-        return days;
-    }
-
-    /// <summary>The free times of a day.</summary>
-    public IReadOnlyList<TimeOnly> Free(DateOnly day, string who)
-    {
-        var now = _time.GetLocalNow();
-        var today = DateOnly.FromDateTime(now.DateTime);
+        var today = DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
         if (day <= today || day > today.AddDays(DaysAhead) || day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || day is { Month: 12, Day: 24 or 25 or 26 or 31 } or { Month: 1, Day: 1 })
             return [];
-        lock (_lock)
-            return [.. Enumerable.Range(0, 13).Select(i => new TimeOnly(9, 0).AddMinutes(i * 30))
-                .Where(time => !Busy(day, time) && !(_held.TryGetValue((day, time), out var hold) && hold.Until > now && hold.Who != who))];
+        return Enumerable.Range(0, 13).Select(i => new TimeOnly(9, 0).AddMinutes(i * 30)).Where(time => !Busy(day, time)).Select(time => At(day, time));
     }
 
-    /// <summary>Holds a time for a visitor and lets go of the one held before; false when somebody was faster.</summary>
-    public bool Hold(DateOnly day, TimeOnly time, string who, bool forGood = false)
+    /// <summary>The offered times of a month.</summary>
+    public IEnumerable<WebBookingTime> Month(int year, int month) =>
+        // By number: the day after the last month there is cannot be written.
+        Enumerable.Range(1, DateTime.DaysInMonth(year, month)).SelectMany(number => Offered(new DateOnly(year, month, number)));
+
+    /// <summary>The offered time that begins then, or null: only an offered time is ever held.</summary>
+    public WebBookingTime? Find(DateOnly day, TimeOnly time) => Offered(day).FirstOrDefault(t => TimeOnly.FromDateTime(t.Start.DateTime) == time);
+
+    private WebBookingTime At(DateOnly day, TimeOnly time)
     {
-        if (!Free(day, who).Contains(time))
-            return false;
-        var now = _time.GetLocalNow();
-        lock (_lock)
-        {
-            foreach (var old in _held.Where(h => h.Value.Until <= now || h.Value.Who == who).Select(h => h.Key).ToList())
-                _held.Remove(old);
-            if (_held.Count >= MostHolds || _held.ContainsKey((day, time)))
-                return false;
-            // For good belongs to nobody any more: the same visitor can book again without letting go of it.
-            _held[(day, time)] = forGood ? ("booked", DateTimeOffset.MaxValue) : (who, now + HoldFor);
-            return true;
-        }
+        var local = day.ToDateTime(time);
+        var start = new DateTimeOffset(local, _time.LocalTimeZone.GetUtcOffset(local));
+        return new WebBookingTime("call", start, start.AddMinutes(30));
     }
 
     /// <summary>Other appointments, made up but always the same.</summary>

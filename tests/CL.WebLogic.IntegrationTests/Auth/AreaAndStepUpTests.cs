@@ -58,6 +58,11 @@ public sealed class AreaAndStepUpTests
         var api = await host.Client.GetAsync("/account/api/delete");
         Assert.Equal(HttpStatusCode.Unauthorized, api.StatusCode);
         Assert.Contains("reauthentication_required", api.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);
+        Assert.Equal("/login?reauth=1", api.Headers.GetValues("X-WebLogic-Reauthenticate").Single());
+        // An area's API names the area's login page; an anonymous 401 names none.
+        var anonymous = await host.CreateClient().GetAsync("/account/api/delete");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.False(anonymous.Headers.Contains("X-WebLogic-Reauthenticate"));
 
         // Still signed in: refreshing the session does not count as proving the credentials again.
         Assert.Equal("True", await AuthTestSite.PostAsync(host.Client, "/auth/refresh", new { }));

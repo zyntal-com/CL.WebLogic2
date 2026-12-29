@@ -24,7 +24,8 @@ internal static class SelectorSyntax
     };
 
     /// <summary>
-    /// Parses <c>scope:path</c> or a bare <c>path</c>. A scope word that names an active loop
+    /// Parses <c>scope:path</c> or a bare <c>path</c>. A bare name that is an active loop alias is that loop's
+    /// item. A scope word that names an active loop
     /// alias becomes an alias selector; any other unknown scope word returns null.
     /// </summary>
     public static TemplateSelector? TryParseSelector(string raw, Func<string, bool> isAlias)
@@ -32,7 +33,11 @@ internal static class SelectorSyntax
         var selector = (raw ?? string.Empty).Trim();
         var separator = selector.IndexOf(':');
         if (separator < 0)
-            return new TemplateSelector(TemplateScope.None, selector);
+        {
+            return isAlias(selector)
+                ? new TemplateSelector(TemplateScope.Alias, string.Empty, selector)
+                : new TemplateSelector(TemplateScope.None, selector);
+        }
 
         var word = selector.Substring(0, separator).Trim();
         var key = selector.Substring(separator + 1).Trim();
@@ -102,6 +107,10 @@ internal static class SelectorSyntax
         }
         return alternatives.Count == 1 ? alternatives[0] : new OrCondition(alternatives);
     }
+
+    /// <summary>The whitespace-separated words of a condition, quoted literals kept whole.</summary>
+    public static List<string> SplitWords(string expression) =>
+        Words(expression).ConvertAll(w => expression.Substring(w.Start, w.Length));
 
     // Whitespace-separated words of a condition, keeping quoted literals ('a b') whole.
     private static List<(int Start, int Length)> Words(string expr)

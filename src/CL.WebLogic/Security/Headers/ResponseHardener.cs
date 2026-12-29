@@ -103,7 +103,9 @@ public sealed class ResponseHardener
         headers.Remove("X-Powered-By");
         Set(headers, "Referrer-Policy", config.ReferrerPolicy);
         Set(headers, "Permissions-Policy", config.PermissionsPolicy);
-        Set(headers, "Cross-Origin-Opener-Policy", config.CrossOriginOpenerPolicy);
+        // Browsers ignore it, with a console error, on a page whose origin they do not trust: plain HTTP off this machine.
+        Set(headers, "Cross-Origin-Opener-Policy",
+            Sessions.WebSessionCookies.IsSecure(httpContext) || IsLoopback(httpContext.Request.Host.Host) ? config.CrossOriginOpenerPolicy : "");
         Set(headers, "Cross-Origin-Resource-Policy", config.CrossOriginResourcePolicy);
         if (config.FrameAncestors.Count == 0)
             headers["X-Frame-Options"] = "DENY";
@@ -129,6 +131,10 @@ public sealed class ResponseHardener
             headers.Pragma = "no-cache";
         }
 
+        // Nor is one made for this visitor alone (holding and booking times), for any cache on the way.
+        if (Caching.Services.WebResponsePrivacy.IsMarkedPersonal(httpContext))
+            headers.CacheControl = "private, no-store";
+
         foreach (var (name, value) in security.HeaderOverrides)
         {
             _context.Logger.Debug($"Security header '{name}' overridden for {httpContext.Request.Path} [{httpContext.TraceIdentifier}]");
@@ -136,6 +142,11 @@ public sealed class ResponseHardener
             else headers[name] = value;
         }
     }
+
+    // "localhost", "*.localhost" and loopback addresses are trustworthy to browsers without TLS.
+    private static bool IsLoopback(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+        || (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var address) && System.Net.IPAddress.IsLoopback(address));
 
     private static bool RequiresSignIn(WebRouteMetadata route) =>
         !route.AllowAnonymous || route.HasAccessRequirements;

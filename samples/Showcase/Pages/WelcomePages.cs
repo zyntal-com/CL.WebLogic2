@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using CL.WebLogic.Booking.Services;
 using CL.WebLogic.Realtime.Models;
 using CL.WebLogic.Realtime.Services;
 using CL.WebLogic.Results;
@@ -17,7 +18,6 @@ namespace Showcase.Pages;
 public sealed class WelcomePages : IWebContributor
 {
     private const string Template = "templates/welcome";
-    private const string VisitorCookie = "welcome_visitor";
     private static readonly Dictionary<string, string> Slips = new(StringComparer.OrdinalIgnoreCase)
     {
         ["gmial.com"] = "gmail.com", ["gmai.com"] = "gmail.com", ["gmail.con"] = "gmail.com", ["hotmial.com"] = "hotmail.com", ["hotmail.con"] = "hotmail.com", ["outlok.com"] = "outlook.com", ["yaho.com"] = "yahoo.com"
@@ -25,13 +25,15 @@ public sealed class WelcomePages : IWebContributor
 
     private readonly ShopNames _names;
     private readonly CallTimes _times;
+    private readonly WebBookings _bookings;
     private readonly WebRealtimeHub _hub;
 
     /// <summary>Creates the contributor.</summary>
-    public WelcomePages(ShopNames names, CallTimes times, WebRealtimeHub hub)
+    public WelcomePages(ShopNames names, CallTimes times, WebBookings bookings, WebRealtimeHub hub)
     {
         _names = names;
         _times = times;
+        _bookings = bookings;
         _hub = hub;
     }
 
@@ -41,7 +43,7 @@ public sealed class WelcomePages : IWebContributor
         ArgumentNullException.ThrowIfNull(builder);
         builder.MapPage("/welcome", (r, _) =>
         {
-            Visitor(r);
+            _bookings.Visitor(r); // the cookie is there before the calendar asks
             return ValueTask.FromResult<WebResult>(WebResult.Page(Template, null, PageMeta.Title("Welcome")));
         }).AllowAnonymous();
         builder.MapPage("/welcome", SendAsync, "POST").AllowAnonymous().WithRateLimit("forms");
@@ -50,7 +52,7 @@ public sealed class WelcomePages : IWebContributor
         builder.MapApi("/welcome/postcode", (r, _) => ValueTask.FromResult<WebResult>(Postcodes.Find(r.GetQuery(nameof(WelcomeForm.Postcode))) is { } city
             ? WebResult.Json(new { ok = true, values = new { City = city }, message = city })
             : WebResult.Json(new { ok = true, message = "We do not know this postcode. Please write the city yourself." }))).AllowAnonymous();
-        builder.MapApi("/welcome/times", (r, _) => ValueTask.FromResult(Times(r))).AllowAnonymous();
+        builder.MapApi("/welcome/times", TimesAsync).AllowAnonymous();
         builder.MapApi("/welcome/hold", HoldAsync, "POST").AllowAnonymous().WithRateLimit("forms").WithBodyLimit(512);
         return Task.CompletedTask;
     }
@@ -67,14 +69,18 @@ public sealed class WelcomePages : IWebContributor
         return WebResult.Json(new { ok = true });
     }
 
-    private WebResult Times(WebRequestContext request)
+    private async ValueTask<WebResult> TimesAsync(WebRequestContext request, CancellationToken cancellationToken)
     {
-        var who = Visitor(request);
         if (DateOnly.TryParseExact(request.GetQuery("day"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
-            return WebResult.Json(new { times = _times.Free(day, who).Select(t => t.ToString("HH:mm", CultureInfo.InvariantCulture)) });
-        return DateOnly.TryParseExact(request.GetQuery("month") + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month)
-            ? WebResult.Json(new { days = _times.Month(month.Year, month.Month, who) })
-            : WebResult.Problem(400, "Which month?");
+        {
+            var free = await _bookings.FreeAsync(request, _times.Offered(day), cancellationToken).ConfigureAwait(false);
+            return WebResult.Json(new { times = free.Select(t => t.Start.ToString("HH:mm", CultureInfo.InvariantCulture)) });
+        }
+        if (!DateOnly.TryParseExact(request.GetQuery("month") + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month))
+            return WebResult.Problem(400, "Which month?");
+        // How many times each day has left; full days are left out.
+        var open = await _bookings.FreeAsync(request, _times.Month(month.Year, month.Month), cancellationToken).ConfigureAwait(false);
+        return WebResult.Json(new { days = open.GroupBy(t => t.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToDictionary(g => g.Key, g => g.Count()) });
     }
 
     private async ValueTask<WebResult> HoldAsync(WebRequestContext request, CancellationToken cancellationToken)
@@ -84,8 +90,11 @@ public sealed class WelcomePages : IWebContributor
             return body.ToProblem();
         if (body.Model is not { Day: { } day, Time: { } time })
             return WebResult.Problem(400, "Which time?");
-        if (!_times.Hold(day, time, Visitor(request)))
-            return WebResult.Problem(409, "Taken", "That time has just been taken. Choose another one.");
+        if (_times.Find(day, time) is not { } offered)
+            return WebResult.Problem(409, "Taken", "That time is not free. Choose another one.");
+        var held = await _bookings.HoldAsync(request, offered, cancellationToken).ConfigureAwait(false);
+        if (held.IsFailure)
+            return WebResult.Problem(WebErrorStatus.For(held.Error), "Taken", WebErrorStatus.Detail(held.Error));
         await TellAsync(cancellationToken).ConfigureAwait(false);
         return WebResult.NoContent();
     }
@@ -98,8 +107,13 @@ public sealed class WelcomePages : IWebContributor
         var form = submission.Model;
         if (submission.IsValid && !_names.IsFree(form.ShopName!))
             submission.AddError(nameof(WelcomeForm.ShopName), "Somebody has just taken this name. Choose another one.");
-        if (submission.IsValid && !_times.Hold(form.CallOn!.Value, form.CallAt!.Value, Visitor(request), forGood: true))
-            submission.AddError(nameof(WelcomeForm.CallAt), "That time has just been taken. Choose another one.");
+        if (submission.IsValid)
+        {
+            if (_times.Find(form.CallOn!.Value, form.CallAt!.Value) is not { } offered)
+                submission.AddError(nameof(WelcomeForm.CallAt), "That time is not free. Choose another one.");
+            else if (await _bookings.BookAsync(request, offered, cancellationToken).ConfigureAwait(false) is { IsFailure: true } refused)
+                submission.AddError(nameof(WelcomeForm.CallAt), WebErrorStatus.Detail(refused.Error));
+        }
         if (!submission.IsValid)
             return submission.Invalid(submission.Rejected ? null : "Please look at this answer again.", Template); // a rejected form says why itself
         _names.Take(form.ShopName!);
@@ -110,14 +124,4 @@ public sealed class WelcomePages : IWebContributor
     /// <summary>Every open calendar loads its free times again.</summary>
     private Task TellAsync(CancellationToken cancellationToken) =>
         _hub.PublishAsync(SmartHouse.LiveEvent, new { callTimes = RandomNumberGenerator.GetInt32(int.MaxValue) }, WebRealtimeAudience.Public, cancellationToken: cancellationToken);
-
-    /// <summary>Knows a visitor again without knowing who it is, so a time can be held.</summary>
-    private static string Visitor(WebRequestContext request)
-    {
-        if (request.GetCookie(VisitorCookie) is { Length: 32 } known && known.All(char.IsAsciiHexDigitLower))
-            return known;
-        var made = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
-        request.HttpContext.Response.Cookies.Append(VisitorCookie, made, new CookieOptions { HttpOnly = true, IsEssential = true, SameSite = SameSiteMode.Lax, Secure = request.IsHttps, MaxAge = TimeSpan.FromDays(1) });
-        return made;
-    }
 }

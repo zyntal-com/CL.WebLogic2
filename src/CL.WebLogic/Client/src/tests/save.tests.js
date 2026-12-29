@@ -6,7 +6,7 @@ import { assert, test, tick } from './testkit.js';
 const ok = (data = null) => ({ data, response: { url: location.href, redirected: false } });
 
 /** One module instance per test in its own element; its events do not reach the page's runtime, which listens too. */
-function setup(fixture, html, answer = async () => ok()) {
+function setup(fixture, html, answer = async () => ok(), config = {}) {
   const url = '/save-test';
   const scope = el('div');
   scope.append(parseHtml(html.replaceAll('URL', url)));
@@ -20,9 +20,9 @@ function setup(fixture, html, answer = async () => ok()) {
     return answer(options, sent.length);
   } };
   const ui = { toast: (message, variant) => toasts.push(`${variant}: ${message}`), announce: (message) => said.push(message), confirm: async () => ui.answer, answer: true };
-  const save = createSave({ http, ui, commands: { run: () => {} }, bus: new Bus(), config: {}, scope });
+  const save = createSave({ http, ui, commands: { run: () => {} }, bus: new Bus(), config, scope });
   save.bind(scope);
-  return { sent, toasts, said, ui, save, control: scope.querySelector('[data-wl-save]') };
+  return { sent, toasts, said, ui, save, control: scope.querySelector('[data-wl-save]'), controls: [...scope.querySelectorAll('[data-wl-save]')] };
 }
 const change = (control) => control.dispatchEvent(new Event('change', { bubbles: true }));
 
@@ -212,4 +212,146 @@ test('only local URLs and supported controls', async (fixture) => {
   assert.equal(await save.save(control), false);
   assert.equal(control.checked, false);
   assert.equal(sent.length, 0);
+});
+
+/** An answer function whose requests are answered one by one by the test. */
+function held() {
+  const waiting = [];
+  const answer = () => new Promise((resolve, reject) => waiting.push({ resolve: () => resolve(ok()), reject }));
+  return { waiting, answer };
+}
+
+test('two controls of one setting send in the order they were used', async (fixture) => {
+  const { waiting, answer } = held();
+  const { sent, controls: [first, second] } = setup(fixture,
+    '<input type="checkbox" name="on" data-wl-save="URL"><input type="checkbox" name="on" data-wl-save="URL">', answer);
+  first.click();
+  second.click();
+  first.click();
+  await tick();
+  assert.equal(sent.length, 1, 'one request at a time, whichever control asked');
+  waiting[0].resolve();
+  await tick(10);
+  // The newest choice (off) goes last; the one in between was never needed.
+  assert.deepEqual(sent.map((s) => s.json), [{ on: true }, { on: false }]);
+  waiting[1].resolve();
+  await tick(10);
+  assert.equal(first.checked, false);
+  assert.equal(first.dataset.wlSaveState, 'saved');
+  assert.equal(first.hasAttribute('aria-busy'), false);
+});
+
+test('buttons of one setting wait for each other and each is finished', async (fixture) => {
+  const { waiting, answer } = held();
+  const { sent, controls: [light, dark] } = setup(fixture,
+    '<button name="theme" value="light" data-wl-save="URL">L</button><button name="theme" value="dark" data-wl-save="URL">D</button>', answer);
+  light.click();
+  dark.click();
+  dark.click(); // its value is waiting already
+  await tick();
+  assert.equal(sent.length, 1);
+  waiting[0].resolve();
+  await tick(10);
+  assert.equal(light.dataset.wlSaveState, 'saved');
+  assert.equal(light.hasAttribute('aria-busy'), false);
+  assert.deepEqual(sent.map((s) => s.json), [{ theme: 'light' }, { theme: 'dark' }]);
+  waiting[1].resolve();
+  await tick(10);
+  assert.equal(dark.dataset.wlSaveState, 'saved');
+});
+
+test('the same name for another record does not wait', async (fixture) => {
+  const { answer } = held();
+  const { sent, controls: [one, two] } = setup(fixture,
+    '<input type="checkbox" name="on" data-wl-save="URL" data-wl-payload="{&quot;id&quot;:1}"><input type="checkbox" name="on" data-wl-save="URL" data-wl-payload="{&quot;id&quot;:2}">', answer);
+  one.click();
+  two.click();
+  await tick();
+  assert.equal(sent.length, 2);
+});
+
+test('the failure text comes from the configuration, and the control wins', async (fixture) => {
+  const config = { texts: { saveFailed: 'Ikke gemt' } };
+  const { controls: [first, second], toasts } = setup(fixture,
+    '<input type="checkbox" name="a" data-wl-save="URL"><input type="checkbox" name="b" data-wl-save="URL" data-wl-save-failed="Nope">',
+    async () => ok({ ok: false }), config);
+  first.click();
+  second.click();
+  await tick(10);
+  assert.deepEqual(toasts, ['danger: Ikke gemt', 'danger: Nope']);
+});
+
+test('buttons that stand for separate actions are all sent', async (fixture) => {
+  const { waiting, answer } = held();
+  const { sent, controls: [five, six, seven] } = setup(fixture,
+    '<button name="productId" value="5" data-wl-save="URL">5</button><button name="productId" value="6" data-wl-save="URL">6</button><button name="productId" value="7" data-wl-save="URL">7</button>', answer);
+  five.click();
+  six.click();
+  seven.click();
+  seven.click(); // a double click
+  for (let i = 0; i < 3; i++) {
+    await tick(10);
+    waiting[i].resolve();
+  }
+  await tick(10);
+  assert.deepEqual(sent.map((s) => s.json.productId), ['5', '6', '7']);
+  assert.deepEqual([five, six, seven].map((b) => b.dataset.wlSaveState), ['saved', 'saved', 'saved']);
+});
+
+test('choosing the first button again while it is sent is the newest choice', async (fixture) => {
+  const { waiting, answer } = held();
+  const { sent, controls: [light, dark] } = setup(fixture,
+    '<button name="theme" value="light" data-wl-save="URL">L</button><button name="theme" value="dark" data-wl-save="URL">D</button>', answer);
+  light.click();
+  dark.click();
+  light.click();
+  for (let i = 0; i < 3; i++) {
+    await tick(10);
+    waiting[i].resolve();
+  }
+  await tick(10);
+  assert.deepEqual(sent.map((s) => s.json.theme), ['light', 'dark', 'light']);
+});
+
+test('a switch whose choice another one replaced shows what was saved', async (fixture) => {
+  const { waiting, answer } = held();
+  const { sent, said, controls: [first, second] } = setup(fixture,
+    '<input type="checkbox" name="on" data-wl-save="URL"><input type="checkbox" name="on" data-wl-save="URL">', answer);
+  const done = [];
+  fixture.addEventListener('wl:save-success', (e) => done.push([e.target === second ? 'second' : 'first', e.detail.value]));
+  first.click();
+  second.click(); // waits
+  first.click(); // off again: replaces it
+  await tick();
+  waiting[0].resolve();
+  await tick(10);
+  waiting[1].resolve();
+  await tick(10);
+  assert.equal(sent.length, 2);
+  assert.equal(second.checked, false);
+  assert.equal(second.dataset.wlSaveState, 'saved');
+  assert.deepEqual(done, [['second', false], ['first', false]]);
+  assert.equal(said.length, 1, 'announced once');
+});
+
+test('replaced controls are let go while another one keeps the setting', async (fixture) => {
+  const html = '<input type="checkbox" name="on" data-wl-save="/save-test">';
+  const { save, control } = setup(fixture, html);
+  const add = () => {
+    const holder = el('div');
+    holder.append(parseHtml(html));
+    fixture.append(holder);
+    save.bind(holder);
+    return holder;
+  };
+  const old = add();
+  let asked = 0;
+  Object.defineProperty(old.firstElementChild, 'isConnected', { get: () => { asked++; return false; } });
+  old.remove();
+  add();
+  const before = asked;
+  add();
+  assert.equal(control.isConnected, true);
+  assert.equal(before, 1);
+  assert.equal(asked, before, 'no longer held');
 });

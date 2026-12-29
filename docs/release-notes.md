@@ -17,6 +17,62 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
+## 5.2.38-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="rn-date">29 December 2026 · <code>weblogic-preview-v38</code></span>
+</div>
+
+Changes since the 5.2.37 preview below. The `samples/Showcase` site now carries WebLogic.UIKit 0.3.2.
+**Coming from 5.2.37, read the Breaking section first** and run the theme check tool on your theme.
+
+### ✨ What's new
+
+- **Server-side data grids:** `WebGridRules` and `WebGridRequest` read page, size, sort, group, search and column
+  filters against an allow-list, and `WebGridColumns<T>` applies them to a LINQ query or a list. See
+  [Server-side data grids](guides/data-grids.md).
+- **Booking times:** `web.AddBookings()` lets a visitor hold a time for a short while and book it, with clashes refused
+  and limits per visitor.
+- **Sign in again:** the client event `auth:reauthenticate`, and the opt-in `client.redirectOnReauthentication`.
+- **`data-wl-filter`** on a GET form navigates on submit and select change.
+- `security.audit.recordAllRequests` now records requests (before, the setting did nothing).
+- Themed error pages get the Retry-After seconds as `{model:wait}`.
+
+### 🔧 Changed
+
+- The templates guide covers partial arguments, loop items in partials, closing tags and common mistakes. Closing-tag
+  errors name the opening tag, its line and the expected closer.
+- Texts of rendered forms (`forms.*`) and client failure messages (`client.*`) can be localized.
+- A Color form field is checked on the server and accepts only `#rrggbb`.
+- `.vtt` is in the default `theme.allowedAssetExtensions`; a saved configuration keeps its own list.
+- The in-memory widget and dashboard stores warn on their first save instead of at every start.
+- `WebLogic.bus.emit` returns false when a handler called `preventDefault()`; `WebLogic.navigate` accepts `focus`.
+
+### 🐛 Fixed
+
+- A loop name passed to a partial (`room=r`) is the whole item instead of nothing.
+- A GET form with `data-wl-form` that is answered with a page shows it.
+- A `RegularExpression` is converted for the HTML `pattern` attribute, so browsers no longer reject it.
+- Instant-save controls of one setting share a queue; page modules are mounted in new repeater rows.
+
+### ⚠️ Breaking
+
+- **Templates:** a bare name equal to an active loop alias now means the loop item in partial arguments, conditions,
+  `{switch:}`/`{foreach:}` sources and `{raw:…}`. Write `model:name` for the model value. Check `{raw:alias}` in
+  particular: it now writes the item unescaped.
+- **Templates:** some mistakes that were printed or ignored are now errors: else-if spellings, spaced or unknown
+  closing tags, a `{layout:}` that is not first, a second `{else}`, unfinished block tags, and filters or operators
+  such as `==` in conditions.
+- The theme check reports missing `{layout:}` and `{partial:}` targets; pass a plugin's template folders if you use
+  them.
+- The compiled template format is 3: update the template compiler tool and rebuild.
+- `Cross-Origin-Opener-Policy` is sent only over HTTPS or to this machine. Behind a proxy that ends TLS, configure
+  forwarded headers or an https `publicBaseUrl`.
+
+---
+
 ## 5.2.37-preview
 
 <div class="rn-meta">

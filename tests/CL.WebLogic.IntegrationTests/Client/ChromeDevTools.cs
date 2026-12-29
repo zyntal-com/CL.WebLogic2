@@ -145,7 +145,7 @@ internal sealed class ChromeDevTools : IAsyncDisposable
     /// <summary>Evaluates <paramref name="expression"/> in the page and returns the value.</summary>
     public async Task<JsonElement> EvaluateAsync(string sessionId, string expression)
     {
-        var result = await SendAsync("Runtime.evaluate", new { expression, returnByValue = true }, sessionId);
+        var result = await SendAsync("Runtime.evaluate", new { expression, returnByValue = true, awaitPromise = true }, sessionId);
         return result.GetProperty("result").TryGetProperty("value", out var value) ? value.Clone() : default;
     }
 

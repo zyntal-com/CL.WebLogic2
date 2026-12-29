@@ -105,7 +105,7 @@ public sealed partial class WebFormRenderer
             if (field.Min is not null) html.Append(" min=\"").Append(A(field.Min)).Append('"');
             if (field.Max is not null) html.Append(" max=\"").Append(A(field.Max)).Append('"');
             if (field.StepValue is not null) html.Append(" step=\"").Append(A(field.StepValue)).Append('"');
-            if (field.Pattern is not null) html.Append(" pattern=\"").Append(A(field.Pattern)).Append('"');
+            if (field.Pattern is not null && WebHtmlPattern.Convert(field.Pattern) is { } pattern) html.Append(" pattern=\"").Append(A(pattern)).Append('"');
             if (suggests)
                 html.Append(" data-wl-autocomplete=\"").Append(A(field.OptionsProvider!)).Append("\" role=\"combobox\" aria-autocomplete=\"list\" aria-expanded=\"false\"");
         }
@@ -146,7 +146,7 @@ public sealed partial class WebFormRenderer
         Marker(html, state, outermost);
         html.Append('>');
         if (field.Type == WebFieldType.Select)
-            html.Append("<option value=\"\">").Append(A(field.Placeholder ?? "Choose…")).Append("</option>");
+            html.Append("<option value=\"\">").Append(A(field.Placeholder ?? pass.Messages.Template("choose"))).Append("</option>");
         foreach (var group in Options(pass, state).GroupBy(o => o.Group))
         {
             if (group.Key is not null) html.Append("<optgroup label=\"").Append(A(group.Key)).Append("\">");

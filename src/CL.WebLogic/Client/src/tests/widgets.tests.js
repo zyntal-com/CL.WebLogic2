@@ -34,6 +34,7 @@ test('two widgets refreshing from the same URL do not cancel each other', async 
   assert.ok(requests[0].options.key !== requests[1].options.key, 'keys differ per element');
   assert.equal(requests[0].options.key, requests[2].options.key, 'the same element keeps its key');
   assert.equal(b.textContent, 'now');
+  assert.ok(!requests[0].options.background, 'a refresh the app asks for is not a background request');
 });
 
 test('action rows sharing a URL get their own keys', async (fixture) => {

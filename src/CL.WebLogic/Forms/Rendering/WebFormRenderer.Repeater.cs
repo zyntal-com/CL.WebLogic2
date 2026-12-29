@@ -40,7 +40,7 @@ public sealed partial class WebFormRenderer
         await AppendRepeaterItemAsync(blank, field, $"{key}[__index__].").ConfigureAwait(false);
         html.Append("</template>");
 
-        AppendButton(pass, WebUiKitPart.Add, "data-wl-repeater-add", "Add");
+        AppendButton(pass, WebUiKitPart.Add, "data-wl-repeater-add", pass.Messages.Template("add"));
         await AppendErrorAsync(pass, state).ConfigureAwait(false);
         html.Append("</fieldset>\n");
     }
@@ -51,7 +51,7 @@ public sealed partial class WebFormRenderer
         pass.Html.Append(" data-wl-repeater-item>");
         foreach (var child in field.Repeater!.Fields)
             await AppendFieldAsync(pass, child, prefix).ConfigureAwait(false);
-        AppendButton(pass, WebUiKitPart.Remove, "data-wl-repeater-remove", "Remove");
+        AppendButton(pass, WebUiKitPart.Remove, "data-wl-repeater-remove", pass.Messages.Template("remove"));
         pass.Html.Append("</").Append(tag).Append('>');
     }
 
@@ -59,6 +59,6 @@ public sealed partial class WebFormRenderer
     {
         pass.Html.Append("<button type=\"button\"");
         Styled(pass.Html, pass.Kit.Part(part)!);
-        pass.Html.Append(' ').Append(hook).Append('>').Append(text).Append("</button>");
+        pass.Html.Append(' ').Append(hook).Append('>').Append(A(text)).Append("</button>");
     }
 }

@@ -23,6 +23,25 @@ public sealed class HeadersAndNetworkTests
         Assert.False(response.Headers.Contains("Strict-Transport-Security")); // plain HTTP
     }
 
+    [Theory]
+    [InlineData("app.test", false)]
+    [InlineData("192.168.1.20:8481", false)]
+    [InlineData("localhost", true)]
+    [InlineData("shop.localhost:5000", true)]
+    [InlineData("127.0.0.2", true)]
+    [InlineData("[::1]:5000", true)]
+    public async Task Regression_OpenerPolicy_IsNotSentOverPlainHttpOffThisMachine(string host, bool sent)
+    {
+        await using var site = await SecurityTestSite.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/public");
+        request.Headers.Host = host;
+
+        var response = await site.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(sent, response.Headers.Contains("Cross-Origin-Opener-Policy"));
+    }
+
     [Fact]
     public async Task Regression_HandlerCannotReplaceTheCsp()
     {

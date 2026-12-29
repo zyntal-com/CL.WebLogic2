@@ -1,5 +1,56 @@
 # Changelog
 
+## 5.2.38-preview (2026-12-29)
+
+### Added
+
+- Client event `auth:reauthenticate` for every request refused because the sign-in is too old, and the opt-in
+  `client.redirectOnReauthentication`, which goes to the login page and back. These `401` answers now carry
+  `X-WebLogic-Reauthenticate`.
+- `data-wl-filter` on a GET form navigates on submit and on select change, leaving empty fields out and keeping focus.
+- The templates guide covers partial arguments, loop items in partials, closing tags and common mistakes.
+- **Booking times:** `web.AddBookings()` lets a visitor, signed in or not, hold a time for a short while and book it;
+  clashes are refused, with limits per visitor, per user or address and for the whole store. Kept in memory by default,
+  or in your own `IWebBookingStore`. The Showcase uses it.
+- **Server-side data grids:** `WebGridRules` and `WebGridRequest` read page, size, sort, group, search and column
+  filters against an allow-list, with limits on size and text length. `WebGridColumns<T>` applies them to a LINQ query
+  or a list without building query text. See the new guide, Server-side data grids.
+- `security.audit.recordAllRequests` records one `request` entry per request (method, path without query, status, user,
+  tenant, hashed IP, trace id). Off by default, and limited to half of the audit queue. Before, the setting did nothing.
+- Themed error pages get `wait`, the Retry-After seconds, as `{model:wait}`.
+
+### Changed
+
+- **Check when upgrading (templates):** a bare name equal to an active loop alias now means the loop item in partial
+  arguments, conditions, `{switch:}`/`{foreach:}` sources and `{raw:…}`. Before, it read the model or global value of
+  that name; write `model:name` for that. Check `{raw:alias}` in particular: it now writes the item unescaped.
+- **Check when upgrading (templates):** some mistakes that were printed or silently ignored are now errors: else-if
+  spellings, spaced or unknown closing tags, a `{layout:}` that is not first, a second `{else}`, unfinished block tags,
+  and filters or operators such as `==` in conditions. Run the theme checker.
+- The compiled template format is 3. Update the template compiler tool and rebuild; older compiled templates are
+  ignored with a warning and compiled at run time.
+- **Check when upgrading (proxy):** `Cross-Origin-Opener-Policy` is sent only over HTTPS or to this machine. Behind a
+  proxy that ends TLS, configure forwarded headers or an https `publicBaseUrl`, or the header is no longer sent.
+- The in-memory widget and dashboard stores warn on their first save outside Development instead of at every start,
+  and `ClusterReadinessCheck` no longer lists them.
+- `WebLogic.bus.emit` returns false when a handler called `preventDefault()`; `WebLogic.navigate` accepts `focus`.
+- The Add, Remove, Next, Back, Submit and "Choose…" texts of rendered forms come from the text localizer (`forms.*`),
+  and the client's failure messages can be localized with `client.*` texts.
+- `.vtt` is in the default `theme.allowedAssetExtensions`. A saved configuration keeps its own list: add it there.
+- A Color form field is checked on the server and accepts only `#rrggbb`.
+- **Behaviour:** `WebThemeChecker.Check` and the theme check tool report missing `{layout:}` and `{partial:}` targets.
+  A theme that uses a plugin's templates reports errors until you pass the plugin's template folders.
+
+### Fixed
+
+- Templates: a bare loop alias (`room=r`, `{if:r}`) and a bare `item` no longer give nothing silently.
+- Templates: closing-tag errors name the opening tag, its line and the expected closer.
+- A GET form with `data-wl-form` that is answered with a page now navigates to it.
+- A `RegularExpression` is converted for the HTML `pattern` attribute, so browsers no longer reject it.
+- Instant-save controls of one setting share a queue, so their requests cannot overtake each other. Buttons are each
+  sent in click order.
+- Page modules (`data-wl-module`) are mounted in repeater rows added in the browser.
+
 ## 5.2.37-preview (2026-12-29)
 
 Changes since the 5.2.36 preview. The sample site `samples/Showcase` now carries WebLogic.UIKit 0.3.1.

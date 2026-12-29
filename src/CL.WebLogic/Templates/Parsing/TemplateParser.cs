@@ -77,7 +77,7 @@ public sealed partial class TemplateParser
         return value;
     }
 
-    private List<TemplateNode> ParseNodes(TemplateStopKind stop, out string? terminator)
+    private List<TemplateNode> ParseNodes(TemplateStopKind stop, out string? terminator, int openedAt = -1)
     {
         terminator = null;
         var nodes = new List<TemplateNode>();
@@ -104,6 +104,8 @@ public sealed partial class TemplateParser
             var close = c == '{' ? FindDirectiveEnd(_pos) : -1;
             if (close < 0)
             {
+                if (c == '{')
+                    RejectUnfinishedDirective(Flush);
                 literal.Append(c);
                 _pos++;
                 continue;
@@ -116,12 +118,14 @@ public sealed partial class TemplateParser
             if (IsMarker(body))
             {
                 if (!IsStop(stop, body))
-                    throw Error($"Unexpected {{{body}}}.", start);
+                    throw Error(UnexpectedMarker(body, stop, openedAt), start);
                 Flush();
                 terminator = body;
                 _pos = end;
                 return nodes;
             }
+
+            RejectMistake(body, start, stop, Flush);
 
             var node = TryParseDirective(body, start, end, Flush);
             if (node is null)
@@ -137,7 +141,7 @@ public sealed partial class TemplateParser
         }
 
         if (stop != TemplateStopKind.Document)
-            throw Error($"Missing {Closer(stop)}.", _pos);
+            throw Error($"Missing {Closer(stop)}: {TagAt(openedAt)} on line {LineOf(openedAt)} is never closed.{LookalikeHint()}", openedAt);
 
         Flush();
         return nodes;

@@ -10,7 +10,7 @@ namespace CL.WebLogic.Forms.Validation;
 
 /// <summary>
 /// Applies the field rules to a bound model: required, lengths (in characters, like the
-/// browser), ranges, patterns (1 s timeout), e-mail/URL/phone formats, equality and any other
+/// browser), ranges, patterns (1 s timeout), e-mail/URL/phone/colour formats, equality and any other
 /// DataAnnotations attribute, then <see cref="IValidatableObject"/>. Repeaters recurse.
 /// </summary>
 public sealed partial class WebFieldValidator
@@ -96,6 +96,7 @@ public sealed partial class WebFieldValidator
             if (field.Type == WebFieldType.Email && !Email().IsMatch(text)) errors.Add(key, _messages.Format("email", field.Label));
             if (field.Type == WebFieldType.Url && !IsHttpUrl(text)) errors.Add(key, _messages.Format("url", field.Label));
             if (field.Type == WebFieldType.Tel && !Phone().IsMatch(text)) errors.Add(key, _messages.Format("tel", field.Label));
+            if (field.Type == WebFieldType.Color && !Colour().IsMatch(text)) errors.Add(key, _messages.Format("color", field.Label));
             if (field.Pattern is not null)
             {
                 try
@@ -154,6 +155,10 @@ public sealed partial class WebFieldValidator
 
     [GeneratedRegex(@"^[^\s@<>"",;]+@[^\s@<>"",;.]+(\.[^\s@<>"",;.]+)+$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Email();
+
+    // What <input type="color"> posts. \z: "$" would let a line break through.
+    [GeneratedRegex(@"^#[0-9a-fA-F]{6}\z", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex Colour();
 
     [GeneratedRegex(@"^\+?[0-9 ()\-.]{3,32}$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Phone();

@@ -7,6 +7,7 @@
  *   data-wl-refresh-interval="seconds" (min 5) while the page is visible.
  */
 import { askFirst } from './confirm.js';
+import { textOf } from './core.js';
 import { setBusy } from './dom.js';
 import { isLocalUrl, isSameOrigin } from './url.js';
 
@@ -16,9 +17,9 @@ const MIN_INTERVAL_SECONDS = 5;
 const isAbort = (error) => Boolean(error && error.name === 'AbortError');
 
 /**
- * @param {{ http: any, commands: any, ui: any, bus: any, swap: Function, enhance: (root: Element) => void, unmount: (root: Element) => void }} services
+ * @param {{ http: any, commands: any, ui: any, bus: any, swap: Function, enhance: (root: Element) => void, unmount: (root: Element) => void, config?: any }} services
  */
-export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount }) {
+export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount, config }) {
   const timers = new Map();
   // Request keys are per element: two widgets with the same URL never cancel each other.
   const ids = new WeakMap();
@@ -95,7 +96,7 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
       return result.data;
     } catch (error) {
       if (isAbort(error)) return null;
-      ui.toast(error && error.problem ? error.problem.detail || error.problem.title : 'The action failed.', 'danger');
+      ui.toast(error && error.problem ? error.problem.detail || error.problem.title : textOf(config, 'actionFailed'), 'danger');
       bus.emit('action:error', { element, url, error });
       return null;
     } finally {
@@ -106,12 +107,13 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
   /**
    * Reloads a [data-wl-refresh] element.
    * @param {HTMLElement} element
+   * @param {boolean} [timed] The interval asked, not a person or the app.
    */
-  async function refresh(element) {
+  async function refresh(element, timed = false) {
     const url = element.getAttribute('data-wl-refresh');
     if (!isLocalUrl(url)) return false;
     try {
-      const result = await http.request(url, { key: keyOf('refresh', element, url), headers: { Accept: 'text/html' } });
+      const result = await http.request(url, { key: keyOf('refresh', element, url), headers: { Accept: 'text/html' }, background: timed === true });
       apply(element, result, element, element.getAttribute('data-wl-swap') || 'inner');
       return true;
     } catch (error) {
@@ -158,7 +160,7 @@ export function createWidgets({ http, commands, ui, bus, swap, enhance, unmount 
         timers.delete(element);
         return;
       }
-      if (document.visibilityState === 'visible') refresh(element);
+      if (document.visibilityState === 'visible') refresh(element, true);
     }, seconds * 1000);
     timers.set(element, id);
   }

@@ -33,6 +33,9 @@ public sealed partial class AssetContributionTests
             url = Href().Match(await host.Client.GetStringAsync("/styled")).Groups[1].Value;
             Assert.Matches("^/_weblogic/plugins/tests.assets/css/plugin.css\\?v=[0-9a-f]{16}$", url);
 
+            var captions = await host.Client.GetAsync("/_weblogic/plugins/tests.assets/captions.vtt");
+            Assert.Equal("text/vtt", captions.Content.Headers.ContentType?.MediaType);
+
             var css = await host.Client.GetAsync(url);
             Assert.Equal(HttpStatusCode.OK, css.StatusCode);
             Assert.Equal("text/css", css.Content.Headers.ContentType?.MediaType);

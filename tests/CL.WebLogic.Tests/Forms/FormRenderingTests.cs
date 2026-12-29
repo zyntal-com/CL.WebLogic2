@@ -1,8 +1,11 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CL.WebLogic.Forms.Models;
 using CL.WebLogic.Forms.Rendering;
 using CL.WebLogic.Forms.Services;
+using CL.WebLogic.Forms.Validation;
+using CL.WebLogic.Localization.Services;
 using Microsoft.AspNetCore.Http;
 
 namespace CL.WebLogic.Tests.Forms;
@@ -116,6 +119,29 @@ public sealed partial class FormRenderingTests
 
         var empty = await RenderAsync<OrderForm>();
         Assert.Contains("name=\"Lines[0].Product\"", empty); // the minimum is pre-rendered
+    }
+
+    [Fact]
+    public async Task The_fixed_texts_of_a_form_come_from_the_localizer()
+    {
+        var renderer = new WebFormRenderer(FormTestServices.RendererServices(messages: new WebFormMessages(new MarkedTexts())));
+        async Task<string> Render<T>(int step = 0) => await renderer.RenderAsync(
+            new WebFormRenderRequest { Definition = WebFormDefinitionBuilder.Build(typeof(T)), StepIndex = step }, CancellationToken.None);
+
+        var repeater = await Render<OrderForm>();
+        Assert.Contains("data-wl-repeater-add>&lt;add&gt;</button>", repeater);
+        Assert.Contains("data-wl-repeater-remove>&lt;remove&gt;</button>", repeater);
+        Assert.Contains(">&lt;next&gt;</button>", await Render<WizardForm>());
+        Assert.Contains("formnovalidate>&lt;back&gt;</button>", await Render<WizardForm>(step: 1));
+        Assert.Contains(">&lt;submit&gt;</button>", await Render<OrderForm>());
+        Assert.Contains(">Send</button>", await Render<ContactForm>()); // the form's own label wins
+        Assert.Contains("<option value=\"\">&lt;choose&gt;</option>", await Render<ContactForm>());
+    }
+
+    /// <summary>Has every <c>forms.*</c> text, with characters that need encoding.</summary>
+    private sealed class MarkedTexts : IWebTextLocalizer
+    {
+        public string GetText(string key, CultureInfo? culture = null) => "<" + key["forms.".Length..] + ">";
     }
 
     [Fact]

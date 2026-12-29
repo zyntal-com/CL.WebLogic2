@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <None Include="Templates\Golden\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\client\html-patterns.json" Link="html-patterns.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

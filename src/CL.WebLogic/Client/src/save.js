@@ -5,12 +5,15 @@
  *
  * - data-wl-save-name: the JSON property (default: the control's name, then "value"); data-wl-payload: more JSON;
  *   data-wl-method (default POST); data-wl-confirm: ask first.
+ * - Controls that send the same thing (URL, method, name and payload) save one setting and share one order. Each click
+ *   on a plain button is an action of its own and is sent; of other controls only the newest waiting value is.
  * - A button with aria-pressed, or role="switch" and aria-checked, is a toggle; any other button sends its value.
  * - [data-wl-save-state] on the control is saving, saved or failed; [data-wl-save-status] in the same field shows it as
  *   text (data-wl-save-saving, -saved, -failed on the control change the words).
  * - Events on the control: wl:save (cancelable), wl:save-success, wl:save-error.
  */
 import { askFirst } from './confirm.js';
+import { textOf } from './core.js';
 import { syncRange } from './range.js';
 import { createSaveQueue } from './savequeue.js';
 import { classNames, component, pageKit } from './kit.js';
@@ -19,7 +22,7 @@ import { isLocalUrl, isSameOrigin } from './url.js';
 const SELECTOR = '[data-wl-save]';
 const RANGE_DELAY = 250;
 const SAVED_SHOWN = 2000;
-const TEXTS = { saving: 'Saving…', saved: 'Saved', failed: 'Not saved' };
+const TEXTS = { saving: 'Saving…', saved: 'Saved' };
 
 /** The aria attribute that holds a toggle button's state, or null. */
 function toggleAttribute(element) {
@@ -76,7 +79,10 @@ function writeValue(element, value) {
 /** @param {{ http: any, ui: any, commands: any, bus: any, config: any, scope?: EventTarget }} services scope: where to listen (the document). */
 export function createSave({ http, ui, commands, bus, config, scope = document }) {
   const queues = new WeakMap();
+  /** One queue per setting: what the server sees as the same (URL, method, name and payload). */
+  const settings = new Map();
   const timers = new WeakMap();
+  const shown = new WeakMap();
   /** Controls with a value that is not in the queue yet: the slider's delay is running or the question is open. */
   const deciding = new WeakSet();
   let listening = false;
@@ -95,24 +101,46 @@ export function createSave({ http, ui, commands, bus, config, scope = document }
     }
   }
 
+  const nameOf = (element) => element.getAttribute('data-wl-save-name') || element.getAttribute('name') || 'value';
+
   function queueOf(element) {
     if (!queues.has(element)) {
       const confirmed = renderedValue(element);
       // A browser may bring back what was chosen before a reload, although it was never saved: show what the server has.
       if (!isPlainButton(element) && element !== document.activeElement && !Object.is(readValue(element), confirmed) && document.readyState !== 'complete')
         writeValue(element, confirmed);
-      queues.set(element, createSaveQueue({
-        confirmed,
-        send: (value) => send(element, value),
-        apply: (value, { sent, error }) => {
-          // Not over something newer than what was sent, and not over typed text only because saving failed.
-          if (isPlainButton(element) || deciding.has(element) || !Object.is(readValue(element), sent) || (error && isText(element))) return;
-          writeValue(element, value);
-        },
-        state: (name, detail) => show(element, name, detail)
-      }));
+      queues.set(element, join(element, confirmed));
     }
     return queues.get(element);
+  }
+
+  /** The queue of the element's setting. */
+  function join(element, confirmed) {
+    // Settings of a page that is gone are forgotten: a new one starts from what the server rendered.
+    for (const [key, setting] of settings) {
+      // Controls that were replaced are let go, also while others keep the setting alive.
+      setting.elements = setting.elements.filter((other) => other.isConnected);
+      if (!setting.queue.busy && !setting.elements.length) settings.delete(key);
+    }
+    const key = JSON.stringify([element.getAttribute('data-wl-save'), methodOf(element), nameOf(element), payload(element)]);
+    let setting = settings.get(key);
+    if (!setting) settings.set(key, setting = { queue: createQueue(confirmed), elements: [] });
+    else if (!isPlainButton(element)) setting.queue.adopt(confirmed); // a plain button shows nothing of the server's
+    setting.elements.push(element);
+    return setting.queue;
+  }
+
+  function createQueue(confirmed) {
+    return createSaveQueue({
+      confirmed,
+      send: (value, element) => send(element, value),
+      apply: (value, { sent, error, from: element }) => {
+        // Not over something newer than what was sent, and not over typed text only because saving failed.
+        if (isPlainButton(element) || deciding.has(element) || !Object.is(readValue(element), sent) || (error && isText(element))) return;
+        writeValue(element, value);
+      },
+      state: (name, { from, superseded, ...detail }) => show(from, name, detail, superseded)
+    });
   }
 
   function onChange(event) {
@@ -140,7 +168,7 @@ export function createSave({ http, ui, commands, bus, config, scope = document }
     if (toggle) {
       queueOf(element); // remembers the state before the click
       element.setAttribute(toggle, String(element.getAttribute(toggle) !== 'true'));
-    } else if (queueOf(element).busy || deciding.has(element)) {
+    } else if (queueOf(element).newest(element) || deciding.has(element)) { // a double click
       return;
     }
     submit(element, readValue(element));
@@ -177,22 +205,23 @@ export function createSave({ http, ui, commands, bus, config, scope = document }
       if (!go) return back();
     }
     if (!element.dispatchEvent(new CustomEvent('wl:save', { bubbles: true, cancelable: true, detail: { url, value, confirmed: queue.confirmed } }))) return back();
-    return queue.save(value);
+    return queue.save(value, element, { own: isPlainButton(element) });
   }
 
+  const methodOf = (element) => (element.getAttribute('data-wl-method') || 'POST').toUpperCase();
+
   async function send(element, value) {
-    const name = element.getAttribute('data-wl-save-name') || element.getAttribute('name') || 'value';
     const result = await http.request(element.getAttribute('data-wl-save'), {
-      method: (element.getAttribute('data-wl-method') || 'POST').toUpperCase(),
-      json: { ...payload(element), [name]: value },
+      method: methodOf(element),
+      json: { ...payload(element), [nameOf(element)]: value },
       headers: { Accept: 'application/json' },
       keepalive: true // a click just before leaving the page still arrives
     });
     // An answer from another place (a sign-in page after a redirect) is not a save.
     const { response, data } = result;
-    if (response.redirected || !isSameOrigin(response.url || globalThis.location.href, globalThis.location.origin)) throw new Error(TEXTS.failed);
+    if (response.redirected || !isSameOrigin(response.url || globalThis.location.href, globalThis.location.origin)) throw new Error(wording(element, 'failed'));
     const answer = data && typeof data === 'object' ? data : {};
-    if (answer.ok === false) throw Object.assign(new Error(answer.message || answer.summary || TEXTS.failed), { data: answer });
+    if (answer.ok === false) throw Object.assign(new Error(answer.message || answer.summary || wording(element, 'failed')), { data: answer });
     if (typeof answer.message === 'string' && answer.message) ui.toast(answer.message, 'success');
     if (Array.isArray(answer.commands)) commands.run(answer.commands);
     return typeof answer.value === typeof value ? { value: answer.value } : {};
@@ -209,25 +238,29 @@ export function createSave({ http, ui, commands, bus, config, scope = document }
     }
   }
 
-  function show(element, name, { value, confirmed, error }) {
+  /** The control's own words (data-wl-save-failed and so on), else the client's. */
+  const wording = (element, name) => element.getAttribute('data-wl-save-' + name) || (name === 'failed' ? textOf(config, 'saveFailed') : TEXTS[name]);
+
+  function show(element, name, { value, confirmed, error }, quiet) {
     const kit = component(pageKit(config), 'save');
-    const text = element.getAttribute('data-wl-save-' + name) || TEXTS[name];
+    const text = wording(element, name);
     const status = (element.closest('[data-wl-field]') || element.parentElement)?.querySelector('[data-wl-save-status]');
     mark(element, kit, name);
     if (status) status.textContent = text;
 
-    clearTimeout(timers.get(queues.get(element)));
+    clearTimeout(shown.get(element));
     if (name === 'saving') {
       element.setAttribute('aria-busy', 'true'); // not disabled: that would take the focus away
       return;
     }
     element.removeAttribute('aria-busy');
     const detail = { url: element.getAttribute('data-wl-save'), value, confirmed, error };
+    // A superseded control shows how it ended, but the control that sent the value has told the person already.
     if (error) {
-      ui.toast(error.problem ? error.problem.detail || error.problem.title : error.data ? error.message : text, 'danger');
+      if (!quiet) ui.toast(error.problem ? error.problem.detail || error.problem.title : error.data ? error.message : text, 'danger');
     } else {
-      ui.announce(text);
-      timers.set(queues.get(element), setTimeout(() => {
+      if (!quiet) ui.announce(text);
+      shown.set(element, setTimeout(() => {
         mark(element, kit, null);
         if (status) status.textContent = '';
       }, SAVED_SHOWN));

@@ -1,4 +1,5 @@
 using System.Text;
+using CL.WebLogic.Templates.Ast;
 using CL.WebLogic.Templates.Parsing;
 using CL.WebLogic.Templates.Rendering;
 using CL.WebLogic.Theming.Models;
@@ -7,7 +8,8 @@ namespace CL.WebLogic.Theming.Services;
 
 /// <summary>
 /// Checks a theme: its <c>theme.json</c> chain (parents, settings), every template's syntax and every <c>{extends}</c>
-/// chain (missing parents, cycles, blocks that replace nothing). Templates the engine would refuse are reported (unsafe
+/// chain (missing parents, cycles, blocks that replace nothing), and every <c>{layout:}</c> and <c>{partial:}</c> target
+/// (looked for in the theme, its parents and the plugin template folders given). Templates the engine would refuse are reported (unsafe
 /// constructs such as inline <c>on*</c> handlers, unquoted attribute values, script values without
 /// <c>|json</c>, and syntax errors), with file, line and column. Use it before switching a theme,
 /// in a test (<c>Assert.Empty(WebThemeChecker.Check("theme"))</c>) or with the
@@ -19,8 +21,17 @@ public static class WebThemeChecker
     /// Checks every <c>.html</c> file under <paramref name="themeFolder"/>, skipping the assets
     /// folder (<paramref name="assetsFolder"/>, served as files, not templates) and dot-folders.
     /// </summary>
-    public static IReadOnlyList<WebThemeIssue> Check(string themeFolder, string assetsFolder = "assets")
+    public static IReadOnlyList<WebThemeIssue> Check(string themeFolder, string assetsFolder = "assets") =>
+        Check(themeFolder, assetsFolder, []);
+
+    /// <summary>
+    /// <see cref="Check(string, string)"/> for a theme that uses templates of plugins: each of
+    /// <paramref name="pluginTemplateFolders"/> holds what a plugin contributes (<c>MapTemplates</c>), laid out like a
+    /// theme. They count as present, after the theme and its parents; their own templates are not checked.
+    /// </summary>
+    public static IReadOnlyList<WebThemeIssue> Check(string themeFolder, string assetsFolder, IReadOnlyList<string> pluginTemplateFolders)
     {
+        ArgumentNullException.ThrowIfNull(pluginTemplateFolders);
         ArgumentException.ThrowIfNullOrWhiteSpace(themeFolder);
         var root = Path.GetFullPath(themeFolder);
         if (!Directory.Exists(root))
@@ -39,7 +50,7 @@ public static class WebThemeChecker
 
         // Every layer's templates, as the loader sees them: layer 0 is this theme, then each parent.
         var layers = new List<Dictionary<string, string>>();
-        foreach (var layerRoot in roots)
+        foreach (var layerRoot in roots.Concat(pluginTemplateFolders.Select(Path.GetFullPath)))
         {
             var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var assets = Path.GetFullPath(Path.Combine(layerRoot, assetsFolder)) + Path.DirectorySeparatorChar;
@@ -66,13 +77,17 @@ public static class WebThemeChecker
         }
 
         // {extends} chains: a missing parent, a cycle or a block that replaces nothing only shows when resolved.
+        // {layout} and {partial} are checked on the resolved template, as their relative paths start from it.
         foreach (var (relative, source) in layers[0].OrderBy(l => l.Key, StringComparer.Ordinal))
         {
-            if (broken.Contains(relative) || !source.Contains("{extends:", StringComparison.OrdinalIgnoreCase))
+            if (broken.Contains(relative))
                 continue;
             try
             {
-                TemplateInheritance.Resolve(relative, layers);
+                var document = source.Contains("{extends:", StringComparison.OrdinalIgnoreCase)
+                    ? TemplateInheritance.Resolve(relative, layers)!.Document
+                    : TemplateParser.Parse(source, relative);
+                CheckReferences(document, relative, source, layers, issues);
             }
             catch (Exception ex) when (ex is TemplateRenderException or TemplateParseException)
             {
@@ -80,6 +95,70 @@ public static class WebThemeChecker
             }
         }
         return issues;
+    }
+
+    private static void CheckReferences(TemplateDocument document, string relative, string source,
+        List<Dictionary<string, string>> layers, List<WebThemeIssue> issues)
+    {
+        var references = new List<(string Kind, string Target)>();
+        if (document.LayoutPath is { } layout)
+            references.Add(("layout", layout));
+        CollectPartials(document.Nodes, references);
+        foreach (var section in document.Sections)
+            CollectPartials(section.Body, references);
+
+        foreach (var (kind, target) in references.Distinct())
+        {
+            // A name put together at run time cannot be checked here.
+            if (target.Contains('{'))
+                continue;
+            string message;
+            try
+            {
+                var path = TemplatePath.Normalize(target, relative);
+                if (layers.Any(l => l.ContainsKey(path)))
+                    continue;
+                message = $"{{{kind}:{target}}} has no template: '{path}' does not exist.";
+            }
+            catch (TemplateRenderException ex)
+            {
+                message = ex.Message;
+            }
+            // Where it is written, when it is this file (not a template it extends).
+            var at = source.IndexOf($"{{{kind}:{target}", StringComparison.OrdinalIgnoreCase);
+            var before = at < 0 ? "" : source[..at];
+            issues.Add(new WebThemeIssue(relative, before.Count(c => c == '\n') + 1, before.Length - before.LastIndexOf('\n'), message));
+        }
+    }
+
+    private static void CollectPartials(IReadOnlyList<TemplateNode> nodes, List<(string Kind, string Target)> references)
+    {
+        foreach (var node in nodes)
+        {
+            switch (node)
+            {
+                case PartialNode partial:
+                    references.Add(("partial", partial.Path));
+                    break;
+                case BlockNode block:
+                    CollectPartials(block.Body, references);
+                    break;
+                case ForeachNode loop:
+                    CollectPartials(loop.Body, references);
+                    CollectPartials(loop.Empty ?? [], references);
+                    break;
+                case IfNode condition:
+                    foreach (var branch in condition.Branches)
+                        CollectPartials(branch.Body, references);
+                    CollectPartials(condition.Else ?? [], references);
+                    break;
+                case SwitchNode choice:
+                    foreach (var option in choice.Cases)
+                        CollectPartials(option.Body, references);
+                    CollectPartials(choice.Default ?? [], references);
+                    break;
+            }
+        }
     }
 
     /// <summary>Checks one template source; null when it parses.</summary>

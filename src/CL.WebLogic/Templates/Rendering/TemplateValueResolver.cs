@@ -31,7 +31,13 @@ public static class TemplateValueResolver
     private static object? ResolveRoot(TemplateRenderContext context, TemplateSelector selector)
     {
         var fromModel = ResolvePath(context.Model, selector);
-        return fromModel ?? ResolvePath(context.Globals, selector);
+        var value = fromModel ?? ResolvePath(context.Globals, selector);
+        // A bare "item" the model does not have is the loop item, as in {item}. Decided here, not by the parser:
+        // the loop may be in the template that included this partial.
+        return value is null && context.Loop is not null && selector.Scope == TemplateScope.None
+            && selector.Key.Equals("item", StringComparison.OrdinalIgnoreCase)
+            ? context.CurrentItem
+            : value;
     }
 
     private static object? ResolvePath(object? source, TemplateSelector selector) =>

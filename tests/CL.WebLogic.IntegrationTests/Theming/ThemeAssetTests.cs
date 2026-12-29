@@ -110,4 +110,16 @@ public sealed class ThemeAssetTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Empty(await response.Content.ReadAsStringAsync());
     }
+
+    [Fact]
+    public async Task Captions_are_served_as_vtt()
+    {
+        await using var host = await StartWithThemeAsync();
+        host.WriteContentFile("theme/assets/intro.vtt", "WEBVTT");
+
+        var response = await host.Client.GetAsync("/assets/intro.vtt");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/vtt", response.Content.Headers.ContentType?.MediaType);
+    }
 }

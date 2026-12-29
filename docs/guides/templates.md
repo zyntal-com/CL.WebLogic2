@@ -19,6 +19,13 @@ theme/
   assets/...               served at /assets/... (extension allowlist)
 ```
 
+The allowlist is `theme.allowedAssetExtensions` (it includes `.vtt`, served as `text/vtt`, for captions). A saved
+configuration keeps its own list, so add new extensions there yourself.
+
+Error pages get the model `status_code`, `reason`, `trace_id`, `page_title`, `wait` and, in Development only,
+`error_message`. `wait` is the number of seconds in the response's `Retry-After` header (a 429 from a rate limit has
+one), and empty otherwise: `{if:model:wait}Try again in {model:wait} seconds.{/if}`
+
 Templates, layouts, partials and dotfiles are never served as assets; requests that escape the theme
 folder get a 404. `{asset:site.css}` writes a fingerprinted URL served with an immutable cache header;
 `{asset:plugin-name:css/admin.css}` points at a plugin's embedded file ([Plugins](plugins.md)). With
@@ -35,15 +42,15 @@ default layout, if it has one: `b.MapGroup("/admin").WithLayout("admin/layout")`
 | `{page:...}`, `{query:q}`, `{route:slug}`, `{user:name}` | Page meta, query string, route values, the signed-in user |
 | `{model:title\|upper\|truncate:60}` | Filters, chained left to right |
 | `{if:model:items}...{else}...{/if}` | Truthiness; comparisons: `{if:model:count gt 0}` (`eq ne gt gte lt lte`) |
-| `{if:auth}`, `{ifnot:...}` | Signed in / negation |
+| `{if:auth}`, `{ifnot:...}...{/ifnot}` | Signed in / negation. `{ifnot}` closes with `{/ifnot}` and may have `{elseif:}` and `{else}` |
 | `{if:auth and model:stock gt 0}`, `{if:group:admin or permission:posts.edit}`, `{if:not model:hidden}` | Combined conditions: `not` binds tightest, then `and`, then `or`; no parentheses. Quoted values may contain spaces (`eq 'a b'`) |
 | `{extends:templates/base}`, `{block:name}…{/block}`, `{parent}` | Template inheritance (below) |
 | `{theme:primaryColor}`, `{theme_css}` | Theme settings (below) |
-| `{foreach:model:posts as p}{p:title}{/foreach}` | Loops; `{loop:index}`, `{loop:first}`, `{loop:last}`. The alias can't be a directive or scope word (`t`, `section`, `item`, `loop`, `model`…): those already mean something before `:`, so the parser refuses them |
+| `{foreach:model:posts as p}{p:title}{empty}...{/foreach}` | Loops (`{empty}` is written when there are no items; `{p}` or `{item}` is the item itself); `{loop:index}`, `{loop:first}`, `{loop:last}`. The alias can't be a directive or scope word (`t`, `section`, `item`, `loop`, `model`…): those already mean something before `:`, so the parser refuses them |
 | `{switch:model:status}{case:draft}...{default}...{/switch}` | Switch |
 | `{layout:layouts/main}` | First line of a page: render inside a layout |
 | `{section:scripts}...{/section}` / `{rendersection:scripts}` | Named sections |
-| `{partial:partials/card}` | Include (relative to the current template unless it starts with `/`) |
+| `{partial:partials/card title="New" post=p}` | Include, with arguments ([Partials](#partials)); relative to the current template unless it starts with `/` |
 | `{form:contact}` | A registered form ([Forms](forms.md)) |
 | `{widget:name}`, `{widgetarea:sidebar}` | Widgets ([Widgets](widgets-dashboards.md)) |
 | `{t:key}` | Localized text (`IWebTextLocalizer`, see [Localization](localization.md)); encoded like any value |
@@ -73,6 +80,228 @@ fine) as long as they agree again before the next value or directive. A value wr
 is a parse error, for example `<a {if:model:link}href{else}title{/if}="{model:url}">`, where the value would be a
 URL on one branch and plain text on the other. A `{foreach}` body runs any number of times, so it must end in the
 same context it starts in (close every tag, attribute and comment it opens).
+
+## Partials
+
+A partial is a piece of a template in its own file: `{partial:partials/badge}`. It sees the same `{model:...}`,
+globals and request values as the template that includes it, and takes arguments that it reads with `{param:name}`.
+Its own `{layout:}` is ignored. The examples below all use this model:
+
+<!-- example: model -->
+```json
+{ "title": "Hotel", "currency": "EUR",
+  "rooms": [ { "name": "Blue", "price": 120, "free": true,  "view": { "floor": 2 } },
+             { "name": "Red",  "price": 90,  "free": false, "view": { "floor": 1 } } ] }
+```
+
+### Arguments
+
+An argument is `name="text"` (quoted, plain text) or `name=selector` (not quoted: a value such as `model:title`,
+`query:q`, `item:price` or `loop:index`).
+
+<!-- example: partials/badge -->
+```html
+<span class="{param:tone}">{param:text}</span>
+```
+
+<!-- example: page -->
+```html
+{partial:partials/badge tone="green" text=model:title}
+```
+
+<!-- example: output -->
+```html
+<span class="green">Hotel</span>
+```
+
+Nothing inside quotes is looked up, so `text="{model:title}"` is refused: write `text=model:title`. An argument
+has no filters (`text=model:title|upper` is refused); filter where the partial writes the value,
+`{param:text|upper}`. Numbers and `true` need quotes too. Without them they are read as model names, and the
+argument is empty:
+
+<!-- example: partials/cols -->
+```html
+[{param:quoted}][{param:bare}]
+```
+
+<!-- example: page -->
+```html
+{partial:partials/cols quoted="3" bare=3}
+```
+
+<!-- example: output -->
+```html
+[3][]
+```
+
+### Objects and dot paths
+
+An argument can be a whole object. The partial walks into it with dots, and a list takes an index
+(`model:rooms.0`):
+
+<!-- example: partials/where -->
+```html
+<p>{param:room.name}, floor {param:room.view.floor}</p>
+```
+
+<!-- example: page -->
+```html
+{partial:partials/where room=model:rooms.0}
+```
+
+<!-- example: output -->
+```html
+<p>Blue, floor 2</p>
+```
+
+### Loops
+
+A partial included inside a `{foreach}` reads the current item with `{item:...}` and the loop with `{loop:...}`:
+
+<!-- example: partials/row -->
+```html
+<li>{loop:number}. {item:name}, {item:price} {model:currency}</li>
+```
+
+<!-- example: page -->
+```html
+<ul>{foreach:model:rooms}{partial:partials/row}{/foreach}</ul>
+```
+
+<!-- example: output -->
+```html
+<ul><li>1. Blue, 120 EUR</li><li>2. Red, 90 EUR</li></ul>
+```
+
+The alias of the loop does **not** reach into the partial, because a partial is read on its own. `{r:name}` there is
+not a tag and is printed as written:
+
+<!-- example: partials/alias -->
+```html
+[{r:name}]
+```
+
+<!-- example: page -->
+```html
+{foreach:model:rooms as r}{partial:partials/alias}{/foreach}
+```
+
+<!-- example: output -->
+```html
+[{r:name}][{r:name}]
+```
+
+### Passing the whole item
+
+Pass the item as an argument when the partial should not depend on being in a loop. In the loop's template the
+alias on its own is the item (`room=r`, the same as `room=r:`), and so is `item` (`room=item`, `room=item:`):
+
+<!-- example: partials/card -->
+```html
+<li>{param:room.name}{if:param:room.free} (free){/if}</li>
+```
+
+<!-- example: page -->
+```html
+<ul>{foreach:model:rooms as r}{partial:partials/card room=r}{/foreach}</ul>
+```
+
+<!-- example: output -->
+```html
+<ul><li>Blue (free)</li><li>Red</li></ul>
+```
+
+The same holds in conditions (`{if:r}`), `{switch:r}` and nested loops (`{foreach:r as part}`). A model value with
+the alias's name is still reachable as `model:r` (in `{empty}`, where there is no item, the plain name is that
+value again). In an argument or condition a bare `item` means a model value called `item`
+when there is one (`{item}` written as a value is always the loop item).
+In a comparison, the right side is text unless it has a scope: `{if:model:name eq r:}` compares with the item,
+`eq r` with the letter r.
+
+Parameters are not passed on: a partial included by a partial gets only its own arguments.
+
+<!-- example: partials/outer -->
+```html
+{param:name} [{partial:partials/inner}] [{partial:partials/inner name=param:name}]
+```
+
+<!-- example: partials/inner -->
+```html
+{param:name}
+```
+
+<!-- example: page -->
+```html
+{partial:partials/outer name="Ann"}
+```
+
+<!-- example: output -->
+```html
+Ann [] [Ann]
+```
+
+## Closing tags and common mistakes
+
+| Opens | Closes | Between |
+|---|---|---|
+| `{if:...}` | `{/if}` | `{elseif:...}`, then `{else}` last |
+| `{ifnot:...}` | `{/ifnot}` | `{elseif:...}`, `{else}` |
+| `{foreach:...}` | `{/foreach}` | `{empty}` |
+| `{switch:...}` | `{/switch}` | `{case:value}`, `{default}`; `{/case}` and `{/default}` are optional |
+| `{section:name}` | `{/section}` | |
+| `{block:name}` | `{/block}` | `{parent}` |
+| `{verbatim}` | `{/verbatim}` | |
+
+An error names the tag that was left open and its line. For this `templates/rooms.html`:
+
+<!-- example: broken -->
+```html
+<ul>
+{foreach:model:rooms as r}
+<li>{r:name}</li>
+</ul>
+```
+
+<!-- example: message -->
+```text
+templates/rooms.html(2,1): Missing {/foreach}: {foreach:model:rooms as r} on line 2 is never closed.
+```
+
+These are refused when the template is loaded:
+
+<!-- example: refused -->
+| Refused | Write |
+|---|---|
+| `{if:auth}a{else if:model:title}b{/if}` | `{if:auth}a{elseif:model:title}b{/if}` |
+| `{if:auth}a{else }b{/if}` | `{if:auth}a{else}b{/if}` |
+| `{if:auth}a{/ if}` | `{if:auth}a{/if}` |
+| `{if:auth}a{/fi}` | `{if:auth}a{/if}` |
+| `{ifnot:auth}a{/if}` | `{ifnot:auth}a{/ifnot}` |
+| `{if:auth}a{else}b{else}c{/if}` | `{if:auth}a{else}b{/if}` |
+| `{if:model:title == 'Hotel'}a{/if}` | `{if:model:title eq 'Hotel'}a{/if}` |
+| `{if:model:title && auth}a{/if}` | `{if:model:title and auth}a{/if}` |
+| `{if:model:rooms\|length gt 1}a{/if}` | `{if:model:rooms.count gt 1}a{/if}` |
+| `{partial:partials/badge text="{model:title}"}` | `{partial:partials/badge text=model:title}` |
+| `{partial:partials/badge text=model:title\|upper}` | `{partial:partials/badge text=model:title}` |
+| `<p>Hi</p>{layout:layouts/main}` | `{layout:layouts/main}<p>Hi</p>` |
+
+A `{partial}`, `{if}`, `{foreach}`, `{switch}`, `{widget}` or `{form}` tag must also end on the line it starts on.
+
+Other braces that are not a tag stay as text, so CSS and JavaScript need no escaping. That also means these are
+printed as written, so look for braces on the rendered page:
+
+<!-- example: literal -->
+| Printed as written | Why |
+|---|---|
+| `{modle:title}` | Unknown scope |
+| `{model.title}` | The scope is followed by `:`, not a dot |
+| `{ model:title}` | No space after `{` |
+| `{model :title}` | No space before `:` |
+
+And these give nothing, or the value unchanged, with no error: a name the model does not have (`{model:titel}`), an
+unknown `{loop:...}` key, `{r.name}` inside a condition or argument (write `r:name`), an unknown filter (the value
+passes through), and text between `{case}` blocks. `{model:...}` inside an HTML comment is still filled in, so a
+comment does not switch a tag off; remove it, or wrap it in `{verbatim}`.
 
 ## Encoding contexts
 
@@ -255,16 +484,25 @@ so sibling themes such as `Shop` and `shop` never share entries. Plugins can shi
 ## Checking a theme
 
 `WebThemeChecker.Check("theme")` checks `theme.json` (parents, settings), parses every template (skipping
-`assets/`) and resolves every `{extends}` chain, returning what the engine would refuse, with file, line and
-column: syntax errors, inline `on*` handlers, unquoted attribute values, script values without `|json`, missing
-parents and blocks that replace nothing. Run it before switching a 0.x theme, or keep it in
+`assets/`), resolves every `{extends}` chain and looks up every `{layout:}` and `{partial:}` target, returning what the
+engine would refuse, with file, line and column: syntax errors, inline `on*` handlers, unquoted attribute values, script values without `|json`, missing
+parents, layouts and partials, and blocks that replace nothing. Targets are looked up in the theme and its parent
+themes; names put together at run time are skipped. The checker does not load plugins: when a theme uses a plugin's
+templates, give it the folders they are embedded from, laid out like a theme:
+
+```csharp
+Assert.Empty(WebThemeChecker.Check("theme", "assets", ["../MyPlugin/theme"]));
+```
+
+Run it before switching a 0.x theme, or keep it in
 a test:
 
 ```csharp
 [Fact] public void Theme_parses() => Assert.Empty(WebThemeChecker.Check("../../src/MySite/theme"));
 ```
 
-From a clone of this repository: `dotnet run --project tools/CL.WebLogic.ThemeCheck -- path/to/theme`
+From a clone of this repository: `dotnet run --project tools/CL.WebLogic.ThemeCheck -- path/to/theme` (plugin template folders can follow the
+assets folder: `-- path/to/theme assets path/to/plugin/theme`)
 (exit code 1 when something needs changing).
 
 ## Engines

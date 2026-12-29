@@ -139,3 +139,24 @@ test('the upload address of a file field in an added row names its row', (fixtur
   form.querySelector('[data-wl-repeater-add]').click();
   assert.equal(form.querySelector('[data-wl-repeater-items] input').getAttribute('data-wl-upload'), '/_weblogic/forms/f/upload/Lines%5B0%5D.Photo');
 });
+
+test('an added repeater item gets its modules, and they are cleaned up when it goes', async (fixture) => {
+  const seen = [];
+  // The page's own runtime, so its wiring is what is tested.
+  const { modules, forms } = globalThis.WebLogic;
+  modules.define('wl-test-row', (element) => {
+    seen.push('mount ' + element.querySelector('input').name);
+    return () => seen.push('unmount');
+  });
+  setHtml(fixture, `<form data-wl-form="f"><fieldset data-wl-repeater="L"><div data-wl-repeater-items></div>
+    <template data-wl-repeater-template><div data-wl-repeater-item><span data-wl-module="wl-test-row"><input name="L[__index__].N"></span>
+    <button type="button" data-wl-repeater-remove>x</button></div></template><button type="button" data-wl-repeater-add>+</button></fieldset></form>`);
+  forms.bind(fixture);
+  assert.deepEqual(seen, [], 'the template is not mounted');
+  fixture.querySelector('[data-wl-repeater-add]').click();
+  forms.addItem(fixture.querySelector('[data-wl-repeater]'));
+  assert.deepEqual(seen, ['mount L[0].N', 'mount L[1].N']);
+  fixture.querySelector('[data-wl-repeater-remove]').click();
+  assert.deepEqual(seen.slice(2), ['unmount']);
+  modules.unmount(fixture);
+});

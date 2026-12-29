@@ -114,7 +114,7 @@ public sealed class ThemeConfig
         ".css", ".js", ".mjs", ".map", ".json", ".webmanifest", ".txt", ".xml",
         ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".bmp",
         ".woff", ".woff2", ".ttf", ".otf", ".eot",
-        ".mp4", ".webm", ".mp3", ".ogg", ".wav", ".pdf"
+        ".mp4", ".webm", ".mp3", ".ogg", ".wav", ".vtt", ".pdf"
     ];
 
     /// <summary>How templates are executed.</summary>

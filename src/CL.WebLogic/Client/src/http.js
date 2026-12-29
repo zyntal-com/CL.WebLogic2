@@ -3,6 +3,7 @@
  * A keyed GET/HEAD cancels the previous keyed GET/HEAD in flight (a stale read is worthless); other
  * methods with a key wait for the previous one instead, because the server may already have acted on it.
  */
+import { textOf } from './core.js';
 import { isSameOrigin } from './url.js';
 
 const KEEPALIVE_BYTES = 60000;
@@ -50,14 +51,15 @@ export function normalizeErrors(errors) {
  * Builds a problem object from a response body (ProblemDetails JSON or anything else).
  * @param {number} status
  * @param {unknown} data
+ * @param {{ texts?: Record<string, string> | null }} [config] For the title when the body has none.
  */
-export function parseProblem(status, data) {
+export function parseProblem(status, data, config) {
   const body = data && typeof data === 'object' ? /** @type {Record<string, unknown>} */ (data) : {};
   const text = (value) => (typeof value === 'string' ? value : '');
   return {
     status,
     type: text(body.type),
-    title: text(body.title) || (status === 0 ? 'Network error' : `Request failed (${status})`),
+    title: text(body.title) || (status === 0 ? textOf(config, 'networkError') : textOf(config, 'requestFailed').replace('{status}', String(status))),
     // `message` is the common non-ProblemDetails field ({ error, message }).
     detail: text(body.detail) || text(body.message),
     errors: normalizeErrors(body.errors)
@@ -67,9 +69,10 @@ export function parseProblem(status, data) {
 /**
  * Creates the HTTP client.
  * @param {{ config: { basePath: string, csrfHeader: string, csrfUrl: string }, fetchImpl?: typeof fetch, origin?: string,
- *           baseUrl?: string }} options baseUrl: what relative URLs resolve against (document.baseURI, like fetch).
+ *           baseUrl?: string, onRefused?: (refused: object) => void }} options baseUrl: what relative URLs resolve against
+ * (document.baseURI, like fetch). onRefused: told of every non-2xx answer of this site (see reauth.js).
  */
-export function createHttp({ config, fetchImpl, origin, baseUrl }) {
+export function createHttp({ config, fetchImpl, origin, baseUrl, onRefused }) {
   const doFetch = fetchImpl || ((...args) => globalThis.fetch(...args));
   const siteOrigin = origin || (globalThis.location ? globalThis.location.origin : 'http://localhost');
   const base = () => baseUrl || globalThis.document?.baseURI || siteOrigin;
@@ -92,7 +95,7 @@ export function createHttp({ config, fetchImpl, origin, baseUrl }) {
     })
       .then(async (response) => {
         const data = await readBody(response);
-        if (!response.ok || !data || typeof data.token !== 'string') throw new HttpError(response.status, parseProblem(response.status, data), response, data);
+        if (!response.ok || !data || typeof data.token !== 'string') throw new HttpError(response.status, parseProblem(response.status, data, config), response, data);
         token = data.token;
         return token;
       })
@@ -106,7 +109,8 @@ export function createHttp({ config, fetchImpl, origin, baseUrl }) {
    * Sends a request. Resolves with { response, data, status, headers } for 2xx; rejects with HttpError otherwise.
    * @param {string} url
    * @param {{ method?: string, headers?: HeadersInit, body?: BodyInit, json?: unknown, form?: FormData | URLSearchParams,
-   *           key?: string, timeout?: number, signal?: AbortSignal, retryCsrf?: boolean, keepalive?: boolean }} [options]
+   *           key?: string, timeout?: number, signal?: AbortSignal, retryCsrf?: boolean, keepalive?: boolean,
+   *           background?: boolean }} [options] background: the page asked, not the person.
    */
   function request(url, options = {}) {
     const method = (options.method || 'GET').toUpperCase();
@@ -168,7 +172,12 @@ export function createHttp({ config, fetchImpl, origin, baseUrl }) {
         response = await attempt(true); // the token may have rotated (sign-in, sign-out)
       }
       const data = await readBody(response);
-      if (!response.ok) throw new HttpError(response.status, parseProblem(response.status, data), response, data);
+      if (!response.ok) {
+        if (sameOrigin && (!response.url || isSameOrigin(response.url, siteOrigin))) {
+          onRefused?.({ status: response.status, header: (name) => response.headers.get(name), url, background: Boolean(options.background) });
+        }
+        throw new HttpError(response.status, parseProblem(response.status, data, config), response, data);
+      }
       return { response, data, status: response.status, headers: response.headers };
     } finally {
       if (keepalive) keptAlive -= size;
@@ -179,6 +188,8 @@ export function createHttp({ config, fetchImpl, origin, baseUrl }) {
   return {
     request,
     csrfToken,
+    /** For requests made outside request() (uploads): { status, header, url } of a refused request of this site. */
+    refused: onRefused,
     /** Replaces the cached token (e.g. from a freshly rendered page). */
     setToken(value) {
       token = typeof value === 'string' && value.length > 0 ? value : null;

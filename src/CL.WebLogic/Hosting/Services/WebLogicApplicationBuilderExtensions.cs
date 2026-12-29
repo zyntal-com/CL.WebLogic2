@@ -2,6 +2,7 @@ using CL.WebLogic.Caching.Services;
 using CL.WebLogic.Configuration.Services;
 using CL.WebLogic.Localization.Services;
 using CL.WebLogic.Realtime.Services;
+using CL.WebLogic.Security.Audit;
 using CL.WebLogic.Security.Pipeline;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Builder;
@@ -13,7 +14,7 @@ namespace CL.WebLogic.Hosting.Services;
 public static class WebLogicApplicationBuilderExtensions
 {
     /// <summary>
-    /// Adds, in order: the exception boundary, the realtime request broadcaster, WebSockets, the
+    /// Adds, in order: the request audit (off by default), the exception boundary, the realtime request broadcaster, WebSockets, the
     /// pre-routing security stages (network, host, transport, throttling, authentication), routing,
     /// CORS, the request culture (when localization is enabled), the endpoint security stages
     /// (limits, route throttling, authorization, CSRF), ASP.NET authorization for minimal APIs,
@@ -25,6 +26,8 @@ public static class WebLogicApplicationBuilderExtensions
         ArgumentNullException.ThrowIfNull(app);
 
         var config = app.ApplicationServices.GetRequiredService<WebLogicConfigHolder>().Current;
+        // Pass-through unless Security.Audit.RecordAllRequests is on. Outside the boundary, to see the final status.
+        app.UseMiddleware<RequestAuditMiddleware>();
         app.UseMiddleware<ExceptionBoundaryMiddleware>();
         // Outermost after the boundary: /page.md runs /page through everything below and converts the HTML.
         app.UseMiddleware<Seo.Services.WebMarkdownMiddleware>();

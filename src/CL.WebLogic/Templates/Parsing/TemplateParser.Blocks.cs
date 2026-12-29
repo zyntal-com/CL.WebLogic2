@@ -42,21 +42,31 @@ public sealed partial class TemplateParser
                 throw Error($"'{alias}' can't be a foreach alias in {{foreach:{rest}}}: {{{alias}:…}} already means something in templates. Pick another name.", start);
         }
 
+        RejectFilter(source, $"{{foreach:{rest}}}", start);
         var selector = SelectorSyntax.TryParseSelector(source, IsAlias) ?? throw Error($"Unknown scope in {{foreach:{rest}}}.", start);
         if (alias is not null) _aliases.Add(alias);
+        var aliasActive = alias is not null;
         Enter(start);
         try
         {
             // The body runs any number of times, so it must end where it starts; {empty} runs instead of it.
             var before = _html.Save();
-            var body = ParseNodes(TemplateStopKind.Foreach, out var term);
+            var body = ParseNodes(TemplateStopKind.Foreach, out var term, start);
             if (!_html.Matches(before))
                 throw Error($"The {{foreach:{rest}}} body must end in the same markup context it starts in: close every tag, attribute and comment it opens.", start);
+            // {empty} runs without an item: the alias's name there means what it means outside the loop.
+            if (aliasActive)
+            {
+                _aliases.RemoveAt(_aliases.Count - 1);
+                aliasActive = false;
+            }
             IReadOnlyList<TemplateNode>? empty = null;
             if (term is not null && Eq(term, "empty"))
             {
                 _html.Restore(before);
-                empty = ParseNodes(TemplateStopKind.Foreach, out _);
+                empty = ParseNodes(TemplateStopKind.Foreach, out var after, start);
+                if (after is not null && Eq(after, "empty"))
+                    throw Error("{empty} is written twice in one {foreach}.", _pos - after.Length - 2);
                 JoinBranches([before, _html.Save()], start);
             }
             return new ForeachNode(selector, string.IsNullOrEmpty(alias) ? null : alias, body, empty);
@@ -64,7 +74,7 @@ public sealed partial class TemplateParser
         finally
         {
             _nesting--;
-            if (alias is not null) _aliases.RemoveAt(_aliases.Count - 1);
+            if (aliasActive) _aliases.RemoveAt(_aliases.Count - 1);
         }
     }
 
@@ -74,7 +84,7 @@ public sealed partial class TemplateParser
     {
         Enter(start);
         var before = _html.Save();
-        var body = ParseNodes(TemplateStopKind.Section, out _);
+        var body = ParseNodes(TemplateStopKind.Section, out _, start);
         _nesting--;
         if (TemplateContextRules.ValidateMarkupDirective(_html.InText, "/section") is { } error)
             throw Error($"Section '{name}' must end in element text: {error}", start);
@@ -95,7 +105,7 @@ public sealed partial class TemplateParser
 
         _blockDepth++;
         Enter(start, block: true);
-        var body = ParseNodes(TemplateStopKind.Block, out _);
+        var body = ParseNodes(TemplateStopKind.Block, out _, start);
         _blockDepth--;
         if (TemplateContextRules.ValidateMarkupDirective(_html.InText, "/block") is { } error)
             throw Error($"Block '{name}' must end in element text: {error}", start);
@@ -109,6 +119,7 @@ public sealed partial class TemplateParser
 
     private IfNode ParseIf(string rest, bool negate, int start)
     {
+        RejectConditionMistake(rest, start);
         var condition = SelectorSyntax.TryParseCondition(rest, IsAlias) ?? throw Error($"Unknown scope in condition '{rest}'.", start);
         if (negate) condition = new NotCondition(condition);
 
@@ -130,17 +141,22 @@ public sealed partial class TemplateParser
     {
         var before = _html.Save();
         var ends = new List<HtmlContextTracker.Snapshot>();
-        var branches = new List<ConditionalBranch> { new(condition, ParseBranch(stop, before, ends, out var term)) };
+        var branches = new List<ConditionalBranch> { new(condition, ParseBranch(stop, before, ends, out var term, start)) };
         IReadOnlyList<TemplateNode>? elseBody = null;
 
         while (term is not null && StartsWith(term, "elseif:"))
         {
+            RejectConditionMistake(term.Substring(7), start);
             var next = SelectorSyntax.TryParseCondition(term.Substring(7), IsAlias) ?? throw Error($"Unknown scope in condition '{term}'.", start);
-            branches.Add(new ConditionalBranch(next, ParseBranch(stop, before, ends, out term)));
+            branches.Add(new ConditionalBranch(next, ParseBranch(stop, before, ends, out term, start)));
         }
 
         if (term is not null && Eq(term, "else"))
-            elseBody = ParseBranch(stop, before, ends, out _);
+        {
+            elseBody = ParseBranch(stop, before, ends, out var after, start);
+            if (after is not null && !after.StartsWith('/'))
+                throw Error($"{{{after}}} can't follow {{else}}: {{else}} is the last branch of {TagAt(start)} on line {LineOf(start)}.", _pos - after.Length - 2);
+        }
         else
             ends.Add(before);
 
@@ -148,10 +164,10 @@ public sealed partial class TemplateParser
         return new IfNode(branches, elseBody);
     }
 
-    private List<TemplateNode> ParseBranch(TemplateStopKind stop, HtmlContextTracker.Snapshot before, List<HtmlContextTracker.Snapshot> ends, out string? term)
+    private List<TemplateNode> ParseBranch(TemplateStopKind stop, HtmlContextTracker.Snapshot before, List<HtmlContextTracker.Snapshot> ends, out string? term, int openedAt)
     {
         _html.Restore(before);
-        var nodes = ParseNodes(stop, out term);
+        var nodes = ParseNodes(stop, out term, openedAt);
         ends.Add(_html.Save());
         return nodes;
     }
@@ -165,6 +181,7 @@ public sealed partial class TemplateParser
 
     private SwitchNode ParseSwitch(string rest, int start)
     {
+        RejectFilter(rest, $"{{switch:{rest}}}", start);
         var subject = SelectorSyntax.TryParseSelector(rest.Trim(), IsAlias) ?? throw Error($"Unknown scope in {{switch:{rest}}}.", start);
         Enter(start);
         try
@@ -186,21 +203,23 @@ public sealed partial class TemplateParser
         var before = _html.Save();
         var ends = new List<HtmlContextTracker.Snapshot>();
 
-        ParseNodes(TemplateStopKind.SwitchBody, out var term);
+        ParseNodes(TemplateStopKind.SwitchBody, out var term, start);
         while (term is not null && !Eq(term, "/switch"))
         {
             var isCase = StartsWith(term, "case:");
             if (!isCase && !Eq(term, "default"))
                 throw Error($"Unexpected {{{term}}} in switch.", start);
+            if (!isCase && defaultBody is not null)
+                throw Error($"{{default}} is written twice in {TagAt(start)} on line {LineOf(start)}.", _pos - term.Length - 2);
 
             var value = isCase ? term.Substring(5).Trim().Trim('"', '\'') : null;
-            var body = ParseBranch(isCase ? TemplateStopKind.CaseBody : TemplateStopKind.DefaultBody, before, ends, out var t);
+            var body = ParseBranch(isCase ? TemplateStopKind.CaseBody : TemplateStopKind.DefaultBody, before, ends, out var t, start);
             if (isCase) cases.Add(new SwitchCase(value!, body));
             else defaultBody = body;
 
             _html.Restore(before);
             if (t is not null && (Eq(t, "/case") || Eq(t, "/default")))
-                ParseNodes(TemplateStopKind.SwitchBody, out term);
+                ParseNodes(TemplateStopKind.SwitchBody, out term, start);
             else
                 term = t;
         }
@@ -217,6 +236,10 @@ public sealed partial class TemplateParser
         var arguments = new List<PartialArgument>();
         foreach (var (name, value, quoted) in TemplateAttributeSyntax.Parse(attributes))
         {
+            if (quoted)
+                RejectQuotedToken(name, value, start);
+            else
+                RejectFilter(value, $"partial argument '{name}'", start);
             arguments.Add(quoted
                 ? PartialArgument.FromLiteral(name, value)
                 : PartialArgument.FromSelector(name, SelectorSyntax.TryParseSelector(value, IsAlias)

@@ -24,9 +24,13 @@ report lists exactly what to fix.
 | `IWebRateLimitStore` | Rate-limit buckets | `web.UseRateLimitStore<T>()` |
 | `IWebRealtimeBackplane` | Realtime fan-out | `web.UseRealtimeBackplane<T>()` |
 | `IWebSecurityNotifier` | E-mail (the outbox writes to a local folder) | `web.UseMailNotifications()` |
+| `IWebBookingStore` | [Held and booked times](../guides/booking.md), only with `web.AddBookings()` | `web.UseBookingStore<T>()` |
 | DataProtection key ring | Cookies, CSRF secrets, link tokens, 2FA secrets, wizard state | `AddDataProtection().PersistKeysToCodeLogicStorage(connectionId).ProtectKeysWithSecret("KEYRING_SECRET").SetApplicationName(...)` ([Deployment](../guides/deployment.md#dataprotection-keys)) |
 
-Advised (warnings): widget settings, dashboards, the fragment cache and the output cache store.
+Advised (warnings): widget settings, dashboards, the fragment cache and the output cache store. The built-in
+widget and dashboard defaults are not listed here, since every app has them; they warn when something is first
+saved, and in a cluster what is saved stays on that node, so register shared stores if you use widgets or
+dashboards.
 
 The toolkit has no Redis or database dependency; implement these contracts on whatever your cluster
 already runs (Redis, SQL, a document store). Each is small: the session store is five methods, the

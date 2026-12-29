@@ -185,8 +185,8 @@ b.MapApi("/grid/orders", (r, _) =>
 });
 ```
 
-This short route ignores search and most sort names. A real one handles them against a list of allowed columns and
-shows each person only their own rows: see the server contract in the
+This short route ignores search and most sort names. [`WebGridColumns<T>`](data-grids.md) reads all of them against a
+list of allowed columns. Show each person only their own rows: see the server contract in the
 [data table guide](https://zyntal-com.github.io/WebLogic.UIKit/guide/data.html).
 
 ## Full-screen sign-in and error pages
@@ -215,6 +215,7 @@ These have no menu, so give them a layout of their own, `themes/mysite/layouts/s
   <div class="wui-full-panel">
     <p class="wui-full-code">Error {model:status_code}</p>
     <h1>{model:reason}</h1>
+    {if:model:wait}<output data-wui="countdown" data-seconds="{model:wait}">Try again in</output>{/if}
     <div class="wui-full-actions">
       <a class="wui-button" href="/">Home</a>
       <button class="wui-button wui-line" type="button" data-screen-back>Go back</button>

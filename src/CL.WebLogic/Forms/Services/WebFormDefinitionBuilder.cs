@@ -25,9 +25,10 @@ public static class WebFormDefinitionBuilder
             Id = form?.Id ?? DefaultId(type),
             ModelType = type,
             Title = form?.Title,
-            SubmitLabel = form?.SubmitLabel ?? "Submit",
             AntiBot = form?.AntiBot ?? true
         };
+        if (form?.SubmitLabel is { } submitLabel)
+            definition.SubmitLabel = submitLabel;
 
         var fields = new List<WebFieldDefinition>();
         var steps = new List<(WebFormStep Step, int FirstUse)>();

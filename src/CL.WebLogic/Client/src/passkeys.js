@@ -5,6 +5,7 @@
  * data-wl-passkey-finish="/url">, plus data-wl-passkey="autofill" for passkey autofill on a
  * username field (autocomplete="username webauthn").
  */
+import { textOf } from './core.js';
 import { isLocalUrl, isSameOrigin } from './url.js';
 
 /** base64url (no padding) → ArrayBuffer. */
@@ -72,7 +73,7 @@ export function credentialToJson(credential) {
 }
 
 /** The passkeys API: create/get, the begin → browser → finish round trip, autofill and data attributes. */
-export function createPasskeys({ http, ui, bus, commands, navigate, credentials, publicKeyCredential }) {
+export function createPasskeys({ http, ui, bus, commands, navigate, config, credentials, publicKeyCredential }) {
   const store = () => credentials || globalThis.navigator?.credentials;
   const pkc = () => publicKeyCredential || globalThis.PublicKeyCredential;
   let autofill = null;
@@ -128,7 +129,7 @@ export function createPasskeys({ http, ui, bus, commands, navigate, credentials,
 
   function failed(error, element) {
     const cancelled = error && (error.name === 'NotAllowedError' || error.name === 'AbortError');
-    if (!cancelled) ui.toast(error && error.problem ? error.problem.detail || error.problem.title : 'The passkey could not be used.', 'danger');
+    if (!cancelled) ui.toast(error && error.problem ? error.problem.detail || error.problem.title : textOf(config, 'passkeyFailed'), 'danger');
     bus.emit('passkey:error', { element, error, cancelled });
   }
 

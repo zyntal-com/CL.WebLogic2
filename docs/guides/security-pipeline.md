@@ -146,6 +146,11 @@ accepted; keywords such as `'unsafe-inline'` are refused at registration. A hand
 replaced (logged at debug); to change one deliberately use `request.Security.OverrideHeader(name, value)`.
 `Server` and `X-Powered-By` are not sent.
 
+`Strict-Transport-Security` is only sent over HTTPS. `Cross-Origin-Opener-Policy` is sent over HTTPS and to this
+machine (`localhost`, `*.localhost`, loopback addresses): browsers ignore it, with a console error, on any other
+plain HTTP page. As for cookies, an `https` `publicBaseUrl` outside Development counts as HTTPS. Behind a proxy that
+ends TLS, forward the scheme (see below) or set an `https` `publicBaseUrl`, or the header is left out.
+
 ## Behind a reverse proxy
 
 ```json
@@ -212,8 +217,16 @@ nodes supply a shared `IWebRateLimitStore` (`web.UseRateLimitStore<T>()`).
 
 ## Audit
 
-`security.audit` records rejected requests (or every request with `recordAllRequests`) and the auth
-events to `IWebAuditSink` (`web.UseAuditSink<T>()`) through a bounded background queue:
+`security.audit` records rejected requests and the auth events to `IWebAuditSink` (`web.UseAuditSink<T>()`) through
+a bounded background queue.
+
+With `recordAllRequests` (off by default) every request that reaches WebLogic's middleware also gets one `request`
+entry, outcome `completed` or `failed` (an exception got through): method, path without the query, status, user,
+tenant, hashed client IP and trace id. No bodies, headers or query values. A rejected request has both its
+`security.*` entry and its `request` entry. Request entries only fill half of the queue (`queueCapacity`), so that a
+busy site does not push security events out; those turned away are counted in `IWebAuditLog.Dropped`.
+
+The auth events:
 
 | Category | Outcomes |
 |---|---|

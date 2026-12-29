@@ -1,4 +1,5 @@
 using CL.WebLogic.Auth.ApiKeys;
+using CL.WebLogic.Booking.Services;
 using CL.WebLogic.Auth.Notifications;
 using CL.WebLogic.Auth.Throttling;
 using CL.WebLogic.Auth.Tokens;
@@ -43,7 +44,8 @@ public sealed class ClusterReadinessCheck
         (typeof(IWebLoginThrottle), "each node would allow the full number of login attempts"),
         (typeof(IWebRateLimitStore), "each node would apply its own limits (N nodes = N× the limit)"),
         (typeof(IWebRealtimeBackplane), "realtime messages would only reach clients on the publishing node"),
-        (typeof(IWebSecurityNotifier), "security mail would be written to a local outbox")
+        (typeof(IWebSecurityNotifier), "security mail would be written to a local outbox"),
+        (typeof(IWebBookingStore), "the same time could be held or booked once on every node")
     ];
 
     /// <summary>Contracts where per-node state is inconsistent but not unsafe.</summary>
@@ -84,7 +86,8 @@ public sealed class ClusterReadinessCheck
         }
         foreach (var (contract, why) in AdvisedContracts.Concat(added.Where(c => !c.Required).Select(c => (c.Contract, c.Why))))
         {
-            if (NodeLocalImplementation(contract) is { } local)
+            // The built-in widget and dashboard defaults are in every app; they warn when something is first saved.
+            if (_services.GetService(contract) is not IWebWarnOnFirstSave && NodeLocalImplementation(contract) is { } local)
                 warnings.Add($"{contract.Name} → {local}: {why}.");
         }
 
@@ -103,6 +106,8 @@ public sealed class ClusterReadinessCheck
             warnings.Add("DataProtection has no explicit application name: nodes deployed to different paths cannot share keys (call SetApplicationName(…)).");
 
         CheckPartUploads(allowed, errors, warnings);
+        if (_services.GetService(typeof(IWebBookingStore)) is not null && string.IsNullOrEmpty(_config.Current.Security.Audit.IpHashKey))
+            warnings.Add("Security.Audit.IpHashKey is empty: each node, and each restart, applies the booking limits of an address separately.");
 
         return new ClusterReadinessReport(errors, warnings);
     }

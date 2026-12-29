@@ -30,6 +30,7 @@ public sealed class WebThemeCheckerTests : IDisposable
     [InlineData("samples/StarterWebsite/theme")]
     [InlineData("samples/MiniBlog/theme")]
     [InlineData("samples/Showcase/themes/showcase")]
+    [InlineData("samples/Showcase/themes/weblogic-ui")]
     public void The_sample_themes_parse(string theme)
     {
         // Walk up to the repository root (absent when the tests run from a package-only checkout).
@@ -41,6 +42,43 @@ public sealed class WebThemeCheckerTests : IDisposable
                 return;
             }
         }
+    }
+
+    [Fact]
+    public void Reports_layouts_and_partials_that_do_not_exist()
+    {
+        Write("templates/page.html", "{layout:layouts/nope}<p>hi</p>");
+        Write("templates/list.html",
+            "<ul>\n{foreach:model:items}{if:item:x}{partial:partials/gone}{/if}{/foreach}\n</ul>{section:head}{partial:local}{/section}");
+        Write("templates/ok.html", "{layout:layouts/main}{partial:sibling}{partial:/partials/nav}{partial:partials/{model:kind}}");
+        Write("templates/sibling.html", "<p></p>");
+        Write("layouts/main.html", "{renderbody}");
+        Write("partials/nav.html", "<nav></nav>");
+
+        var issues = WebThemeChecker.Check(_theme);
+
+        Assert.Equal(["templates/list.html", "templates/list.html", "templates/page.html"], issues.Select(i => i.File));
+        var gone = Assert.Single(issues, i => i.Message.Contains("'partials/gone.html'"));
+        Assert.Equal(2, gone.Line);
+        Assert.Contains(issues, i => i.Message.Contains("'templates/local.html'"));
+        Assert.Contains(issues, i => i.Message.Contains("{layout:layouts/nope}"));
+    }
+
+    [Fact]
+    public void Layouts_and_partials_of_parent_themes_and_plugin_folders_are_found()
+    {
+        Write("base/theme.json", "{}");
+        Write("base/layouts/main.html", "{renderbody}");
+        Write("base/templates/page.html", "<main>{block:body}{partial:partials/from-child}{/block}</main>");
+        Write("child/theme.json", "{ \"parent\": \"base\" }");
+        Write("child/partials/from-child.html", "<p></p>");
+        Write("child/templates/page.html", "{extends:parent}{block:body}{parent}{partial:partials/from-plugin}{/block}");
+        Write("child/templates/home.html", "{layout:layouts/main}<p></p>");
+        Write("plugin/partials/from-plugin.html", "<p></p>");
+        var child = Path.Combine(_theme, "child");
+
+        Assert.Contains("'partials/from-plugin.html'", Assert.Single(WebThemeChecker.Check(child)).Message);
+        Assert.Empty(WebThemeChecker.Check(child, "assets", [Path.Combine(_theme, "plugin")]));
     }
 
     [Fact]

@@ -12,7 +12,10 @@ public sealed class AuditConfig
     [ConfigField(Label = "Enabled", Group = "Audit", Order = 120)]
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Also audit every request (not only security events).</summary>
+    /// <summary>
+    /// Also audit every request (not only security events): one <c>request</c> entry with method, path without query,
+    /// status, user, tenant, hashed IP and trace id.
+    /// </summary>
     [ConfigField(Label = "Record All Requests", Group = "Audit", Order = 121, Collapsed = true)]
     public bool RecordAllRequests { get; set; }
 

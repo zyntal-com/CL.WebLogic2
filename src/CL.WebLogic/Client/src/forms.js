@@ -5,6 +5,7 @@
  * ({ ok, errors, summary, message, redirect, commands, data, step }). Conditional fields,
  * repeaters, autocomplete and remote validation come from formextras.js.
  */
+import { textOf } from './core.js';
 import { readJson, setBusy } from './dom.js';
 import { HttpError, normalizeErrors, parseProblem, readBody } from './http.js';
 import { createFormExtras, isHidden } from './formextras.js';
@@ -59,12 +60,12 @@ function onThisSite(url) {
 
 /**
  * @param {{ http: any, ui: any, commands: any, bus: any, navigate: (url: string) => any, config: any,
- *           unmount?: (root: Element) => void }} services
+ *           mount?: (root: Element) => void, unmount?: (root: Element) => void }} services
  */
-export function createForms({ http, ui, commands, bus, navigate, config, unmount }) {
+export function createForms({ http, ui, commands, bus, navigate, config, mount, unmount }) {
   const bound = new WeakSet();
 
-  const extras = createFormExtras({ http, ui, config, unmount });
+  const extras = createFormExtras({ http, ui, config, mount, unmount });
   const schemaOf = (form) => readJson(form, 'script[type="application/json"][data-wl-form-schema]') || { fields: [] };
   const messagesOf = (schema) => ({ ...defaultMessages, ...(schema.messages || {}) });
 
@@ -76,7 +77,8 @@ export function createForms({ http, ui, commands, bus, navigate, config, unmount
   }
 
   function attach(form) {
-    if (bound.has(form)) return;
+    // A filter form navigates (filterforms.js).
+    if (bound.has(form) || form.hasAttribute('data-wl-filter')) return;
     bound.add(form);
     if (form.getAttribute('data-wl-validate') !== 'native') form.noValidate = true;
     extras.attach(form);
@@ -161,10 +163,15 @@ export function createForms({ http, ui, commands, bus, navigate, config, unmount
     try {
       // GET and HEAD carry no body: the values go into the query string instead.
       if (bodyless) url = queryUrl(action, data, documentBase(), config.csrfField);
-      const { data: result, url: answeredBy } = !bodyless && hasFiles(form)
+      const { data: result, url: answeredBy, page } = !bodyless && hasFiles(form)
         ? await upload(form, url, method, data)
         : await http.request(url, { method, form: bodyless ? undefined : data, headers: { Accept: 'application/json' }, key: 'form:' + action })
-          .then((r) => ({ data: r.data, url: (r.response && r.response.url) || url }));
+          .then((r) => ({ data: r.data, url: (r.response && r.response.url) || url, page: method === 'GET' && isPage(r) }));
+      // A GET form answered with a page (a search on a page route) goes there, as without the client.
+      if (page && onThisSite(answeredBy)) {
+        await navigate(answeredBy + (answeredBy.includes('#') ? '' : new URL(url, documentBase()).hash));
+        return result;
+      }
       // Commands (which can swap HTML in) only come from this site, like widget fragments.
       handleResult(form, result, onThisSite(answeredBy));
       return result;
@@ -200,9 +207,9 @@ export function createForms({ http, ui, commands, bus, navigate, config, unmount
       const errors = error.problem.errors;
       ui.showErrors(form, errors, Object.keys(errors).length > 0 ? error.problem.title : error.problem.detail || error.problem.title);
     } else if (error && error.name === 'TimeoutError') {
-      ui.toast('The request timed out.', 'warning');
+      ui.toast(textOf(config, 'timeout'), 'warning');
     } else {
-      ui.toast('Something went wrong. Please try again.', 'danger');
+      ui.toast(textOf(config, 'failed'), 'danger');
     }
     bus.emit('form:error', { form, error });
   }
@@ -230,15 +237,30 @@ export function createForms({ http, ui, commands, bus, navigate, config, unmount
         const response = new Response(xhr.responseText, { status: xhr.status, headers: { 'Content-Type': xhr.getResponseHeader('Content-Type') || '' } });
         const body = await readBody(response);
         if (xhr.status >= 200 && xhr.status < 300) resolve({ data: body, url: xhr.responseURL || url });
-        else reject(new HttpError(xhr.status, parseProblem(xhr.status, body), null, body));
+        else {
+          if (onThisSite(url) && onThisSite(xhr.responseURL || url)) {
+            http.refused?.({ status: xhr.status, header: (name) => xhr.getResponseHeader(name), url });
+          }
+          reject(new HttpError(xhr.status, parseProblem(xhr.status, body, config), null, body));
+        }
       });
-      xhr.addEventListener('error', () => reject(new HttpError(0, parseProblem(0, null), null)));
+      xhr.addEventListener('error', () => reject(new HttpError(0, parseProblem(0, null, config), null)));
       xhr.addEventListener('abort', () => reject(new DOMException('Upload aborted', 'AbortError')));
       xhr.send(data);
     });
   }
 
   return { bind, submit, validate, readValues: readFormValues, refresh: extras.refresh, addItem: extras.addItem };
+}
+
+/** A document: a doctype or <html> first, after white space and comments only. */
+const DOCUMENT_START = /^\uFEFF?\s*(?:<!--(?:(?!-->)[\s\S])*-->\s*)*<(?:!doctype\s+html|html[\s/>])/i;
+
+/** True for a whole HTML page (not JSON, not a fragment, not a snippet). */
+export function isPage({ data, response }) {
+  const headers = response?.headers;
+  return Boolean(headers) && (headers.get('Content-Type') || '').includes('text/html') && headers.get('X-WebLogic-Fragment') !== '1'
+    && typeof data === 'string' && DOCUMENT_START.test(data);
 }
 
 /** @param {HTMLFormElement} form */

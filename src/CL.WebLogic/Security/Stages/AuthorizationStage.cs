@@ -83,6 +83,13 @@ public sealed class AuthorizationStage : IWebSecurityStage
             ? WebResult.Problem(StatusCodes.Status401Unauthorized, detail: detail)
             : WebResult.Status(StatusCodes.Status401Unauthorized);
         challenge.WithHeader("WWW-Authenticate", reauthenticate ? "WebLogic error=\"reauthentication_required\"" : "WebLogic");
+        if (reauthenticate)
+        {
+            // Where the client asks for the credentials again: a route's own login page is not known to it otherwise.
+            var confirm = route.LoginPath ?? context.Settings.Config.LoginPath;
+            challenge.WithHeader("X-WebLogic-Reauthenticate",
+                RedirectResult.SafeLocal(context.HttpContext.Request.PathBase + confirm + (confirm.Contains('?', StringComparison.Ordinal) ? "&" : "?") + "reauth=1"));
+        }
         return WebSecurityDecision.ShortCircuit(challenge, reauthenticate ? reason : "authentication-required");
     }
 

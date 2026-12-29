@@ -97,3 +97,7 @@ Keys must match `^[A-Za-z0-9_.:-]{1,128}$`, and `..` is rejected.
 JSON files (`samples/StarterWebsite/Infrastructure/JsonDashboardLayoutStore.cs`), MySQL (MiniBlog), a
 document database, or nothing at all (the in-memory store in Development). Implement `SaveAsync` with
 a compare on `expectedVersion` so two tabs cannot silently overwrite each other.
+
+The built-in in-memory stores for widget settings and layouts are registered in every app, so they do not warn at
+startup: outside Development, the first save into one logs a warning that saved data is lost on restart, and that each node of a cluster keeps
+its own.

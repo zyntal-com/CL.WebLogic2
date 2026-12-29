@@ -54,7 +54,7 @@ CodeLogic creates the file with every default on first run; you only keep the va
 | `auth.notifications` | From address/name, outbox folder (development), mail template prefix, new-device e-mails (compared by browser and system family) |
 | `uiKit` | How forms, toasts, dialogs and widgets are marked up: `plain` or a kit the application or a plugin registered ([UI kits](ui-kits.md)) |
 | `forms` | Honeypot, submit timing, upload limits and extensions, lookup host allowlist |
-| `client` | Client on/off, module or classic script, partial navigation |
+| `client` | Client on/off, module or classic script, partial navigation, redirect to sign in again |
 | `realtime` | On/off, anonymous access, WebSockets, replay, connection limits, allowed origins, tickets |
 | `cache` | Output cache on/off, default lifetimes, fragment cache size, page/API ETags (`eTags`, off) and their buffer limit |
 | `outbound` | Server-to-server notifications (back-channel logout, webhooks): `maxQueue`, `maxAttempts`, `timeoutSeconds`, `breakerFailures`, `breakerSeconds` |

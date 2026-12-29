@@ -11,7 +11,7 @@ namespace CL.WebLogic.Theming.Services;
 public static class WebAssetContributionExtensions
 {
     private const long MaxBytesPerSet = 64L * 1024 * 1024;
-    private static readonly FileExtensionContentTypeProvider ContentTypes = new();
+    private static readonly FileExtensionContentTypeProvider ContentTypes = new() { Mappings = { [".vtt"] = "text/vtt" } };
 
     /// <summary>
     /// Serves every embedded resource of <paramref name="assembly"/> whose name starts with

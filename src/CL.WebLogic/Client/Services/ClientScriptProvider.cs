@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using CL.WebLogic.Configuration.Models;
 using CL.WebLogic.Configuration.Services;
+using CL.WebLogic.Localization.Services;
 using CL.WebLogic.Runtime.Models;
 using CL.WebLogic.Runtime.Services;
 using CL.WebLogic.Templates.Escaping;
@@ -28,13 +29,22 @@ public sealed class ClientScriptProvider : ITemplateScriptProvider
     private readonly WebFlash? _flash;
     private readonly WebUiKitRegistry? _kits;
     private readonly ITemplateAssetUrlResolver? _assets;
+    private readonly IWebTextLocalizer? _localizer;
     private readonly Lock _cacheLock = new();
     private JsonCache _json = new(null, null);
 
+    /// <summary>Creates the provider with the client's English texts.</summary>
+    public ClientScriptProvider(ClientAssetCatalog catalog, WebLogicConfigHolder config, IHostEnvironment environment, WebFlash? flash,
+        WebUiKitRegistry? kits, ITemplateAssetUrlResolver? assets)
+        : this(catalog, config, environment, flash, kits, assets, null)
+    {
+    }
+
     /// <summary>Creates the provider.</summary>
     public ClientScriptProvider(ClientAssetCatalog catalog, WebLogicConfigHolder config, IHostEnvironment environment, WebFlash? flash = null,
-        WebUiKitRegistry? kits = null, ITemplateAssetUrlResolver? assets = null)
+        WebUiKitRegistry? kits = null, ITemplateAssetUrlResolver? assets = null, IWebTextLocalizer? localizer = null)
     {
+        _localizer = localizer;
         _kits = kits;
         _assets = assets;
         _flash = flash;
@@ -110,9 +120,11 @@ public sealed class ClientScriptProvider : ITemplateScriptProvider
     {
         // Everything but the flash message depends only on the active configuration, the base path, navigation and the
         // layout, so the serialized block is reused until the configuration is swapped. A flash is one-shot: never cached.
+        // The localized texts follow the request's culture and can be edited while running: they are part of the key.
         var kit = _kits?.Current;
+        var texts = ClientTexts.Localized(_localizer);
         if (flash is not null)
-            return BuildConfigJson(_config.Current, kit, basePath, navigation, layout, flash);
+            return BuildConfigJson(_config.Current, kit, basePath, navigation, layout, flash, texts);
 
         var current = _config.Current;
         var cache = _json;
@@ -127,18 +139,19 @@ public sealed class ClientScriptProvider : ITemplateScriptProvider
         }
         if (cache.Entries.Count >= 256)
             cache.Entries.Clear();
-        return cache.Entries.GetOrAdd((basePath, navigation, layout), static (key, state) =>
-            state.Self.BuildConfigJson(state.Config, state.Kit, key.BasePath, key.Navigation, key.Layout, null), (Self: this, Config: current, Kit: kit));
+        return cache.Entries.GetOrAdd((basePath, navigation, layout, ClientTexts.Key(texts)), static (key, state) =>
+            state.Self.BuildConfigJson(state.Config, state.Kit, key.BasePath, key.Navigation, key.Layout, null, state.Texts), (Self: this, Config: current, Kit: kit, Texts: texts));
     }
 
     private sealed class JsonCache(WebLogicConfig? config, WebUiKit? kit)
     {
         public bool IsFor(WebLogicConfig current, WebUiKit? currentKit) => ReferenceEquals(config, current) && ReferenceEquals(kit, currentKit);
 
-        public ConcurrentDictionary<(string BasePath, bool Navigation, string? Layout), string> Entries { get; } = new();
+        public ConcurrentDictionary<(string BasePath, bool Navigation, string? Layout, string Texts), string> Entries { get; } = new();
     }
 
-    private string BuildConfigJson(WebLogicConfig config, WebUiKit? kit, string basePath, bool navigation, string? layout, WebFlashMessage? flash)
+    private string BuildConfigJson(WebLogicConfig config, WebUiKit? kit, string basePath, bool navigation, string? layout, WebFlashMessage? flash,
+        IReadOnlyDictionary<string, string>? texts)
     {
         var csrf = config.Security.Csrf;
         var realtime = config.Realtime;
@@ -150,11 +163,14 @@ public sealed class ClientScriptProvider : ITemplateScriptProvider
             ["csrfField"] = csrf.FieldName,
             ["csrfUrl"] = "/_weblogic/csrf",
             ["navigation"] = navigation,
+            ["reauthRedirect"] = config.Client.RedirectOnReauthentication,
             ["layout"] = layout,
             // Always written, so partial navigation replaces the previous page's kit. The client has "plain" built in.
             ["uiKit"] = kit is null || kit.Name == WebUiKitRegistry.Plain ? null : kit.Client,
             ["uiKitChain"] = kit?.Chain ?? [WebUiKitRegistry.Plain],
             ["debug"] = _environment.IsDevelopment(),
+            // Always written, like uiKit: partial navigation must replace the previous page's culture.
+            ["texts"] = texts,
             ["flash"] = flash is null ? null : new Dictionary<string, object?> { ["message"] = flash.Message, ["variant"] = flash.Variant },
             ["realtime"] = new Dictionary<string, object?>
             {

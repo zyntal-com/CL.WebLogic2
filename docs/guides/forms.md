@@ -52,11 +52,33 @@ with them, and a plugin cannot replace a form the application registered.
 **Field types:** Text, TextArea, Email, Password, Number, Range, Date, Time, DateTimeLocal, Color, Tel,
 Url, Hidden, Checkbox, CheckboxList, Radio, Select, MultiSelect, Autocomplete, RichText, File, Switch. The type
 is inferred from the property type and attributes when not given. `Switch` is a checkbox shown as an on/off switch.
+A colour is a string with `[WebField(WebFieldType.Color)]`. It renders `<input type="color">`, the browser's own
+picker, and the server accepts only `#rrggbb` (message key `forms.color`). That input has no empty state: it shows
+black and sends `#000000` when the value is empty, so give the property a default. A UI kit restyles it, or adds its
+own picker, under [`form.types.color`](ui-kits.md#form-parts).
+
+```csharp
+[WebField(WebFieldType.Color, Label = "Accent colour")]
+public string Accent { get; set; } = "#336699";
+```
+
 `[WebField(Prefix = "https://", Suffix = ".example")]` (or `.Affix(...)` in code) joins a text to an input or select.
 
 **Rules:** `Required`, `StringLength`, `Range`, `EmailAddress`, `Url`, `Compare`, `RegularExpression`
 (with a timeout), plus `IWebFormValidator<T>` for cross-field and async rules (e.g. "name taken").
 `[Range(typeof(bool), "true", "true", ErrorMessage = "...")]` is a box that must be ticked. Messages come from the localizer (`IWebTextLocalizer`, keys `forms.required`, `forms.maxLength`, ...; see [Localization](localization.md)).
+So do the rendered form's own texts: `forms.add` and `forms.remove` (repeaters), `forms.next` and `forms.back`
+(wizards), `forms.submit` (the submit button of a form without its own `SubmitLabel`) and `forms.choose` (the empty
+option of a select without a placeholder).
+
+A `RegularExpression` is also written as the input's `pattern` attribute, converted to what browsers accept
+there (they compile it with the `v` flag): `[a-z0-9-]` becomes `[a-z0-9\-]`, and `\d` and `\w` are written as
+their Unicode sets. The server counts an emoji as two characters and the browser as one, so an expression that asks
+for two or more of `.`, `\S`, `\W`, `\D` or a negated set (`.{8,}`, `[^,]{2}`) gets no attribute either; written out
+(`..`) it is not detected. An expression with parts a browser does not
+have (`\A`, `\z`, `\b`, inline options such as `(?i)`, atomic or conditional groups, class subtraction, named
+blocks) gets no attribute. The client script and the server check the expression as you wrote it; the client script counts an
+emoji as one character, like the browser.
 
 ## Rendering
 

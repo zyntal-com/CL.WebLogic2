@@ -16,8 +16,12 @@
   href: identity-provider.md
 - name: CMS (add-on)
   href: cms.md
+- name: Server-side data grids
+  href: data-grids.md
 - name: Forms
   href: forms.md
+- name: Booking times
+  href: booking.md
 - name: UI kits
   href: ui-kits.md
 - name: WebLogic.UIKit (our web UI kit)

@@ -1,3 +1,5 @@
+using CL.WebLogic.Forms.Validation;
+
 namespace CL.WebLogic.Forms.Models;
 
 /// <summary>A form built from a model type: fields in order, steps, id and texts.</summary>
@@ -14,8 +16,15 @@ public sealed class WebFormDefinition
     /// <summary>Title.</summary>
     public string? Title { get; set; }
 
-    /// <summary>Submit button text.</summary>
-    public string SubmitLabel { get; set; } = "Submit";
+    /// <summary>Submit button text. When it is not set, a rendered form uses the localizer's <c>forms.submit</c>.</summary>
+    public string SubmitLabel
+    {
+        get => OwnSubmitLabel ?? WebFormMessages.Defaults["submit"];
+        set => OwnSubmitLabel = value;
+    }
+
+    /// <summary>The submit button text this form sets itself, if any.</summary>
+    internal string? OwnSubmitLabel { get; private set; }
 
     /// <summary>Fields, ordered.</summary>
     public IReadOnlyList<WebFieldDefinition> Fields { get; set; } = [];
