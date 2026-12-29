@@ -75,11 +75,16 @@ public sealed class ThemePreviewTests
         host.WriteContentFile("themes/main/templates/assets.html", "<link href=\"{asset:only-dark.css}\">");
         host.WriteContentFile("themes/dark/assets/only-dark.css", "dark");
         host.WriteContentFile("themes/notatheme/assets/site.css", "x"); // a folder without theme.json
+        host.WriteContentFile("themes/kitfiles/theme.json", """{ "name": "Kit files" }"""); // assets only, no pages
+        host.WriteContentFile("themes/kitfiles/assets/example.html", "<p>an asset, not a page</p>");
         var admin = host.CreateClient();
         await admin.GetAsync("/signin?user=admin&perms=weblogic.theme.preview");
         var visitor = host.CreateClient();
 
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(admin, HttpMethod.Post, new { theme = "notatheme" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(admin, HttpMethod.Post, new { theme = "kitfiles" })).StatusCode);
+        var listed = await admin.GetFromJsonAsync<JsonElement>("/_weblogic/theme/preview");
+        Assert.DoesNotContain("kitfiles", listed.GetProperty("themes").EnumerateArray().Select(t => t.GetString()));
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(admin, HttpMethod.Post, new { theme = "dark" })).StatusCode);
 
         Assert.Contains("/assets/only-dark.css?v=", await admin.GetStringAsync("/assets-page"));

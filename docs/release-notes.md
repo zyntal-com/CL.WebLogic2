@@ -17,6 +17,33 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
+## 5.2.37-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-info">Dependencies</span>
+<span class="rn-date">29 December 2026 · <code>weblogic-preview-v37</code></span>
+</div>
+
+Changes since the 5.2.36 preview below. The `samples/Showcase` site now carries WebLogic.UIKit 0.3.1.
+
+### 🔧 Changed
+
+- Theme assets up to **2 MB** (before: 256 KB) are kept in memory and sent precompressed, also with compression off.
+  A UI kit's stylesheet and script went out uncompressed before: about 1.8 MB for WebLogic.UIKit, now about 0.4 MB.
+
+### 🐛 Fixed
+
+- The UI kit's stylesheets get a preload header, as `{asset:...}` stylesheets do.
+- The theme preview no longer offers a folder with no pages and no parent; previewing it broke the pages of that session.
+- A theme sync also drops the file content kept in memory.
+
+### 📦 Dependencies
+
+- CodeLogic data library 5.0.146 → 5.0.149.
+
+---
+
 ## 5.2.36-preview
 
 <div class="rn-meta">

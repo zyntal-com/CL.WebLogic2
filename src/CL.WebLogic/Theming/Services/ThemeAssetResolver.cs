@@ -18,8 +18,11 @@ public sealed class ThemeAssetResolver : IWebThemeCache
     /// <summary>How long a resolution (and cached content) is trusted before the file is checked again.</summary>
     public static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(2);
 
-    /// <summary>Files up to this size are served from memory.</summary>
-    public const int MaxCachedFileBytes = 256 * 1024;
+    /// <summary>
+    /// Files up to this size are served from memory, and precompressed when they are text. Large enough for a UI kit's
+    /// one stylesheet and one script.
+    /// </summary>
+    public const int MaxCachedFileBytes = 2 * 1024 * 1024;
 
     /// <summary>Most bytes of file content kept in memory at once (older entries are dropped to make room).</summary>
     public const long MaxCachedBytes = 64L * 1024 * 1024;
@@ -87,8 +90,19 @@ public sealed class ThemeAssetResolver : IWebThemeCache
         return resolved is not null;
     }
 
-    /// <summary>Drops the cached resolutions, so the next request checks the files again (after a theme sync).</summary>
-    public void Invalidate() => _resolutions.Clear();
+    /// <summary>
+    /// Drops the cached resolutions and file content, so the next request reads the files again (after a theme sync).
+    /// </summary>
+    public void Invalidate()
+    {
+        _resolutions.Clear();
+        // One by one, so the byte count stays right while requests are storing.
+        foreach (var key in _contents.Keys)
+        {
+            if (_contents.TryRemove(key, out var removed))
+                Interlocked.Add(ref _cachedBytes, -removed.Bytes.Length);
+        }
+    }
 
     /// <summary>
     /// The bytes of <paramref name="file"/> when it is small enough to keep in memory (re-read when

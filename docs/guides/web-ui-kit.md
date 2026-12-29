@@ -8,7 +8,7 @@ more. It is not part of the NuGet package. You copy its files into your site and
 - [Releases](https://github.com/zyntal-com/WebLogic.UIKit/releases): a zip of the kit and a one-file demo.
 - `samples/Showcase` in this repository is a whole site built with it.
 
-This page is written for kit 0.3.0 and needs CL.WebLogic 5.2.35 or newer (a preview, or any 5.2 release). While the
+This page is written for kit 0.3.1 and needs CL.WebLogic 5.2.35 or newer (a preview, or any 5.2 release). While the
 newest stable package is still 5.1, `dotnet add package CodeLogic.WebLogic` installs that one, which has no UI kits: add
 the package with `--prerelease` instead. The kit is an early preview, so names
 may still change. The data grid and the full-screen pages came in 0.2.0.

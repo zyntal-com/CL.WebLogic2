@@ -1,5 +1,27 @@
 # Changelog
 
+## 5.2.37-preview (2026-12-29)
+
+Changes since the 5.2.36 preview. The sample site `samples/Showcase` now carries WebLogic.UIKit 0.3.1.
+
+### Changed
+
+- Theme assets up to **2 MB** (before: 256 KB) are kept in memory and sent precompressed with Brotli or gzip, also with
+  `compression.enabled` off. A UI kit's one stylesheet and one script were above the old limit and went out
+  uncompressed: for WebLogic.UIKit about 1.8 MB, now about 0.4 MB. `ThemeAssetResolver.MaxCachedFileBytes` is the new
+  value.
+
+### Fixed
+
+- The stylesheets of the UI kit get a `Link: rel=preload` header, as `{asset:...}` stylesheets do.
+- The theme preview no longer offers a folder with no pages and no parent, such as the theme a UI kit ships its files
+  in. Previewing it broke every page of the administrator's session.
+- A theme sync also drops the file content kept in memory, not only the resolved paths.
+
+### Dependencies
+
+- CodeLogic data library 5.0.146 → 5.0.149.
+
 ## 5.2.36-preview (2026-12-27)
 
 Changes since the 5.2.35 preview. The sample site `samples/Showcase` now carries WebLogic.UIKit 0.3.0. Coming from 5.1,

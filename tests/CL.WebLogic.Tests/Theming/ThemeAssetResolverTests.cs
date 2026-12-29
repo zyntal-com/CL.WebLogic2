@@ -112,5 +112,28 @@ public sealed class ThemeAssetResolverTests
         }
     }
 
+    [Fact]
+    public void A_UI_kit_sized_stylesheet_is_compressed_and_a_sync_drops_it()
+    {
+        var root = Directory.CreateTempSubdirectory("wl-assets-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "assets"));
+            var path = Path.Combine(root, "assets", "kit.css");
+            File.WriteAllText(path, string.Concat(Enumerable.Repeat(".a { color: red; }\n", 70_000))); // about 1.3 MB
+            var resolver = new ThemeAssetResolver(new TestRoot(root), new WebLogicConfigHolder(new WebLogicConfig()));
+
+            Assert.NotNull(resolver.GetCompressedContent(new FileInfo(path), "br"));
+            Assert.True(resolver.CachedBytes > 1_000_000);
+
+            resolver.Invalidate();
+            Assert.Equal(0, resolver.CachedBytes);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private sealed record TestRoot(string RootPath) : IWebThemeRoot;
 }

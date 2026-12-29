@@ -223,7 +223,8 @@ signed in (signed-in responses are never output-cached).
 
 Users with `theme.previewPermission` (`weblogic.theme.preview`) can preview another theme in their own session:
 `GET /_weblogic/theme/preview` lists the themes, `POST` with `{"theme":"shop-dark"}` starts the preview, `DELETE`
-ends it. Signing out ends it too. Other visitors keep the configured theme, and previewed pages are never cached
+ends it. A folder with neither a parent nor pages of its own (the theme a UI kit ships its files in) is not offered.
+Signing out ends it too. Other visitors keep the configured theme, and previewed pages are never cached
 for anyone else.
 
 ## Template globals

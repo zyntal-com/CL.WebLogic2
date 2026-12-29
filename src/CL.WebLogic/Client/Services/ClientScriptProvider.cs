@@ -77,7 +77,12 @@ public sealed class ClientScriptProvider : ITemplateScriptProvider
         var basePath = httpContext?.Request.PathBase.Value ?? string.Empty;
         var html = new StringBuilder();
         foreach (var path in kit.Styles)
-            html.Append("<link rel=\"stylesheet\" href=\"").Append(Attr(Url(path))).Append("\">\n");
+        {
+            var url = Url(path);
+            // As {asset:…} does: the page's render-blocking stylesheet gets a preload header (and Early Hints).
+            Performance.Services.WebPerformanceHeaders.RecordAsset(httpContext, url);
+            html.Append("<link rel=\"stylesheet\" href=\"").Append(Attr(url)).Append("\">\n");
+        }
         foreach (var script in kit.Scripts)
         {
             html.Append(script.IsModule ? "<script type=\"module\"" : "<script defer").Append(" src=\"").Append(Attr(Url(script.Path))).Append('"');

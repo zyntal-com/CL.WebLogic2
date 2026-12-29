@@ -23,7 +23,7 @@ numbers, which is the point of the limit.
 
 - Compiled templates (re-checked at most every `theme.templateChangeCheckSeconds`), including whether
   optional templates (field overrides, error pages) exist.
-- Asset resolution (2 s) and file content for assets up to 256 KB.
+- Asset resolution (2 s) and file content for assets up to 2 MB.
 - Output buffers: pages render through pooled builders (a layout appends the page body and sections without an
   intermediate string) and `PageResult` writes the buffer to the response as UTF-8 without a final string copy, so a
   render allocates a few small objects instead of copying the page once per layer.

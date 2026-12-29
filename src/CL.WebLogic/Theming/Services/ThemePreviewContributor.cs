@@ -40,6 +40,26 @@ public sealed class ThemePreviewContributor : IWebContributor
 
     private sealed record PreviewRequest(string? Theme);
 
+    // A theme with a parent, or with pages of its own. A folder with only assets (the parent theme a UI kit ships its
+    // files in) has no templates to show: previewing it would break every page of that session.
+    private bool CanPreview(string folder)
+    {
+        if (!File.Exists(Path.Combine(folder, WebThemeManifestReader.FileName)))
+            return false;
+        try
+        {
+            if (WebThemeManifestReader.Read(folder).Parent is not null)
+                return true;
+            var assets = Path.Combine(folder, _config.Current.Theme.AssetsFolder) + Path.DirectorySeparatorChar;
+            return Directory.EnumerateFiles(folder, "*.html", SearchOption.AllDirectories)
+                .Any(file => !file.StartsWith(assets, ThemePaths.Comparison));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <inheritdoc/>
     public Task ContributeAsync(WebContributionBuilder builder, CancellationToken cancellationToken)
     {
@@ -52,7 +72,7 @@ public sealed class ThemePreviewContributor : IWebContributor
             var parent = Path.GetDirectoryName(configured) ?? configured;
             var themes = Directory.Exists(parent)
                 ? Directory.EnumerateDirectories(parent).Select(Path.GetFileName).OfType<string>()
-                    .Where(name => WebThemeManifestReader.IsFolderName(name) && File.Exists(Path.Combine(parent, name, WebThemeManifestReader.FileName)))
+                    .Where(name => WebThemeManifestReader.IsFolderName(name) && CanPreview(Path.Combine(parent, name)))
                     .Order(StringComparer.OrdinalIgnoreCase).ToList()
                 : [];
             return ValueTask.FromResult<WebResult>(WebResult.Json(new
@@ -68,7 +88,7 @@ public sealed class ThemePreviewContributor : IWebContributor
         {
             var body = await request.ReadJsonAsync<PreviewRequest>(ct).ConfigureAwait(false);
             var configured = _theme.Configured.RootPath;
-            if (body?.Theme is not { } name || ThemeLinks.SiblingTheme(configured, name) is null)
+            if (body?.Theme is not { } name || ThemeLinks.SiblingTheme(configured, name) is not { } folder || !CanPreview(folder))
                 return WebResult.Problem(StatusCodes.Status400BadRequest, "Unknown theme");
             return _preview.Start(request.HttpContext, name) ? WebResult.NoContent() : WebResult.Problem(StatusCodes.Status403Forbidden);
         }, "POST").WithName("weblogic.theme.preview.start").WithDescription("Start previewing a theme");

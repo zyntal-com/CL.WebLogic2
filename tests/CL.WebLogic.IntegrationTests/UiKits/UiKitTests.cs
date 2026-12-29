@@ -27,8 +27,10 @@ public sealed partial class UiKitTests
     public async Task The_configured_kit_reaches_forms_the_browser_and_the_layout()
     {
         await using var host = await UiKitTestSite.StartAsync("bootstrap6");
-        var html = await host.Client.GetStringAsync("/form");
+        using var page = await host.Client.GetAsync("/form");
+        var html = await page.Content.ReadAsStringAsync();
 
+        Assert.Contains(page.Headers.GetValues("Link"), l => l.StartsWith("</assets/vendor/bootstrap/", StringComparison.Ordinal) && l.EndsWith("; rel=preload; as=style", StringComparison.Ordinal));
         Assert.Contains("<button type=\"submit\" class=\"btn-solid theme-primary\">", html);
         Assert.Matches("<link rel=\"stylesheet\" href=\"/assets/vendor/bootstrap/6\\.0\\.0-alpha\\.2/bootstrap\\.min\\.css\\?v=[0-9a-f]+\">", html);
         Assert.True(html.IndexOf("bootstrap.min.css", StringComparison.Ordinal) < html.IndexOf("site.css", StringComparison.Ordinal)); // {ui_kit} decides the order
