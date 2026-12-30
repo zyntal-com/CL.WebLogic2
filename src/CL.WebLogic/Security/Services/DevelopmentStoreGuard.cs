@@ -63,6 +63,9 @@ public sealed class DevelopmentStoreGuard : IHostedService
                 _context.Logger.Warning("DataProtection keys use the default location: in a container or on a new machine they are lost on restart, and with them every two-factor secret, reset link and pending token. Persist them (services.AddDataProtection().PersistKeysTo…()).");
         }
 
+        if (_config.Current.Cluster.Enabled && _services.GetService(typeof(Maintenance.Services.IWebMaintenanceStore)) is IWebWarnOnFirstSave maintenance)
+            maintenance.FirstSave = () => _context.Logger.Warning("Maintenance mode was switched in code but is kept in memory: the other nodes did not get it (web.UseMaintenanceStore<T>()).");
+
         var offenders = GuardedContracts
             .Select(type => (Contract: type, Instance: _services.GetService(type)))
             .Where(x => x.Instance is IWebDevelopmentStore)

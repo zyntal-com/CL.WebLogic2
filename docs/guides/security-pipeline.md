@@ -16,6 +16,7 @@ cached page can never skip authorization. Stage order is validated at startup.
 | 500 | `authentication` | request | Runs the authentication handlers; sets `request.Identity` and `HttpContext.User`. |
 | 600 | `request-limits` | route | Body size, form field count, per-route limits. |
 | 650 | `route-rate-limit` | route | Named policies, partitioned by IP, user, API key, route or tenant. |
+| 675 | `maintenance` | route | Off by default. `503` with `Retry-After` to all but chosen admins ([Maintenance mode](maintenance.md)). |
 | 700 | `authorization` | route | The route's access rule or policy. Default: signed-in users only. |
 | 800 | `antiforgery` | route | CSRF on every unsafe method. |
 | — | response hardening | on start | CSP with nonce, HSTS, COOP/CORP, nosniff, referrer and permissions policy, `no-store` for signed-in pages. |

@@ -62,6 +62,7 @@ internal static class WebLogicSecurityRegistration
         AddStage<AuthenticationStage>(services);
         AddStage<RequestLimitsStage>(services);
         AddStage<RouteRateLimitStage>(services);
+        AddStage<MaintenanceStage>(services);
         AddStage<AuthorizationStage>(services);
         AddStage<AntiforgeryStage>(services);
 
@@ -73,6 +74,10 @@ internal static class WebLogicSecurityRegistration
         services.TryAddSingleton<IWebPermissionResolver, IdentityPermissionResolver>();
         services.TryAddSingleton<WebPermissionService>();
         services.TryAddSingleton<IWebAuthorizationService, WebAuthorizationService>();
+
+        // Maintenance mode (off until the config or the app turns it on)
+        services.TryAddSingleton<Maintenance.Services.IWebMaintenanceStore, Maintenance.Services.InMemoryWebMaintenanceStore>();
+        services.TryAddSingleton<Maintenance.Services.WebMaintenanceMode>();
 
         // Throttling, CSRF, audit
         services.TryAddSingleton<IWebRateLimitStore, InMemoryRateLimitStore>();

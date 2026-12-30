@@ -121,6 +121,7 @@ public sealed class AccountStoreTests(DataFixture fixture)
         Assert.Null(await store.FindByExternalLoginAsync("Steam", steamId, default));
         await store.AddExternalLoginAsync(user.Id, "Steam", steamId, default);
         Assert.Equal(user.Id, (await store.FindByExternalLoginAsync("steam", steamId, default))?.Id);
+        Assert.Equal([new WebExternalLogin("steam", steamId)], await store.ListExternalLoginsAsync(user.Id, default));
 
         // Security audit HIGH-13: linking the same identity to another user moved it there.
         var other = User("thief" + Id());

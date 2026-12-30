@@ -1,4 +1,4 @@
-/*! WebLogic.UIKit 0.3.2 | MIT | Copyright (c) 2026 Zyntal.com */
+/*! WebLogic.UIKit 0.3.3 | MIT | Copyright (c) 2026 Zyntal.com */
 (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropNames = Object.getOwnPropertyNames;

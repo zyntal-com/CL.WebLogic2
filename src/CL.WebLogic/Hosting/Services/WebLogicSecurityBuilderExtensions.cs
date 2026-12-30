@@ -22,6 +22,10 @@ public static class WebLogicSecurityBuilderExtensions
     public static WebLogicBuilder UseRateLimitStore<TStore>(this WebLogicBuilder builder) where TStore : class, IWebRateLimitStore =>
         Replace<IWebRateLimitStore, TStore>(builder);
 
+    /// <summary>Keeps the maintenance mode switch in your store (to survive restarts, or be shared by nodes).</summary>
+    public static WebLogicBuilder UseMaintenanceStore<TStore>(this WebLogicBuilder builder) where TStore : class, Maintenance.Services.IWebMaintenanceStore =>
+        Replace<Maintenance.Services.IWebMaintenanceStore, TStore>(builder);
+
     /// <summary>Persists audit entries through the app's sink.</summary>
     public static WebLogicBuilder UseAuditSink<TSink>(this WebLogicBuilder builder) where TSink : class, IWebAuditSink =>
         Replace<IWebAuditSink, TSink>(builder);

@@ -7,6 +7,7 @@
     <RootNamespace>Showcase</RootNamespace>
     <UsesWebLogic>true</UsesWebLogic>
     <UsesSampleHosting>true</UsesSampleHosting>
+    <UsesWebLogicIdentity>true</UsesWebLogicIdentity>
   </PropertyGroup>
 
   <ItemGroup>

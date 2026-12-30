@@ -58,6 +58,7 @@ internal static class WebLogicAuthRegistration
         services.TryAddSingleton<WebAuthService>();
         services.TryAddSingleton<WebApiKeyService>();
         services.TryAddSingleton<WebExternalLoginFlow>();
+        services.TryAddSingleton<WebExternalLogins>();
 
         // Authentication chain additions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWebAuthenticationHandler, TrustedHeaderAuthenticationHandler>());

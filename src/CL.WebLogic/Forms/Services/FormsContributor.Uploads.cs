@@ -50,7 +50,7 @@ public sealed partial class FormsContributor
 
         var rules = await WebFormService.RulesAsync(request, formId!, field, cancellationToken).ConfigureAwait(false);
         name = WebUploadChecker.CleanName(name);
-        if (request.GetRequiredService<WebUploadChecker>().CheckName(field, name, file.Size, rules) is { } refused)
+        if (request.GetRequiredService<WebUploadChecker>().CheckName(field.Label, name, file.Size, rules) is { } refused)
             return WebResult.Problem(StatusCodes.Status422UnprocessableEntity, refused);
         if (request.GetRequiredService<WebPartUploads>().Start(request, formId!, key!, name, file.Size, _largestPart, out var ownLimit) is not { } started)
             return ownLimit

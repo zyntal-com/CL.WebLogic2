@@ -84,6 +84,9 @@ public sealed class WebLogicConfig : ConfigModelBase
     /// <summary>API explorer.</summary>
     public ExplorerConfig Explorer { get; set; } = new();
 
+    /// <summary>Maintenance mode (off by default).</summary>
+    public MaintenanceConfig Maintenance { get; set; } = new();
+
     /// <summary>Running as several nodes (startup validation of shared state).</summary>
     public ClusterConfig Cluster { get; set; } = new();
 
@@ -218,6 +221,7 @@ public sealed class WebLogicConfig : ConfigModelBase
 
         errors.AddRange(Forms.Validate());
         errors.AddRange(Localization.Validate());
+        errors.AddRange(Maintenance.Validate());
 
         return errors.Count == 0 ? ConfigValidationResult.Valid() : ConfigValidationResult.Invalid(errors);
     }

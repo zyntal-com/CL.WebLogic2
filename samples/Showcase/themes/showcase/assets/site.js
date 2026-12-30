@@ -66,6 +66,21 @@
     document.addEventListener('wui:drop', () => setTimeout(count));
     document.addEventListener('wui:dropfailed', count);
 
+    // A note left in some window. Only text nodes are made of it.
+    wl.realtime.subscribe('showcase.note', ({ data }) => {
+      const list = document.getElementById('desk-notes');
+      if (!list) return;
+      const made = (name, className, text) => Object.assign(document.createElement(name), { className, textContent: text ?? '' });
+      const by = made('p', 'wui-message-by');
+      by.append(made('span', '', String(data.at)));
+      const body = made('div', '');
+      body.append(by, made('p', 'wui-bubble', String(data.text)));
+      const item = made('li', 'wui-message');
+      item.append(body);
+      list.append(item);
+      while (list.children.length > 20) list.firstElementChild.remove();
+    });
+
     // Orders changed somewhere: load the list of what happened again.
     wl.modules.define('activity', (element) => wl.realtime.subscribe('showcase.orders', () => {
       const widget = element.querySelector('[data-wl-refresh]');

@@ -1,0 +1,41 @@
+{layout:layouts/main}
+<div class="wui-page-head"><h1>Desk</h1></div>
+<p class="wui-muted">The kit's controls outside an ordinary form, each checked by the server.</p>
+<div class="wui-stack">
+<section class="wui-card">
+  <div class="wui-card-head"><h2>Jobs</h2></div>
+  <p class="wui-muted">Pull a job to another place, or use Space and the arrows. The order is saved.</p>
+  <ul data-wui="drag" data-list="jobs" data-save="/desk/order" aria-label="Jobs">{foreach:model:jobs as job}
+    <li data-id="{job:id}">{job:text}</li>{/foreach}
+  </ul>
+</section>
+<section class="wui-card">
+  <div class="wui-card-head"><h2>Pictures</h2></div>
+  <p class="wui-muted">Up to four pictures of 3 MB. The server looks at their bytes, then forgets them.</p>
+  <label class="wui-label" for="desk-pictures">Pictures to send</label>
+  <input class="wui-input" id="desk-pictures" type="file" name="pictures" accept="image/*" multiple data-max-files="4" data-wui="dropzone" data-save="/desk/pictures">
+  <label class="wui-label" for="desk-picture">A picture to edit first</label>
+  <input class="wui-input" id="desk-picture" type="file" name="picture" accept="image/*" data-wui="editor" data-open="dialog" data-save="/desk/picture">
+</section>
+<section class="wui-card">
+  <div class="wui-card-head"><h2>Signature</h2></div>
+  <form method="post" action="/desk/sign" data-wl-form data-wl-validate="native" data-wl-reset>
+    {csrf}
+    <label class="wui-label" for="desk-signature">Sign, or type your name</label>
+    <input class="wui-input" id="desk-signature" name="signature" data-wui="signature" required maxlength="20000">
+    <button class="wui-button" type="submit">Send the signature</button>
+  </form>
+</section>
+<section class="wui-card">
+  <div class="wui-card-head"><h2>Notes</h2></div>
+  <p class="wui-muted">Every open window gets a note at once. Try two.</p>
+  <ol class="wui-messages" id="desk-notes" aria-live="polite">{foreach:model:notes as note}
+    <li class="wui-message"><div><p class="wui-message-by"><span>{note:at}</span></p><p class="wui-bubble">{note:text}</p></div></li>{/foreach}
+  </ol>
+  <form class="wui-answer" method="post" action="/desk/note" data-wl-form data-wl-validate="native" data-wl-reset>
+    {csrf}
+    <textarea class="wui-input" name="text" rows="2" required maxlength="200" aria-label="Note" placeholder="Leave a note"></textarea>
+    <button class="wui-button wui-icon-send" type="submit">Send</button>
+  </form>
+</section>
+</div>

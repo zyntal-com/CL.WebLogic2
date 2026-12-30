@@ -11,13 +11,14 @@ public static class StageOrderValidator
     public static IReadOnlyList<string> CanonicalOrder { get; } =
     [
         "forwarded-headers", "host-filter", "https", "tenant", "ip-rules", "reputation", "bot-verification", "global-rate-limit", "authentication",
-        "request-limits", "route-rate-limit", "authorization", "antiforgery"
+        "request-limits", "route-rate-limit", "maintenance", "authorization", "antiforgery"
     ];
 
     private static readonly Dictionary<string, WebSecurityPhase> RequiredPhases = new(StringComparer.OrdinalIgnoreCase)
     {
         ["forwarded-headers"] = WebSecurityPhase.PreRouting,
         ["authentication"] = WebSecurityPhase.PreRouting,
+        ["maintenance"] = WebSecurityPhase.Endpoint,
         ["authorization"] = WebSecurityPhase.Endpoint,
         ["antiforgery"] = WebSecurityPhase.Endpoint
     };

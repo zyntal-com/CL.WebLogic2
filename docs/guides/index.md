@@ -11,10 +11,12 @@ application has to supply.
 | [Authentication and accounts](authentication.md) | Stores, sign-in, two-factor, recovery codes, links, API keys, external providers, tenants |
 | [Passkeys](passkeys.md) | Passwordless sign-in, passkey as second factor and step-up, the client buttons, what is verified, testing |
 | [External logins (add-on)](external-logins.md) | Steam and OAuth 2.0 / OpenID Connect providers with presets |
+| [Connected apps](connected-apps.md) | The apps and external logins of an account, and taking them back |
 | [Database stores (add-on)](data-stores.md) | Every store and the key ring on CL.Data: MySQL, PostgreSQL, SQL Server or SQLite |
 | [Forms](forms.md) | Form models, rendering, validation, options, uploads, wizards, anti-bot |
 | [UI kits](ui-kits.md) | Markup for your CSS framework: kit files, handlers, kits from plugins |
 | [WebLogic.UIKit](web-ui-kit.md) | Our own web UI kit: how to add it to a site |
+| [Server side of the kit's controls](kit-controls.md) | Loose uploads, signatures, drag order, messages pushed over realtime |
 | [Templates and themes](templates.md) | Syntax, encoding contexts, filters, layouts, Markdown, theme sources |
 | [Localization](localization.md) | Request cultures, texts per culture and their fallback, the culture switch, caching per culture |
 | [JavaScript client](client.md) | Modules, http, forms, navigation, commands, controls that save at once |
@@ -24,6 +26,7 @@ application has to supply.
 | [Plugins](plugins.md) | CodeLogic plugins contributing routes, forms, widgets and templates |
 | [Testing](testing.md) | `CodeLogic.WebLogic.Testing`, the browser test page |
 | [Deployment](deployment.md) | Production checklist, proxies, Docker, DataProtection |
+| [Maintenance mode](maintenance.md) | 503 with the error page for everyone but health checks and chosen admins, without a restart |
 | [Security model](security-model.md) | What is protected, by what, and the documented limits |
 | [Performance](performance.md) | Measured numbers, what is cached, the load tool |
 | [Upgrading to UI kits (5.2)](upgrading-ui-kits.md) | From 5.1: framework markup moves from the library to a kit file |

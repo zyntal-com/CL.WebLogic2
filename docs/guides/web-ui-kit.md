@@ -8,10 +8,11 @@ more. It is not part of the NuGet package. You copy its files into your site and
 - [Releases](https://github.com/zyntal-com/WebLogic.UIKit/releases): a zip of the kit and a one-file demo.
 - `samples/Showcase` in this repository is a whole site built with it.
 
-This page is written for kit 0.3.1 and needs CL.WebLogic 5.2.35 or newer (a preview, or any 5.2 release). While the
-newest stable package is still 5.1, `dotnet add package CodeLogic.WebLogic` installs that one, which has no UI kits: add
-the package with `--prerelease` instead. The kit is an early preview, so names
-may still change. The data grid and the full-screen pages came in 0.2.0.
+This page is written for kit 0.3.3 and needs CL.WebLogic 5.2.35 or newer (a preview, or any 5.2 release). Some things
+on it need a newer version, and say so. While the newest stable package is still 5.1, `dotnet add package CodeLogic.WebLogic`
+installs that one, which has no UI kits: add the package with `--prerelease` instead. With 5.2.37 or newer the kit's
+files also go out compressed; with an older version turn on `compression.enabled`. The kit is an early preview, so names
+may still change.
 
 ## 1. Copy the kit into your site
 
@@ -121,7 +122,8 @@ A page is an ordinary template that starts with `{layout:layouts/main}`.
 ## Forms
 
 `{form:contact}` needs nothing extra: WebLogic writes the form with the kit's classes, and dates, multi-selects, ranges,
-files and switches get the kit's controls. More in the
+files, switches and HTML fields (a rich text editor, from kit 0.3.2) get the kit's controls. The server still sanitises
+the HTML. More in the
 [kit's forms guide](https://zyntal-com.github.io/WebLogic.UIKit/guide/forms.html).
 
 ### Uploads in parts
@@ -133,8 +135,12 @@ Needs CL.WebLogic 5.2.35 or newer (a preview, or any 5.2 release).
 public List<WebUploadedFile> Attachments { get; set; } = [];
 ```
 
-The kit's file field then sends each file before the form, with progress and pause. You write no endpoint. Read the
+The kit's file field then sends each file before the form, with progress and pause (from kit 0.3.2 the drop zone and
+the image editor do too, on such a field). You write no endpoint. Read the
 limits first: [Large files in parts](forms.md#large-files-in-parts).
+
+Files posted by a drop zone or image editor, signatures, drag order and messages: see
+[Server side of the kit's controls](kit-controls.md) (CL.WebLogic 5.2.39 or newer).
 
 ## Live values
 
@@ -172,7 +178,8 @@ audience gets the value, so pick the narrowest one. More in
 </table>
 ```
 
-The grid asks `GET /grid/orders?page=2&size=10&sort=-amount&q=text` and reads a `WebPagedResult`:
+The grid asks `GET /grid/orders?page=2&size=10&sort=-amount&q=text` and reads a `WebPagedResult`. Column filters
+(`data-filter`, kit 0.3.2) add `f.<column>` parameters, and grouping adds `group`:
 
 ```csharp
 // orders is a list of records with Id, Customer and Amount
@@ -185,8 +192,9 @@ b.MapApi("/grid/orders", (r, _) =>
 });
 ```
 
-This short route ignores search and most sort names. [`WebGridColumns<T>`](data-grids.md) reads all of them against a
-list of allowed columns. Show each person only their own rows: see the server contract in the
+This short route ignores search, filters and most sort names. [`WebGridColumns<T>`](data-grids.md) (CL.WebLogic 5.2.38
+or newer) reads them against a list of allowed columns. The kit can also edit rows, export and save views; the server
+must check every change itself. Show each person only their own rows: see the server contract in the
 [data table guide](https://zyntal-com.github.io/WebLogic.UIKit/guide/data.html).
 
 ## Full-screen sign-in and error pages
@@ -207,7 +215,8 @@ These have no menu, so give them a layout of their own, `themes/mysite/layouts/s
 </html>
 ```
 
-`themes/mysite/errors/error.html` is used for every error status without a page of its own (`errors/404.html`):
+`themes/mysite/errors/error.html` is used for every error status without a page of its own (`errors/404.html`). The
+countdown appears when the response has a `Retry-After` and needs CL.WebLogic 5.2.38 (`{model:wait}`):
 
 ```html
 {layout:layouts/screen}

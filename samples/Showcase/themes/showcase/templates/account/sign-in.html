@@ -1,0 +1,21 @@
+{layout:layouts/main}
+<div class="wui-stack site-narrow">
+<section class="wui-card"><div class="wui-card-body">
+  <h1>{if:model:again}Sign in again{else}Sign in{/if}</h1>
+  {if:model:again}<p class="wui-muted">This change needs a fresh sign-in.</p>{/if}
+  {if:model:problem}<div class="wui-alert wui-danger" role="alert">{model:problem}</div>{/if}
+  {if:model:demo}<p class="wui-help">Made-up people of this Development run: <kbd>ada</kbd> (an admin) and <kbd>ben</kbd>, password <kbd>{model:demoPassword}</kbd>.</p>{/if}
+  <form class="wui-form" method="post" action="/account/login">
+    {csrf}
+    <input type="hidden" name="returnUrl" value="{model:returnUrl}">
+    <div class="wui-field"><label class="wui-label" for="in-name">User name</label><input class="wui-input" id="in-name" name="login" autocomplete="username webauthn" required maxlength="254"></div>
+    <div class="wui-field"><label class="wui-label" for="in-pass">Password</label><input class="wui-input" id="in-pass" name="password" type="password" autocomplete="current-password" required maxlength="512" data-wui="password"></div>
+    <label class="wui-check"><input class="wui-box" type="checkbox" name="remember" id="in-remember"> Keep me signed in</label>
+    <button class="wui-button wui-icon-login" type="submit">Sign in</button>
+    <div class="wui-divider"><span>or</span></div>
+    <button class="wui-button wui-line" type="button" data-wl-passkey="signin" data-wl-passkey-remember="#in-remember"
+      data-wl-passkey-begin="/account/passkeys/sign-in/begin" data-wl-passkey-finish="/account/passkeys/sign-in/finish?returnUrl={model:returnQuery}">Sign in with a passkey</button>
+    {foreach:model:providers as p}<a class="wui-button wui-line" href="/account/external/{p:name|urlencode}?returnUrl={model:returnQuery}" data-wl-nav="off">Sign in through {p:displayName}</a>{/foreach}
+  </form>
+</div></section>
+</div>

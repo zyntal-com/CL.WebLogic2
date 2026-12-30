@@ -1,0 +1,27 @@
+{layout:layouts/main}
+<div class="wui-stack site-narrow">
+<section class="wui-card"><div class="wui-card-body">
+  {if:model:problem}<div class="wui-alert wui-danger" role="alert">{model:problem}</div>{/if}
+  {if:model:recovery}
+  <h1>Use a recovery code</h1>
+  <p class="wui-muted">Each code works once.</p>
+  <form class="wui-form" method="post" action="/account/recovery-code?returnUrl={model:returnQuery}">
+    {csrf}
+    <div class="wui-field"><label class="wui-label" for="rc">Recovery code</label><input class="wui-input" id="rc" name="code" autocomplete="off" required maxlength="40"></div>
+    <button class="wui-button" type="submit">Sign in</button>
+  </form>
+  <p><a href="/account/two-factor?returnUrl={model:returnQuery}">Use the authenticator app instead</a></p>
+  {else}
+  <h1>One more step</h1>
+  <p class="wui-muted">Enter the code your authenticator app shows.</p>
+  <form class="wui-form" method="post" action="/account/two-factor?returnUrl={model:returnQuery}">
+    {csrf}
+    <div class="wui-field"><label class="wui-label" for="otp">One-time code</label><input class="wui-code" id="otp" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="6" data-wui="code"></div>
+    <button class="wui-button" type="submit">Verify</button>
+  </form>
+  <p><button class="wui-button wui-line" type="button" data-wl-passkey="verify"
+    data-wl-passkey-begin="/account/passkeys/two-factor/begin" data-wl-passkey-finish="/account/passkeys/two-factor/finish?returnUrl={model:returnQuery}">Use a passkey instead</button></p>
+  <p><a href="/account/recovery-code?returnUrl={model:returnQuery}">Lost your phone? Use a recovery code</a></p>
+  {/if}
+</div></section>
+</div>

@@ -1,0 +1,12 @@
+{layout:layouts/main}
+<div class="wui-stack site-narrow">
+<section class="wui-card"><div class="wui-card-body">
+  <h1>Practice provider</h1>
+  <p class="wui-muted">This stands in for an outside sign-in service. Who do you say you are there?</p>
+  <form class="wui-row" method="post" action="/account/practice-provider">
+    {csrf}
+    <input type="hidden" name="state" value="{model:state}">
+    {foreach:model:people as person}<button class="wui-button" name="who" value="{person}">{person}</button>{/foreach}
+  </form>
+</div></section>
+</div>

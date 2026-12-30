@@ -65,6 +65,8 @@ again. Set `RequireConsent = false` only for the site's own apps. Set `ConsentTe
 render your theme's page instead of the built-in one. The model has `client`, `user`, `scopes` (name, description),
 `action` and `request`; post `request`, `decision=allow|deny` and the CSRF field to `action`.
 
+A user sees and withdraws what they approved on a [connected apps](connected-apps.md) page.
+
 ## Tokens
 
 - **Access tokens** are `at+jwt` (RFC 9068) by default and last 5 minutes. They carry `iss`, `sub`, `aud` (the issuer, or
@@ -163,5 +165,57 @@ and set `idp.CorsPolicy = "oidc"`. The authorize and consent pages never get COR
 - Set `PublicBaseUrl`, persist the signing keys and the data protection keys, and use a shared grant store when you
   run more than one node.
 - Keep access tokens short. Use opaque tokens (or `Sensitive` scopes) for anything you must be able to cut off at once.
-- Run the OpenID Foundation conformance suite (Basic OP, Config OP and RP-initiated logout profiles) against a
-  staging site before a stable release. It has not been run for this preview.
+- Read [Conformance](#conformance) below.
+
+## Conformance
+
+**The OpenID Foundation conformance suite has not been run against this provider, and it is not certified.** What has
+been tested is in `tests/CL.WebLogic.Identity.Tests`: automated tests against a test site in the same process (code
+flow with PKCE, consent, replayed codes, unregistered redirects, `max_age`, pushed requests, refresh rotation,
+client credentials, introspection, revocation, userinfo, logout, tenants and signing keys). No third-party client
+library is part of those tests.
+
+### Known gaps
+
+Found by reading the specifications and the suite's source (30 December 2026), not by running it. Expect certification
+to fail until both are dealt with:
+
+- **No RS256.** ID tokens are signed with ES256 only.
+  [OpenID Connect Discovery](https://openid.net/specs/openid-connect-discovery-1_0.html) says RS256 must be listed in
+  `id_token_signing_alg_values_supported`, and the suite checks for it.
+- **PKCE is always required.** The suite's ordinary authorization request sends no `code_challenge`, so its Basic OP
+  tests would stop at `/connect/authorize`.
+
+Both need a change in the library (for example RS256 keys, and an opt-in per client to leave out PKCE for confidential
+clients); no setting does it today.
+
+### Profiles that apply
+
+| Profile | Applies |
+|---|---|
+| Basic OP | Yes (`response_type=code`) |
+| Config OP | Yes (discovery) |
+| RP-Initiated Logout OP, with Back-Channel Logout OP | Yes. [Logout certification](https://openid.net/certification/connect_op_logout_testing/) needs RP-initiated logout and at least one of the other logout profiles |
+| Implicit, Hybrid, Form Post, Dynamic, Session Management, Front-Channel Logout, 3rd-party initiated login | No: not supported |
+
+### Running it before a stable release
+
+1. Put a staging site with test accounts, and no real data, on a public `https` address. Set `PublicBaseUrl` to it and
+   persist the keys.
+2. Choose an alias nobody else will use. Register static clients (dynamic registration is not supported) with the
+   redirect URI `https://www.certification.openid.net/test/a/<ALIAS>/callback`: two using `client_secret_basic` and one
+   using `client_secret_post` (may be the first one).
+3. For logout also register `.../test/a/<ALIAS>/post_logout_redirect` as a post-logout URI and
+   `.../test/a/<ALIAS>/backchannel_logout` as `BackChannelLogoutUri`.
+4. Sign in at [certification.openid.net](https://www.certification.openid.net/), create a plan for each profile and
+   follow [the provider instructions](https://openid.net/certification/connect_op_testing/). Run every test; some ask
+   for a screenshot.
+5. A result of failed or interrupted blocks a profile. Look into warnings and skipped tests too.
+6. To certify, publish the runs for certification and follow the
+   [submission steps](https://openid.net/certification/how-to-submit-your-certification-request/). There is a
+   [fee](https://openid.net/certification/fees/) per deployment; open-source implementations may get it waived.
+   A certification covers the deployment and version tested.
+
+To rehearse without a public address, the suite can also
+[run locally in Docker](https://gitlab.com/openid/conformance-suite/-/wikis/Developers/Build-&-Run). The suite must be
+able to reach your site over `https`.

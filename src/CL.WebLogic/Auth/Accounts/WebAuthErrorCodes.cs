@@ -62,6 +62,9 @@ public static class WebAuthErrorCodes
     /// <summary>The external login is not linked to the user.</summary>
     public const string ExternalLoginNotFound = "weblogic.auth.external_login_not_found";
 
+    /// <summary>Unlinking would leave the account without a way to sign in.</summary>
+    public const string LastSignInMethod = "weblogic.auth.last_sign_in_method";
+
     /// <summary>The external identity is already linked to another user.</summary>
     public const string ExternalLoginTaken = "weblogic.auth.external_login_taken";
 }

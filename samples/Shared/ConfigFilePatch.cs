@@ -49,6 +49,9 @@ public sealed class ConfigFilePatch
     /// <summary>Sets a boolean only when the file does not have the key yet.</summary>
     public ConfigFilePatch Default(string path, bool value) => Find(path) is null ? Put(path, JsonValue.Create(value)) : this;
 
+    /// <summary>Sets a string list only when the file does not have the key yet.</summary>
+    public ConfigFilePatch Default(string path, IReadOnlyList<string> values) => Find(path) is null ? Set(path, values) : this;
+
     /// <summary>Removes a key a newer version no longer reads (it stops startup while it is there).</summary>
     public ConfigFilePatch Remove(string path)
     {

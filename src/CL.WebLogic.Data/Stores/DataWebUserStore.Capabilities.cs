@@ -72,6 +72,15 @@ public sealed partial class DataWebUserStore
     }
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<WebExternalLogin>> ListExternalLoginsAsync(string userId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+        var rows = WebDataDatabase.Value(await _db.Query<UserLoginRow>().Where(l => l.UserId == userId).ToListAsync(cancellationToken).ConfigureAwait(false));
+        return [.. rows.Select(r => r.LoginKey.Split(':', 2)).Where(k => k.Length == 2).Select(k => new WebExternalLogin(k[0], k[1]))
+            .OrderBy(login => login.Provider, StringComparer.Ordinal)];
+    }
+
+    /// <inheritdoc/>
     public async Task<int> RemoveExternalLoginsAsync(string userId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(userId);

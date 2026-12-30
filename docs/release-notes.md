@@ -17,6 +17,37 @@ Sections in each release: ✨ **What's new** · 🔧 **Changed** · 🐛 **Fixed
 
 ---
 
+## 5.2.39-preview
+
+<div class="rn-meta">
+<span class="badge rounded-pill text-bg-warning">Preview</span>
+<span class="badge rounded-pill text-bg-dark">Breaking</span>
+<span class="rn-date">30 December 2026 · <code>weblogic-preview-v39</code></span>
+</div>
+
+Changes since the 5.2.38 preview below. The `samples/Showcase` site now carries WebLogic.UIKit 0.3.3.
+
+### ✨ What's new
+
+- **Maintenance mode:** close the site with a config setting or from code, without a restart. Visitors get your error
+  page with `503` and `Retry-After`; health checks and the people you name get through. See
+  [Maintenance mode](guides/maintenance.md).
+- **Connected apps:** list and disconnect the apps a user let in, and list and unlink external logins without locking
+  the user out. A user store of your own needs `ListExternalLoginsAsync` for the latter. See
+  [Connected apps](guides/connected-apps.md).
+- **Server side of the kit's controls:** check loose uploads and signatures, work out a new drag order, and read and
+  push messages. See [Server side of the kit's controls](guides/kit-controls.md).
+- The Showcase sample has sign-in with passkeys, two-factor and a practice provider, a Connected apps page and a Desk
+  page.
+- The identity guides say what is tested, that the OpenID conformance suite has not been run, and the known gaps.
+
+### ⚠️ Breaking
+
+- `maintenance` is now the name of a built-in security stage. If you registered a stage of your own with that name,
+  rename it, or the site does not start.
+
+---
+
 ## 5.2.38-preview
 
 <div class="rn-meta">

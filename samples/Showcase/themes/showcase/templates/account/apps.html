@@ -1,0 +1,27 @@
+{layout:layouts/main}
+<div class="wui-page-head"><h1>Connected apps</h1></div>
+<p class="wui-muted">What can reach your account, and what you can sign in with. <a href="/account">Your account</a></p>
+<div class="wui-stack site-narrow">
+{if:model:problem}<div class="wui-alert wui-danger" role="alert">{model:problem}</div>{/if}
+<section class="wui-card">
+  <div class="wui-card-head"><h2>Apps</h2></div>
+  <div class="wui-card-body">
+    {if:model:apps}<ul class="wui-items">{foreach:model:apps as app}
+      <li><span><strong>{app:name}</strong><br><small class="wui-muted">{app:permissions}; last approved {app:lastAuthorizedAt|timeago}</small></span>
+        <form method="post" action="/account/apps/revoke">{csrf}<input type="hidden" name="app" value="{app:clientId}"><button class="wui-button wui-line wui-danger wui-small" type="submit">Disconnect</button></form></li>{/foreach}
+    </ul>{else}<p>No app is connected.</p>{/if}
+    {if:model:connectUrl}<p><a class="wui-button wui-soft" href="{model:connectUrl}" data-wl-nav="off">Connect the delivery planner (made up)</a></p>{/if}
+  </div>
+</section>
+<section class="wui-card">
+  <div class="wui-card-head"><h2>External logins</h2></div>
+  <div class="wui-card-body">
+    {if:model:logins}<ul class="wui-items">{foreach:model:logins as login}
+      <li><span>{login:displayName}</span>
+        {if:login:canRemove}<form method="post" action="/account/apps/unlink" data-wl-form>{csrf}<input type="hidden" name="provider" value="{login:provider}"><button class="wui-button wui-line wui-danger wui-small" type="submit">Disconnect</button></form>
+        {else}<small class="wui-muted">Your only way to sign in</small>{/if}</li>{/foreach}
+    </ul>{else}<p>No external login is connected.</p>{/if}
+    <div class="wui-row">{foreach:model:linkable as p}<form method="post" action="/account/apps/link" data-wl-nav="off">{csrf}<input type="hidden" name="provider" value="{p:name}"><button class="wui-button wui-soft" type="submit">Connect {p:displayName}</button></form>{/foreach}</div>
+  </div>
+</section>
+</div>

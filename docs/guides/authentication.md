@@ -276,6 +276,10 @@ Ready-made providers (Steam, Google, Microsoft, GitHub, Discord and any OpenID C
 PKCE and in-house ID token validation) are in the
 [`CodeLogic.WebLogic.ExternalLogins`](external-logins.md) add-on; the starter sample uses it.
 
+To show and unlink a user's linked providers, see [Connected apps](connected-apps.md). The Showcase sample has
+passkey, external, two-factor and recovery code sign-in in `samples/Showcase/Accounts`, with a made-up provider of
+its own so that it runs without any outside service.
+
 ## Handling failures
 
 Account and sign-in operations return a CodeLogic `Result`. The error's **kind** says what happened

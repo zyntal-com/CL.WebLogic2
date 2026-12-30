@@ -13,6 +13,13 @@ public interface IWebUserExternalLoginStore
     Task AddExternalLoginAsync(string userId, string provider, string providerKey, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The user's external identities (for a "connected accounts" page). Stores written before 5.2.39 do not implement
+    /// it and throw <see cref="NotSupportedException"/>.
+    /// </summary>
+    Task<IReadOnlyList<WebExternalLogin>> ListExternalLoginsAsync(string userId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"{GetType().Name} does not support listing external logins.");
+
+    /// <summary>
     /// Unlinks the user's identity at <paramref name="provider"/>; false when there was none. Stores written before
     /// 4.9.9 do not implement it and throw <see cref="NotSupportedException"/>.
     /// </summary>

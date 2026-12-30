@@ -133,6 +133,12 @@ public sealed class InMemoryWebUserStore : IWebUserStore, IWebUserLockoutStore, 
     }
 
     /// <inheritdoc/>
+    public Task<IReadOnlyList<WebExternalLogin>> ListExternalLoginsAsync(string userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<WebExternalLogin>>([.. _externalLogins.Where(pair => pair.Value == userId)
+            .Select(pair => pair.Key.Split('|', 2)).Select(key => new WebExternalLogin(key[0], key[1]))
+            .OrderBy(login => login.Provider, StringComparer.Ordinal)]);
+
+    /// <inheritdoc/>
     public Task<int> RemoveExternalLoginsAsync(string userId, CancellationToken cancellationToken)
     {
         var removed = 0;

@@ -14,6 +14,8 @@
   href: external-logins.md
 - name: Identity provider (add-on)
   href: identity-provider.md
+- name: Connected apps
+  href: connected-apps.md
 - name: CMS (add-on)
   href: cms.md
 - name: Server-side data grids
@@ -26,6 +28,8 @@
   href: ui-kits.md
 - name: WebLogic.UIKit (our web UI kit)
   href: web-ui-kit.md
+- name: Server side of the kit's controls
+  href: kit-controls.md
 - name: Templates and themes
   href: templates.md
 - name: Localization
@@ -46,6 +50,8 @@
   href: testing.md
 - name: Deployment
   href: deployment.md
+- name: Maintenance mode
+  href: maintenance.md
 - name: Database stores (add-on)
   href: data-stores.md
 - name: Security model

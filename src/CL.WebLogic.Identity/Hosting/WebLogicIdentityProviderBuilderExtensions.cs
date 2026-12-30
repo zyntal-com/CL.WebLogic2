@@ -36,6 +36,7 @@ public static class WebLogicIdentityProviderBuilderExtensions
         services.AddSingleton<WebOidcEndpoints>();
         services.AddSingleton<WebSigningKeyRing>();
         services.AddSingleton<WebOidcTokenService>();
+        services.AddSingleton<WebOidcConnectedApps>();
         services.AddSingleton<IWebOidcClaimsProvider, WebOidcStandardClaimsProvider>();
         services.AddSingleton<IWebAuthenticationHandler, WebOidcBearerHandler>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<CL.WebLogic.Realtime.Services.IWebRealtimeGrantCheck, WebOidcRealtimeGrantCheck>());

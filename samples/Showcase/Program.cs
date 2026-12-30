@@ -35,7 +35,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDataProtection()
     .SetApplicationName("Showcase")
     .PersistKeysToFileSystem(new DirectoryInfo(paths.KeysFolder));
-builder.AddCodeLogicWebLogic(web => ShowcaseSetup.ConfigureWebLogic(web, paths));
+builder.AddCodeLogicWebLogic(web => ShowcaseSetup.ConfigureWebLogic(web, paths, builder.Environment.IsDevelopment()));
 
 var app = builder.Build();
 app.UseCodeLogicWebLogic();

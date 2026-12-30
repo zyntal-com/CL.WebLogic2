@@ -63,6 +63,7 @@ CodeLogic creates the file with every default on first run; you only keep the va
 | `compression` | Brotli/gzip response compression (off), level, extra MIME types; personal responses are never compressed ([Caching](caching.md)) |
 | `localization` | Off by default. Default and supported cultures, sources (query, cookie, `Accept-Language`), cookie, switch path, theme text folder ([Localization](localization.md)) |
 | `explorer` | Explorer in Development / in production (with a permission) |
+| `maintenance` | Off by default: `enabled`, `retryAfterSeconds`, `allowGroups`, `allowPermissions`, `allowPaths` ([Maintenance mode](maintenance.md)) |
 | `cluster` | Cluster mode validation, contracts allowed to stay node-local |
 
 Every property carries a description in the code (`[ConfigField]`), and CodeLogic tooling shows them.

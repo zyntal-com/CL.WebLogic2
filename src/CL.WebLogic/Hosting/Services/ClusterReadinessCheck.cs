@@ -53,7 +53,8 @@ public sealed class ClusterReadinessCheck
     [
         (typeof(IWebWidgetSettingsStore), "widget settings would differ per node"),
         (typeof(IWebDashboardLayoutStore), "dashboards would differ per node"),
-        (typeof(IWebFragmentCache), "evicting a tag only clears this node's fragments")
+        (typeof(IWebFragmentCache), "evicting a tag only clears this node's fragments"),
+        (typeof(Maintenance.Services.IWebMaintenanceStore), "maintenance mode turned on in code would only apply on one node")
     ];
 
     private readonly IServiceProvider _services;

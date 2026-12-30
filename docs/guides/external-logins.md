@@ -62,7 +62,9 @@ provider, so WebLogic adds each provider's `RedirectOrigins` to `form-action` on
 
 `flow.LinkAsync(user, info)` links an identity to a signed-in user and `flow.UnlinkAsync(user, provider)`
 removes it (`weblogic.auth.external_login_not_found` when there is none). Both raise
-`ExternalLoginChangedEvent` and are audited. Before unlinking, check that the user keeps another way to sign
+`ExternalLoginChangedEvent` and are audited. Neither asks for a recent sign-in or changes the security stamp:
+require a recent sign-in before both (see [Connected apps](connected-apps.md), whose `RemoveAsync` also changes the
+stamp). Before unlinking, check that the user keeps another way to sign
 in (a password, a passkey or another provider). Custom user stores implement
 `IWebUserExternalLoginStore.RemoveExternalLoginAsync`; stores without it throw `NotSupportedException`. They should
 also implement `RemoveExternalLoginsAsync(userId)`, which removes every link of a user when the owner of a never-confirmed
@@ -82,6 +84,27 @@ address claims the account; without it the links stay and a warning is logged.
 
 Failure reasons are logged as warnings (`External sign-in with 'google' failed: id_token: wrong nonce`);
 users only see a generic message.
+
+## Conformance
+
+**The OpenID Foundation conformance suite has not been run against this client, and it is not certified.** The tests in
+`tests/CL.WebLogic.ExternalLogins.Tests` run the OAuth 2.0 and OpenID Connect code flow against a fake provider in the
+same process (PKCE, ID token checks, key rotation, mix-ups, verified e-mail); they do not contact a real provider.
+
+The [relying party profile](https://openid.net/certification/connect_rp_testing/) that applies is **Basic RP** (code
+flow). Implicit, Hybrid and Form Post do not apply, nor do the relying party logout profiles: the client does not take
+part in the provider's sign-out. Steam (OpenID 2.0) and the plain OAuth presets (GitHub, Discord) are outside it.
+
+To run it before a stable release:
+
+1. Use a staging site with `PublicBaseUrl` set, and `AddOAuthLogin` with `Authority` set to the issuer the suite shows.
+2. At [certification.openid.net](https://www.certification.openid.net/) create a relying party plan with a plain
+   authorization request and a static client, using your callback address.
+3. Run each test and keep your site's log for each: certification asks for evidence that the client refused what it
+   should refuse.
+
+With `Authority` set, the client reads the claims from the ID token and does not call userinfo, so expect the plan's
+userinfo tests not to be satisfied as it stands.
 
 ## Presets
 

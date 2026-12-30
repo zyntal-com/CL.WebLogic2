@@ -1,5 +1,54 @@
 # Changelog
 
+## 5.2.39-preview (2026-12-30)
+
+### Added
+
+- **Server side of the kit's controls** (guide: Server side of the kit's controls):
+  - `request.CheckUploadsAsync` checks files that are not part of a form, with the rules of a form's file field; one
+    refused file refuses all. New error codes `WebUploadErrorCodes` and the text `forms.fileMissing`.
+  - `WebSignatureReader` validates what the signature field posts (`WebSignatureRules`, `WebSignatureErrorCodes`);
+    `WebSignature.ToSvg()` makes the picture on the server. The PNG the browser sends is checked for format and size
+    only.
+  - `WebDrop` and `WebDragOrder` work out the new order after a drag. Ids are compared ordinally (character for
+    character), also when the set of movable ids was made with another comparer. A foreign id, an item the user may not
+    move and a changed list all give the same conflict, `weblogic.drag.changed`.
+  - `request.ReadMessageAsync` reads a message and `request.PushMessageAsync` pushes it over realtime to at most 100
+    participants, only when the signed-in sender is one of them.
+- **Maintenance mode** (`maintenance` config, `WebMaintenanceMode`, `IWebMaintenanceStore`,
+  `web.UseMaintenanceStore<T>()`), off by default and switched without a restart. It answers `503` with `Retry-After`,
+  `Cache-Control: no-store` and the themed error page (problem JSON to API callers). Probe paths, theme and client files,
+  `/_weblogic/csrf`, `security.loginPath` with everything below it, `maintenance.allowPaths` and signed-in users in
+  `allowGroups` or with one of `allowPermissions` get through.
+  - `maintenance.enabled` in the config cannot be turned off from code.
+  - The switch set in code is kept in memory by default: a restart turns it off and each node has its own. With
+    `cluster.enabled` it logs a warning when first used.
+  - When the store fails, the error is logged once per outage and the state it last gave stays in force on that node
+    (off when it never answered); the config setting applies as usual.
+  - Realtime connections that are already open stay open.
+- **Connected apps:**
+  - `WebOidcConnectedApps` (identity provider add-on) lists the apps a user let in and disconnects them: the approval is
+    forgotten and every authorization revoked. This does not change the user's security stamp. JWT access tokens that an
+    API checks on its own work until they expire, and a client with `RequireConsent = false` can be authorized again
+    without a question.
+  - `WebExternalLogins` lists and unlinks external logins and refuses to remove the last way to sign in
+    (`weblogic.auth.last_sign_in_method`, unless `allowLast`). Unlinking through it changes the security stamp, so the
+    user's sessions end; keep the current one with `request.Auth.RefreshAsync`. `WebExternalLoginFlow.UnlinkAsync` is
+    unchanged and leaves the stamp alone.
+  - New `IWebUserExternalLoginStore.ListExternalLoginsAsync`, implemented by the in-memory and database stores. It has a
+    default that throws `NotSupportedException`: a store of your own still compiles, and must implement it to use
+    `WebExternalLogins`.
+- Showcase: WebLogic.UIKit 0.3.3; passkey, external, two-factor and recovery code sign-in; a Connected apps page, where
+  adding a provider is a `POST` after a recent sign-in; a Desk page for the kit's controls; a maintenance switch. The
+  made-up accounts and the practice provider exist in Development only.
+- Guides for the above. The identity guides say what is tested, that the OpenID conformance suite has not been run,
+  and the known gaps.
+
+### Changed
+
+- **Check when upgrading:** there is a new built-in security stage, `maintenance` (order 675, just before
+  `authorization`). A stage of your own with that name now stops startup: rename it.
+
 ## 5.2.38-preview (2026-12-29)
 
 ### Added
